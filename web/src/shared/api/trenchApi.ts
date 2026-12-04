@@ -1,0 +1,369 @@
+export type RiskLevel = 'clean' | 'caution' | 'trap'
+
+export type LivePool = {
+  id: string
+  poolAddress: string
+  baseTokenAddress: string
+  symbol: string
+  name: string
+  dex: string
+  price: number
+  change: number
+  liq: string
+  reserveUsd: number
+  vol: string
+  vol24h: number
+  mcap: string
+  mcapUsd: number
+  age: string
+  createdAt: string | null
+  risk: RiskLevel
+  gtScore: number | null
+  buysH1: number
+  sellsH1: number
+  holders: number
+  imageUrl: string | null
+  spark: number[]
+  arena: 'fresh' | 'longtail' | 'rwa'
+}
+
+export type ArenasResponse = {
+  fresh: LivePool[]
+  longtail: LivePool[]
+  rwa: LivePool[]
+  updatedAt: number
+  solPriceUsd: number
+  solChange24h: number
+}
+
+export type OhlcvCandle = {
+  t: number
+  o: number
+  h: number
+  l: number
+  c: number
+  v: number
+}
+
+export type PoolTrade = {
+  id: string
+  side: 'buy' | 'sell'
+  sol: number
+  usd: number
+  price: number
+  wallet: string
+  timestamp: string
+  txHash: string
+}
+
+export type TokenHealth = {
+  gtScore: number | null
+  top10Pct: number | null
+  holdersCount: number | null
+  risk: RiskLevel
+  checks: { label: string; ok: boolean; note?: string }[]
+}
+
+export type TokenHolder = {
+  rank: number
+  address: string
+  label: string | null
+  amount: number
+  percentage: number
+  valueUsd: number
+  explorerUrl: string
+}
+
+export type EnrichedPosition = {
+  symbol: string
+  name?: string
+  imageUrl?: string | null
+  poolAddress: string
+  baseTokenAddress: string
+  tokens: number
+  costSol: number
+  entryPrice: number
+  markPrice: number
+  valueSol: number
+  pnlSol: number
+  pnlPct: number
+  locked: boolean
+  openedAt: string
+}
+
+export type AutopsyDimension = {
+  key: 'entryTiming' | 'liquidityAwareness' | 'rugAvoidance' | 'exitDiscipline'
+  label: string
+  score: number
+  note: string
+}
+
+export type TradeAutopsy = {
+  riskIq: number
+  grade: 'S' | 'A' | 'B' | 'C' | 'D'
+  dnaTitle: string
+  summary: string
+  coachTip: string
+  dimensions: AutopsyDimension[]
+}
+
+export type SessionCoachSummary = {
+  riskIq: number
+  grade: 'S' | 'A' | 'B' | 'C' | 'D'
+  dnaTitle: string
+  dnaTagline: string
+  trapsTriggered: number
+  solSavedFromTraps: number
+  avgImpactPct: number
+  dimensions: {
+    entryTiming: number
+    liquidityAwareness: number
+    rugAvoidance: number
+    exitDiscipline: number
+  }
+}
+
+export type ClosedTrade = {
+  id: string
+  symbol: string
+  name?: string
+  imageUrl?: string | null
+  poolAddress: string
+  side: 'buy' | 'sell'
+  sizeSol: number
+  entryPrice: number
+  exitPrice: number
+  pnlSol: number
+  pnlPct: number
+  entryImpactPct?: number
+  exitImpactPct?: number
+  autopsy?: TradeAutopsy
+  closedAt: string
+}
+
+export type TradeFillRecord = {
+  id: string
+  poolAddress: string
+  symbol: string
+  side: 'buy' | 'sell'
+  sol: number
+  price: number
+  timestamp: number
+}
+
+export type PortfolioResponse = {
+  balanceSol: number
+  inPositionsSol: number
+  unrealizedSol: number
+  totalEquitySol: number
+  solPriceUsd: number
+  positions: EnrichedPosition[]
+  history: ClosedTrade[]
+  fills?: TradeFillRecord[]
+  coachSummary?: SessionCoachSummary
+}
+
+export type TradeResult = {
+  ok: boolean
+  trapped?: boolean
+  lockedSol?: number
+  symbol?: string
+  gtScore?: number | null
+  buysH1?: number
+  sellsH1?: number
+  liq?: string
+  error?: string
+  message?: string
+  impactPct?: number
+  execPrice?: number
+  pnlSol?: number
+  pnlPct?: number
+  autopsy?: TradeAutopsy
+  closedTrade?: ClosedTrade
+}
+
+export type LiveAgentId = 'quant' | 'degen' | 'whale'
+
+export type LiveAgentPosition = {
+  poolAddress: string
+  symbol: string
+  name: string
+  dex: string
+  entryPrice: number
+  markPrice: number
+  sizeSol: number
+  tokens: number
+  pnlSol: number
+  pnlPct: number
+  openedAt: number
+}
+
+export type LiveAgentSnapshot = {
+  id: LiveAgentId
+  name: string
+  glyph: string
+  style: string
+  status: 'In position' | 'Scanning' | 'Exiting'
+  balanceSol: number
+  equitySol: number
+  pnlSol: number
+  pnlPct: number
+  winRate: number
+  trades: number
+  riskIq: number
+  positions: LiveAgentPosition[]
+  curve: number[]
+}
+
+export type AgentReasoningEntry = {
+  id: string
+  timestamp: number
+  time: string
+  agent: LiveAgentId
+  action: 'ENTER' | 'EXIT' | 'SKIP'
+  poolAddress: string
+  symbol: string
+  price: number
+  why: string
+  metrics: string[]
+}
+
+export type ContestedPool = {
+  poolAddress: string
+  symbol: string
+  name: string
+  dex: string
+  price: number
+  change: number
+  liq: string
+  imageUrl: string | null
+  agents: LiveAgentId[]
+}
+
+export type LeaderboardRow = {
+  id: 'you' | LiveAgentId
+  name: string
+  isUser: boolean
+  pnlSol: number
+  equitySol: number
+  winRate: number
+  trades: number
+  riskIq: number
+  dnaTitle: string
+}
+
+export type AgentsResponse = {
+  agents: LiveAgentSnapshot[]
+  feed: AgentReasoningEntry[]
+  contestedPools: ContestedPool[]
+  leaderboard: LeaderboardRow[]
+  userPnlSol: number
+  userRiskIq: number
+  updatedAt: number
+}
+
+export type CoachChatResponse = {
+  text: string
+  tone: 'neutral' | 'good' | 'warn' | 'danger'
+  provider: 'nvidia' | 'fallback'
+  model: string
+  action?:
+    | { label: string; kind: 'set_size'; sol: number }
+    | { label: string; kind: 'quick_sell'; pct: number }
+    | { label: string; kind: 'open_agents' }
+}
+
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`)
+  }
+  return data as T
+}
+
+export const trenchApi = {
+  getArenas: () => apiJson<ArenasResponse>('/api/arenas'),
+  searchPools: (q: string) =>
+    apiJson<{ pools: LivePool[] }>(`/api/pools/search?q=${encodeURIComponent(q)}`),
+  resolvePool: (q: string) =>
+    apiJson<{ pool: LivePool }>(`/api/pools/resolve?q=${encodeURIComponent(q)}`),
+  getOhlcv: (poolAddress: string, tf: string, opts?: { limit?: number; before?: number }) => {
+    const params = new URLSearchParams({ tf })
+    if (opts?.limit) params.set('limit', String(opts.limit))
+    if (opts?.before) params.set('before', String(opts.before))
+    return apiJson<{ candles: OhlcvCandle[] }>(
+      `/api/pools/${encodeURIComponent(poolAddress)}/ohlcv?${params.toString()}`,
+    )
+  },
+  getTrades: (poolAddress: string) =>
+    apiJson<{ trades: PoolTrade[] }>(`/api/pools/${encodeURIComponent(poolAddress)}/trades`),
+  getTokenHealth: (tokenAddress: string, fallbackRisk: RiskLevel) =>
+    apiJson<TokenHealth>(`/api/tokens/${encodeURIComponent(tokenAddress)}/health?risk=${fallbackRisk}`),
+  getTokenHolders: (tokenAddress: string, count = 10) =>
+    apiJson<{ holders: TokenHolder[]; lastUpdatedAt: string | null }>(
+      `/api/tokens/${encodeURIComponent(tokenAddress)}/holders?holders=${count}`,
+    ),
+  getPortfolio: () => apiJson<PortfolioResponse>('/api/portfolio'),
+  getAgents: () => apiJson<AgentsResponse>('/api/agents'),
+  askCoach: (body: {
+    poolAddress: string
+    symbol: string
+    question: string
+    orderSol: number
+    orderImpactPct: number
+    top10Pct: number | null
+    position?: {
+      costSol: number
+      valueSol: number
+      pnlSol: number
+      pnlPct: number
+      entryPrice: number
+      locked: boolean
+    } | null
+    recentHistory?: Array<{ role: 'user' | 'assistant'; content: string }>
+  }) =>
+    apiJson<CoachChatResponse>('/api/coach/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  reactCoach: (body: {
+    poolAddress: string
+    symbol: string
+    event:
+      | { kind: 'pool_open' }
+      | { kind: 'trade_fill'; side: 'buy' | 'sell'; sol: number; impactPct: number; pnlSol?: number; pnlPct?: number }
+      | { kind: 'pnl_milestone'; pnlSol: number; pnlPct: number }
+      | { kind: 'whale_swap'; side: 'buy' | 'sell'; sol: number; wallet: string; price: number }
+    top10Pct: number | null
+    position?: {
+      costSol: number
+      valueSol: number
+      pnlSol: number
+      pnlPct: number
+      entryPrice: number
+      locked: boolean
+    } | null
+  }) =>
+    apiJson<CoachChatResponse>('/api/coach/react', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  executeTrade: async (body: {
+    poolAddress: string
+    symbol: string
+    side: 'buy' | 'sell'
+    amountSol: number
+    slippagePct: number
+  }): Promise<TradeResult> => {
+    const res = await fetch('/api/trade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    return (await res.json()) as TradeResult
+  },
+  resetPortfolio: () => apiJson<{ ok: boolean }>('/api/portfolio/reset', { method: 'POST' }),
+}

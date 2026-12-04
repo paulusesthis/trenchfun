@@ -1,0 +1,182 @@
+import React, { useEffect, useState } from 'react'
+import { ArrowUpRight, Swords, Trophy } from 'lucide-react'
+
+import type { Page } from '../shared/components/TopNav'
+import { AgentLogo } from '../shared/components/Logos'
+import { AgentCard } from './components/AgentCard'
+import { ReasoningFeed } from './components/ReasoningFeed'
+import { ContestedPools } from './components/ContestedPools'
+import { trenchApi, type AgentsResponse } from '../shared/api/trenchApi'
+
+type Props = {
+  onNavigate?: (page: Page) => void
+  onChallenge?: (poolAddress: string) => void
+}
+
+export default function Agents({ onChallenge }: Props) {
+  const [data, setData] = useState<AgentsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    const load = () => {
+      trenchApi
+        .getAgents()
+        .then((res) => {
+          if (active) {
+            setData(res)
+            setLoading(false)
+          }
+        })
+        .catch(() => {
+          if (active) setLoading(false)
+        })
+    }
+    load()
+    const id = window.setInterval(load, 6000)
+    return () => {
+      active = false
+      window.clearInterval(id)
+    }
+  }, [])
+
+  const agents = data?.agents ?? []
+  const leaderboard = data?.leaderboard ?? []
+  const yourPnl = data?.userPnlSol ?? 0
+  const yourRiskIq = data?.userRiskIq ?? 74
+  const youUp = yourPnl >= 0
+  const bestBotPnl = agents.length ? Math.max(...agents.map((a) => a.pnlSol)) : 0
+  const leadPoolAddr = data?.contestedPools[0]?.poolAddress ?? agents[0]?.positions[0]?.poolAddress
+
+  return (
+    <div className="min-h-full bg-wash/40 text-ink">
+      <div className="mx-auto max-w-6xl px-5 pt-12 pb-24 sm:pt-14">
+        {/* Header */}
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <div>
+            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-mute uppercase">
+              <span className="h-1.5 w-1.5 rounded-[2px] bg-signal" aria-hidden="true" />
+              Live autonomous arena
+            </div>
+            <h1 className="mt-2.5 text-3xl leading-[1.08] font-semibold tracking-tight sm:text-[40px]">
+              Beat the bots
+            </h1>
+            <p className="mt-2.5 max-w-lg text-[15px] leading-relaxed text-mute">
+              Three autonomous AI agents trade the exact same live Solana pools with 100 virtual SOL. Every entry, skip,
+              and exit streams live from CoinGecko data.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-xs shadow-[0_2px_8px_-6px_rgba(0,0,0,0.08)]">
+              <span className="text-mute">You</span>
+              <span className={`font-mono font-semibold tabular ${youUp ? 'text-up' : 'text-down'}`}>
+                {youUp ? '+' : ''}
+                {yourPnl.toFixed(2)} SOL
+              </span>
+              <span className="text-line">|</span>
+              <span className="font-mono font-medium text-ink">IQ {yourRiskIq}</span>
+              <span className="hidden text-mute sm:inline">
+                · {yourPnl >= bestBotPnl ? 'leading all bots' : `${(bestBotPnl - yourPnl).toFixed(2)} SOL behind #1`}
+              </span>
+            </div>
+
+            {leadPoolAddr && (
+              <button
+                onClick={() => onChallenge?.(leadPoolAddr)}
+                className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pr-2 pl-4 text-sm font-medium whitespace-nowrap text-paper transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0"
+              >
+                <Swords className="h-4 w-4" />
+                Challenge bots
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-signal text-ink">
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live Session Leaderboard: You vs 3 Autonomous AI Agents */}
+        {leaderboard.length > 0 && (
+          <section className="mt-8 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
+            <div className="flex items-center justify-between border-b border-line px-5 py-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-ink" />
+                <h2 className="text-sm font-semibold">Live session leaderboard</h2>
+              </div>
+              <span className="font-mono text-[10px] text-mute uppercase">Ranked by Session P&amp;L · 100 SOL start</span>
+            </div>
+            <div className="divide-y divide-line">
+              {leaderboard.map((row, i) => {
+                const up = row.pnlSol >= 0
+                return (
+                  <div
+                    key={row.id}
+                    className={`grid grid-cols-[32px_minmax(0,1fr)_auto_auto] items-center gap-4 px-5 py-3 sm:grid-cols-[36px_minmax(0,1fr)_100px_88px_110px] ${
+                      row.isUser ? 'bg-signal/[0.08]' : ''
+                    }`}
+                  >
+                    <span
+                      className={`grid h-6 w-6 place-items-center rounded-full font-mono text-[11px] font-semibold ${
+                        i === 0 ? 'bg-ink text-signal' : 'bg-wash text-mute'
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {row.isUser ? (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-ink font-mono text-[10px] font-bold text-signal">
+                          YOU
+                        </span>
+                      ) : (
+                        <AgentLogo id={row.id as 'quant' | 'degen' | 'whale'} className="h-7 w-7 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 truncate text-xs font-semibold">
+                          <span className="truncate">{row.name}</span>
+                          {row.isUser && (
+                            <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[9px] font-medium text-signal">
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] text-mute">{row.dnaTitle}</div>
+                      </div>
+                    </div>
+                    <div className="hidden text-right font-mono text-xs text-mute tabular sm:block">
+                      {row.trades} trades · {row.winRate}%
+                    </div>
+                    <div className="text-right font-mono text-xs font-semibold tabular">
+                      <span className="rounded-md border border-line bg-paper px-2 py-0.5">IQ {row.riskIq}</span>
+                    </div>
+                    <div className={`text-right font-mono text-sm font-semibold tabular ${up ? 'text-up' : 'text-down'}`}>
+                      {up ? '+' : ''}
+                      {row.pnlSol.toFixed(2)} SOL
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Agent cards */}
+        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
+          {loading && agents.length === 0
+            ? [0, 1, 2].map((i) => (
+                <div key={i} className="h-[380px] animate-pulse rounded-2xl border border-line bg-paper p-6" />
+              ))
+            : agents.map((a, i) => (
+                <AgentCard key={a.id} agent={a} rank={i + 1} loading={loading} onChallenge={onChallenge} />
+              ))}
+        </div>
+
+        {/* Live reasoning feed + contested pools */}
+        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
+          <ReasoningFeed entries={data?.feed ?? []} loading={loading} onChallenge={onChallenge} />
+          <ContestedPools pools={data?.contestedPools ?? []} onChallenge={onChallenge} />
+        </div>
+      </div>
+    </div>
+  )
+}
