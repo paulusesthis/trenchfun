@@ -1,0 +1,78 @@
+import React from 'react'
+import { ArrowUpRight } from 'lucide-react'
+
+import { AgentLogo } from '../../shared/components/Logos'
+import type { ContestedPool, LiveAgentId } from '../../shared/api/trenchApi'
+import { fmtPrice, fmtChange } from '../../shared/data/tokens'
+
+const AGENT_NAMES: Record<LiveAgentId, string> = {
+  quant: 'The Quant',
+  degen: 'The Momentum Degen',
+  whale: 'The Whale Shadower',
+}
+
+/** Live Solana pools the autonomous bots hold right now. */
+export function ContestedPools({
+  pools,
+  onChallenge,
+}: {
+  pools: ContestedPool[]
+  onChallenge?: (poolAddress: string) => void
+}) {
+  return (
+    <section className="flex flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
+      <header className="border-b border-line px-5 py-3.5">
+        <h2 className="text-sm font-semibold">Live pools the bots hold</h2>
+        <p className="mt-0.5 text-xs text-mute">Same CoinGecko reserves, your fills vs. theirs.</p>
+      </header>
+
+      {pools.length === 0 ? (
+        <div className="px-5 py-12 text-center font-mono text-xs text-mute">
+          Bots are scanning live Solana arenas for entries…
+        </div>
+      ) : (
+        <ul className="flex-1">
+          {pools.map((p) => (
+            <li key={p.poolAddress} className="border-b border-line last:border-b-0">
+              <button
+                onClick={() => onChallenge?.(p.poolAddress)}
+                className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-wash/70"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt={p.symbol} className="h-5 w-5 rounded-full object-cover" />
+                    ) : (
+                      <span className="grid h-5 w-5 place-items-center rounded-full bg-wash font-mono text-[8px] font-semibold">
+                        {p.symbol.slice(0, 2)}
+                      </span>
+                    )}
+                    <span className="font-mono text-sm font-semibold">{p.symbol}</span>
+                    <span className={`font-mono text-xs font-medium tabular ${p.change >= 0 ? 'text-up' : 'text-down'}`}>
+                      {fmtChange(p.change)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="flex -space-x-1">
+                      {p.agents.map((id) => (
+                        <span key={id} title={AGENT_NAMES[id]} className="rounded-lg bg-paper ring-2 ring-paper">
+                          <AgentLogo id={id} className="h-5 w-5" />
+                        </span>
+                      ))}
+                    </span>
+                    <span className="truncate font-mono text-[11px] text-mute">
+                      {p.agents.length === 1 ? AGENT_NAMES[p.agents[0]] : `${p.agents.length} agents`} · {fmtPrice(p.price)} · {p.liq}
+                    </span>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 group-hover:border-ink group-hover:bg-ink group-hover:text-paper">
+                  Trade <ArrowUpRight className="h-3 w-3" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

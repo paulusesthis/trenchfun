@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Inter:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Numbers: Inter with tabular figures, so prices line up without a typewriter face */
+  --font-mono: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-wallet: 'DM Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-wallet-mono: 'DM Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #0a0a0a;
+  --color-paper: #ffffff;
+  --color-wash: #f6f6f5;
+  --color-line: #e7e7e5;
+  --color-mute: #6b6b6b;
+  --color-faint: #a3a3a3;
+
+  /*
+   * Accent rule, the same on every page:
+   * - signal: fills anywhere (buttons, dots, bars), and text only on dark surfaces.
+   * - up: positive numbers as text on light surfaces.
+   * - down: negative numbers and danger, on either surface.
+   * - Primary buttons are ink on light pages; signal is reserved for the one
+   *   green action per view (claim, buy, challenge) and for "live".
+   */
+  --color-signal: #14f195;
+  --color-up: #0a9a58;
+  --color-down: #e5383b;
+  --color-warn: #f5a524;
+  /* Warn as text on white */
+  --color-caution: #9a5b00;
+
+  /* Terminal surfaces: cool midnight slate */
+  --color-void: #0d1117;
+  --color-panel: #151b24;
+  --color-rule: #252f3f;
+  --color-dim: #8b98ab;
+}
+
+html, body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.font-mono { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1, 'cv11' 1; letter-spacing: -0.005em; }
+
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-ticker { animation: ticker 40s linear infinite; }
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.animate-blink { animation: blink 1.4s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ticker, .animate-blink { animation: none; }
+}

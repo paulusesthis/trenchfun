@@ -1,0 +1,479 @@
+import http from 'node:http'
+import express from 'express'
+import cors from 'cors'
+
+import {
+  getArenas,
+  getPoolByAddress,
+  getPoolOhlcv,
+  getPoolTrades,
+  getSolPrice,
+  getTokenHealth,
+  getTokenTopHolders,
+  searchSolanaPools,
+  type LivePool,
+} from './coingecko.js'
+import { executePaperTrade, getPortfolio, resetPortfolio } from './portfolio.js'
+import { buildSessionCoachSummary } from './autopsy.js'
+import { AutonomousAgentsEngine } from './agentsEngine.js'
+import {
+  askNvidiaCoach,
+  enrichAutopsyWithNvidia,
+  getNvidiaModel,
+  isNvidiaConfigured,
+  reactWithNvidiaCoach,
+} from './nvidiaCoach.js'
+import { CoinGeckoWsHub } from './wsHub.js'
+
+const app = express()
+const httpServer = http.createServer(app)
+const PORT = Number(process.env.PORT || 4000)
+const agentsEngine = new AutonomousAgentsEngine()
+const wsHub = new CoinGeckoWsHub(httpServer, 0, (poolAddress, trade) => {
+  agentsEngine.onLiveTrade(poolAddress, trade)
+})
+agentsEngine.start()
+
+app.use(cors())
+app.use(express.json())
+
+async function findPool(poolAddressOrQuery: string): Promise<LivePool | undefined> {
+  const q = poolAddressOrQuery.trim()
+  if (!q) return undefined
+  const qLower = q.toLowerCase()
+
+  const arenas = await getArenas().catch(() => null)
+  if (arenas) {
+    const all = [...arenas.fresh, ...arenas.longtail, ...arenas.rwa]
+    const arenaMatch =
+      all.find((p) => p.poolAddress.toLowerCase() === qLower) ||
+      all.find((p) => p.baseTokenAddress.toLowerCase() === qLower) ||
+      all.find((p) => p.symbol.toLowerCase() === qLower)
+    if (arenaMatch) return arenaMatch
+  }
+
+  // Resolve any arbitrary Solana token CA, pool address, or ticker live via CoinGecko
+  const direct = await getPoolByAddress(q)
+  if (direct) return direct
+
+  const results = await searchSolanaPools(q)
+  return results[0]
+}
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    wsUpstreamConnected: wsHub.isUpstreamConnected(),
+    nvidiaConfigured: isNvidiaConfigured(),
+    nvidiaModel: getNvidiaModel(),
+    timestamp: Date.now(),
+  })
+})
+
+app.get('/api/sol-price', async (_req, res) => {
+  try {
+    const sol = await getSolPrice()
+    res.json(sol)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch SOL price' })
+  }
+})
+
+app.get('/api/arenas', async (_req, res) => {
+  try {
+    const [arenas, sol] = await Promise.all([getArenas(), getSolPrice()])
+    res.json({ ...arenas, solPriceUsd: sol.usd, solChange24h: sol.change24h })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch Solana arenas' })
+  }
+})
+
+app.get('/api/pools/search', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim()
+    if (!q) {
+      res.json({ pools: [] })
+      return
+    }
+    const pools = await searchSolanaPools(q)
+    res.json({ pools })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to search Solana pools' })
+  }
+})
+
+app.get('/api/pools/resolve', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim()
+    if (!q) {
+      res.status(400).json({ error: 'Missing query parameter q' })
+      return
+    }
+    const pool = await findPool(q)
+    if (!pool) {
+      res.status(404).json({ error: 'No active Solana pool found for that contract address or symbol.' })
+      return
+    }
+    res.json({ pool })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to resolve Solana pool' })
+  }
+})
+
+app.get('/api/pools/:poolAddress/ohlcv', async (req, res) => {
+  try {
+    const tf = String(req.query.tf || '1m')
+    const limit = req.query.limit ? Number(req.query.limit) : undefined
+    const beforeTimestamp = req.query.before ? Number(req.query.before) : undefined
+    const candles = await getPoolOhlcv(req.params.poolAddress, tf, { limit, beforeTimestamp })
+    res.json({ candles })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch OHLCV' })
+  }
+})
+
+app.get('/api/pools/:poolAddress/trades', async (req, res) => {
+  try {
+    const sol = await getSolPrice()
+    const trades = await getPoolTrades(req.params.poolAddress, sol.usd)
+    res.json({ trades })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch pool trades' })
+  }
+})
+
+app.get('/api/tokens/:tokenAddress/health', async (req, res) => {
+  try {
+    const fallback = (req.query.risk === 'trap' || req.query.risk === 'caution' ? req.query.risk : 'clean') as
+      | 'clean'
+      | 'caution'
+      | 'trap'
+    const health = await getTokenHealth(req.params.tokenAddress, fallback)
+    res.json(health)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch token health' })
+  }
+})
+
+app.get('/api/tokens/:tokenAddress/holders', async (req, res) => {
+  try {
+    const count = req.query.holders ? Number(req.query.holders) : 10
+    const data = await getTokenTopHolders(req.params.tokenAddress, count)
+    res.json(data)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch top token holders' })
+  }
+})
+
+app.get('/api/portfolio', async (_req, res) => {
+  try {
+    const portfolio = getPortfolio()
+    const [sol, arenas] = await Promise.all([getSolPrice(), getArenas().catch(() => null)])
+    const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
+
+    // Fetch live prices & logos for any custom CA positions or recent history not in the 3 arena lists
+    const customPoolMap = new Map<string, LivePool>()
+    const missingAddresses = new Set<string>()
+    for (const pos of portfolio.positions) {
+      if (!allPools.some((p) => p.poolAddress === pos.poolAddress)) {
+        missingAddresses.add(pos.poolAddress)
+      }
+    }
+    for (const h of portfolio.history.slice(0, 12)) {
+      if (!h.imageUrl && !allPools.some((p) => p.poolAddress === h.poolAddress)) {
+        missingAddresses.add(h.poolAddress)
+      }
+    }
+    if (missingAddresses.size > 0) {
+      const fetched = await Promise.all(
+        Array.from(missingAddresses).map((addr) => getPoolByAddress(addr).catch(() => null)),
+      )
+      for (const pool of fetched) {
+        if (pool) customPoolMap.set(pool.poolAddress, pool)
+      }
+    }
+
+    const enrichedPositions = portfolio.positions.map((pos) => {
+      const livePool =
+        allPools.find((p) => p.poolAddress === pos.poolAddress) ||
+        customPoolMap.get(pos.poolAddress) ||
+        allPools.find((p) => p.symbol === pos.symbol)
+      const markPrice = livePool?.price ?? pos.entryPrice
+      const currentValSol = sol.usd > 0 ? (pos.tokens * markPrice) / sol.usd : pos.costSol
+      const pnlSol = currentValSol - pos.costSol
+      const pnlPct = pos.costSol > 0 ? (pnlSol / pos.costSol) * 100 : 0
+      return {
+        ...pos,
+        name: pos.name || livePool?.name || pos.symbol,
+        imageUrl: pos.imageUrl ?? livePool?.imageUrl ?? null,
+        markPrice,
+        valueSol: Number(currentValSol.toFixed(4)),
+        pnlSol: Number(pnlSol.toFixed(3)),
+        pnlPct: Number(pnlPct.toFixed(1)),
+      }
+    })
+
+    const enrichedHistory = portfolio.history.map((h) => {
+      const livePool =
+        allPools.find((p) => p.poolAddress === h.poolAddress) ||
+        customPoolMap.get(h.poolAddress) ||
+        allPools.find((p) => p.symbol === h.symbol)
+      return {
+        ...h,
+        name: h.name || livePool?.name || h.symbol,
+        imageUrl: h.imageUrl ?? livePool?.imageUrl ?? null,
+      }
+    })
+
+    const unrealizedSol = enrichedPositions.reduce((s, p) => s + p.pnlSol, 0)
+    const inPositionsSol = enrichedPositions.reduce((s, p) => s + p.valueSol, 0)
+    const totalEquitySol = Number((portfolio.balanceSol + inPositionsSol).toFixed(4))
+    const coachSummary = buildSessionCoachSummary({
+      history: portfolio.history.filter((h) => h.side === 'sell'),
+      lockedPositions: enrichedPositions.filter((p) => p.locked),
+      totalPnlSol: Number((totalEquitySol - 100).toFixed(3)),
+    })
+
+    res.json({
+      balanceSol: portfolio.balanceSol,
+      inPositionsSol: Number(inPositionsSol.toFixed(4)),
+      unrealizedSol: Number(unrealizedSol.toFixed(3)),
+      totalEquitySol,
+      solPriceUsd: sol.usd,
+      positions: enrichedPositions,
+      history: enrichedHistory,
+      fills: portfolio.fills,
+      coachSummary,
+    })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load portfolio' })
+  }
+})
+
+app.get('/api/agents', async (_req, res) => {
+  try {
+    const snap = agentsEngine.getSnapshot()
+    const portfolio = getPortfolio()
+    const [sol, arenas] = await Promise.all([getSolPrice().catch(() => ({ usd: 80 })), getArenas().catch(() => null)])
+    const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
+
+    const inPositionsSol = portfolio.positions.reduce((sum, pos) => {
+      const live = allPools.find((p) => p.poolAddress === pos.poolAddress)
+      const mark = live?.price ?? pos.entryPrice
+      return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)
+    }, 0)
+    const userEquity = Number((portfolio.balanceSol + inPositionsSol).toFixed(3))
+    const userPnlSol = Number((userEquity - 100).toFixed(3))
+    const closedSells = portfolio.history.filter((h) => h.side === 'sell')
+    const coach = buildSessionCoachSummary({
+      history: closedSells,
+      lockedPositions: portfolio.positions.filter((p) => p.locked),
+      totalPnlSol: userPnlSol,
+    })
+    const userWins = closedSells.filter((h) => h.pnlSol >= 0).length
+    const userWinRate =
+      closedSells.length > 0 ? Math.round((userWins / closedSells.length) * 100) : 0
+
+    const leaderboard = [
+      {
+        id: 'you' as const,
+        name: 'You (Paper Trader)',
+        isUser: true,
+        pnlSol: userPnlSol,
+        equitySol: userEquity,
+        winRate: userWinRate,
+        trades: portfolio.history.length,
+        riskIq: coach.riskIq,
+        dnaTitle: coach.dnaTitle,
+      },
+      ...snap.agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        isUser: false,
+        pnlSol: a.pnlSol,
+        equitySol: a.equitySol,
+        winRate: a.winRate,
+        trades: a.trades,
+        riskIq: a.riskIq,
+        dnaTitle: a.id === 'quant' ? 'Strict Risk Quant' : a.id === 'degen' ? 'Momentum Chaser' : 'Whale Follower',
+      })),
+    ].sort((x, y) => y.pnlSol - x.pnlSol)
+
+    res.json({
+      ...snap,
+      leaderboard,
+      userPnlSol,
+      userRiskIq: coach.riskIq,
+    })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load live agents' })
+  }
+})
+
+async function gatherCoachLiveContext(pool: LivePool) {
+  const portfolio = getPortfolio()
+  const sol = await getSolPrice().catch(() => ({ usd: 80 }))
+  const [recentCandles, recentTrades] = await Promise.all([
+    getPoolOhlcv(pool.poolAddress, '5m', { limit: 24 }).catch(() => []),
+    getPoolTrades(pool.poolAddress, sol.usd).catch(() => []),
+  ])
+
+  const closedSells = portfolio.history.filter((h) => h.side === 'sell')
+  const wins = closedSells.filter((h) => h.pnlSol >= 0).length
+  const winRatePct = closedSells.length > 0 ? Math.round((wins / closedSells.length) * 100) : 0
+  const coachSummary = buildSessionCoachSummary({
+    history: closedSells,
+    lockedPositions: portfolio.positions.filter((p) => p.locked),
+    totalPnlSol: 0,
+  })
+  const otherOpenSymbols = portfolio.positions
+    .filter((p) => p.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase())
+    .map((p) => p.symbol)
+
+  const walletSummary = {
+    balanceSol: portfolio.balanceSol,
+    openPositionsCount: portfolio.positions.length,
+    otherOpenSymbols,
+    closedTradesCount: closedSells.length,
+    winRatePct,
+    riskIq: coachSummary.riskIq,
+    avgImpactPct: coachSummary.avgImpactPct,
+    dnaTitle: coachSummary.dnaTitle,
+  }
+
+  return { solUsd: sol.usd, recentCandles, recentTrades, walletSummary }
+}
+
+app.post('/api/coach/chat', async (req, res) => {
+  try {
+    const {
+      poolAddress,
+      symbol,
+      question,
+      orderSol = 1,
+      orderImpactPct = 0,
+      top10Pct = null,
+      position = null,
+      recentHistory = [],
+    } = req.body ?? {}
+
+    const q = String(question || '').trim()
+    if (!q) {
+      res.status(400).json({ error: 'Question is required' })
+      return
+    }
+
+    const pool = await findPool(String(poolAddress || symbol || ''))
+    if (!pool) {
+      res.status(404).json({ error: 'Pool not found' })
+      return
+    }
+
+    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool)
+    const snap = agentsEngine.getSnapshot()
+    const holders = snap.agents.filter((a) =>
+      a.positions.some((p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase()),
+    )
+    const recentLog = snap.feed.find((f) => f.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase())
+    const botContext = holders.length
+      ? `${holders.map((h) => h.name).join(' and ')} currently hold ${pool.symbol}.`
+      : recentLog
+        ? `Latest bot decision (${recentLog.agent} ${recentLog.action}): ${recentLog.why}`
+        : `None of the 3 autonomous bots currently hold ${pool.symbol}.`
+
+    const reply = await askNvidiaCoach({
+      question: q,
+      pool,
+      solPriceUsd: solUsd,
+      orderSol: Number(orderSol) || 0,
+      orderImpactPct: Number(orderImpactPct) || 0,
+      top10Pct: typeof top10Pct === 'number' ? top10Pct : null,
+      position,
+      recentCandles,
+      recentTrades,
+      walletSummary,
+      botContext,
+      recentHistory: Array.isArray(recentHistory) ? recentHistory : [],
+    })
+
+    res.json(reply)
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Coach request failed' })
+  }
+})
+
+app.post('/api/coach/react', async (req, res) => {
+  try {
+    const { poolAddress, symbol, event, top10Pct = null, position = null } = req.body ?? {}
+    if (!event?.kind) {
+      res.status(400).json({ error: 'Missing reaction event' })
+      return
+    }
+    const pool = await findPool(String(poolAddress || symbol || ''))
+    if (!pool) {
+      res.status(404).json({ error: 'Pool not found' })
+      return
+    }
+    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool)
+    const reply = await reactWithNvidiaCoach({
+      event,
+      pool,
+      solPriceUsd: solUsd,
+      top10Pct: typeof top10Pct === 'number' ? top10Pct : null,
+      position,
+      recentCandles,
+      recentTrades,
+      walletSummary,
+    })
+    res.json(reply)
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Coach reaction failed' })
+  }
+})
+
+app.post('/api/trade', async (req, res) => {
+  try {
+    const { poolAddress, symbol, side, amountSol, slippagePct = 5 } = req.body ?? {}
+    const pool = await findPool(String(poolAddress || symbol || ''))
+    if (!pool) {
+      res.status(404).json({ ok: false, error: 'No active Solana pool found for that contract address.' })
+      return
+    }
+    const sol = await getSolPrice()
+    const result = executePaperTrade({
+      pool,
+      side: side === 'sell' ? 'sell' : 'buy',
+      amountSol: Number(amountSol),
+      slippagePct: Number(slippagePct) || 5,
+      solPriceUsd: sol.usd,
+    })
+
+    if (result.ok && 'autopsy' in result && result.autopsy && result.closedTrade) {
+      const enriched = await enrichAutopsyWithNvidia({
+        symbol: pool.symbol,
+        sizeSol: result.closedTrade.sizeSol,
+        pnlSol: result.closedTrade.pnlSol,
+        pnlPct: result.closedTrade.pnlPct,
+        entryImpactPct: result.closedTrade.entryImpactPct ?? 0.5,
+        exitImpactPct: result.closedTrade.exitImpactPct ?? 0.5,
+        reserveUsd: pool.reserveUsd,
+        autopsy: result.autopsy,
+      })
+      result.autopsy = enriched
+      result.closedTrade.autopsy = enriched
+    }
+
+    res.status(result.ok ? 200 : 400).json(result)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Trade failed' })
+  }
+})
+
+app.post('/api/portfolio/reset', (_req, res) => {
+  const portfolio = resetPortfolio()
+  res.json({ ok: true, portfolio })
+})
+
+httpServer.listen(PORT, () => {
+  console.log(`TrenchFun CoinGecko API & WS server listening on http://localhost:${PORT} (WS at /ws)`)
+})
