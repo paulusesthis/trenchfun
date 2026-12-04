@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.vercel/
+
+# Environment secrets (never commit API keys)
+.env
+.env.*
+!.env.example
+
+# Runtime local data
+server/data/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.local
+*.log

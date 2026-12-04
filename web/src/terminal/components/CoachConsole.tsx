@@ -307,9 +307,9 @@ export function CoachConsole({
 
   // Check if NVIDIA NIM is active on the server
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d: { nvidiaConfigured?: boolean }) => {
+    trenchApi
+      .getHealth()
+      .then((d) => {
         if (d.nvidiaConfigured) setProviderLabel('NVIDIA NIM')
       })
       .catch(() => {})

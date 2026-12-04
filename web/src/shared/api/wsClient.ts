@@ -1,4 +1,20 @@
-import type { OhlcvCandle, PoolTrade } from './trenchApi'
+import { API_BASE, type OhlcvCandle, type PoolTrade } from './trenchApi'
+
+function resolveWsUrl(): string {
+  const explicit = ((import.meta.env.VITE_WS_URL as string | undefined) || '').trim()
+  if (explicit) return explicit
+  if (API_BASE) {
+    try {
+      const parsed = new URL(API_BASE)
+      const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:'
+      return `${wsProto}//${parsed.host}/ws`
+    } catch {
+      // Fallback to same-origin
+    }
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}/ws`
+}
 
 export type WsServerEvent =
   | { type: 'status'; upstreamConnected: boolean }
@@ -50,8 +66,7 @@ class TrenchWsClient {
   }
 
   private connect() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const url = `${protocol}//${window.location.host}/ws`
+    const url = resolveWsUrl()
 
     try {
       const ws = new WebSocket(url)

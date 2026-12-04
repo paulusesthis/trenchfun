@@ -7,7 +7,20 @@ import { buildTradeAutopsy, type TradeAutopsy } from './autopsy.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = path.resolve(__dirname, '..', 'data')
-const STATE_FILE = path.join(DATA_DIR, 'portfolio.json')
+const SESSIONS_DIR = path.join(DATA_DIR, 'sessions')
+const DEFAULT_STATE_FILE = path.join(DATA_DIR, 'portfolio.json')
+const MAX_SESSIONS = 500
+
+function normalizeSessionId(raw?: string): string {
+  const clean = String(raw || '').trim()
+  if (!clean || clean === 'default') return 'default'
+  const safe = clean.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+  return safe.length >= 6 ? safe : 'default'
+}
+
+function stateFileFor(sessionId: string): string {
+  return sessionId === 'default' ? DEFAULT_STATE_FILE : path.join(SESSIONS_DIR, `${sessionId}.json`)
+}
 
 export type PaperPosition = {
   symbol: string
@@ -68,10 +81,11 @@ const DEFAULT_STATE: PortfolioState = {
   fills: [],
 }
 
-function loadState(): PortfolioState {
+function loadState(sessionId: string): PortfolioState {
+  const filePath = stateFileFor(sessionId)
   try {
-    if (fs.existsSync(STATE_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) as Partial<PortfolioState>
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<PortfolioState>
       if (typeof parsed.balanceSol === 'number' && Array.isArray(parsed.positions)) {
         const positions = parsed.positions
         const history = Array.isArray(parsed.history) ? parsed.history : []
@@ -136,25 +150,48 @@ function loadState(): PortfolioState {
   return structuredClone(DEFAULT_STATE)
 }
 
-function saveState(state: PortfolioState) {
+function saveState(sessionId: string, state: PortfolioState) {
+  const filePath = stateFileFor(sessionId)
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true })
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
+    fs.mkdirSync(path.dirname(filePath), { recursive: true })
+    fs.writeFileSync(filePath, JSON.stringify(state, null, 2))
   } catch {
-    // Non-fatal in read-only environments
+    // Non-fatal in read-only or ephemeral environments
   }
 }
 
-let state: PortfolioState = loadState()
+const sessionStates = new Map<string, PortfolioState>()
 
-export function getPortfolio() {
-  return state
+function ensureSessionState(rawSessionId?: string): { sid: string; state: PortfolioState } {
+  const sid = normalizeSessionId(rawSessionId)
+  const existing = sessionStates.get(sid)
+  if (existing) {
+    // Refresh insertion order for simple LRU eviction
+    sessionStates.delete(sid)
+    sessionStates.set(sid, existing)
+    return { sid, state: existing }
+  }
+  const loaded = loadState(sid)
+  sessionStates.set(sid, loaded)
+  if (sessionStates.size > MAX_SESSIONS) {
+    const oldestKey = sessionStates.keys().next().value
+    if (oldestKey && oldestKey !== 'default') {
+      sessionStates.delete(oldestKey)
+    }
+  }
+  return { sid, state: loaded }
 }
 
-export function resetPortfolio() {
-  state = structuredClone(DEFAULT_STATE)
-  saveState(state)
-  return state
+export function getPortfolio(sessionId?: string) {
+  return ensureSessionState(sessionId).state
+}
+
+export function resetPortfolio(sessionId?: string) {
+  const sid = normalizeSessionId(sessionId)
+  const fresh = structuredClone(DEFAULT_STATE)
+  sessionStates.set(sid, fresh)
+  saveState(sid, fresh)
+  return fresh
 }
 
 export function executePaperTrade(params: {
@@ -163,8 +200,10 @@ export function executePaperTrade(params: {
   amountSol: number
   slippagePct: number
   solPriceUsd: number
+  sessionId?: string
 }) {
-  const { pool, side, amountSol, slippagePct, solPriceUsd } = params
+  const { pool, side, amountSol, slippagePct, solPriceUsd, sessionId } = params
+  const { sid, state } = ensureSessionState(sessionId)
   if (!Number.isFinite(amountSol) || amountSol <= 0) {
     return { ok: false as const, error: 'Order amount must be greater than 0 SOL.' }
   }
@@ -257,7 +296,7 @@ export function executePaperTrade(params: {
     })
     state.fills = state.fills.slice(-200)
 
-    saveState(state)
+    saveState(sid, state)
     return {
       ok: true as const,
       trapped: false,
@@ -279,7 +318,7 @@ export function executePaperTrade(params: {
   // Honeypot trap physics: lock sell when GT Security / pool risk flagged as trap
   if (pos.locked || pool.risk === 'trap') {
     pos.locked = true
-    saveState(state)
+    saveState(sid, state)
     return {
       ok: false as const,
       trapped: true,
@@ -357,7 +396,7 @@ export function executePaperTrade(params: {
   })
   state.fills = state.fills.slice(-200)
 
-  saveState(state)
+  saveState(sid, state)
   return {
     ok: true as const,
     trapped: false,

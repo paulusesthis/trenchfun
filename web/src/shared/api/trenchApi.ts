@@ -273,8 +273,44 @@ export type CoachChatResponse = {
     | { label: string; kind: 'open_agents' }
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
+const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || ''
+export const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '')
+
+const SESSION_ID_KEY = 'trenchfun:session_id_v1'
+
+export function getSessionId(): string {
+  if (typeof window === 'undefined') return 'default'
+  try {
+    let id = window.localStorage.getItem(SESSION_ID_KEY)
+    if (!id || !/^[a-zA-Z0-9_-]{8,64}$/.test(id)) {
+      id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `tf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+      window.localStorage.setItem(SESSION_ID_KEY, id)
+    }
+    return id
+  } catch {
+    return 'default'
+  }
+}
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+function withSessionHeaders(headers?: HeadersInit): Headers {
+  const merged = new Headers(headers)
+  merged.set('X-Trench-Session', getSessionId())
+  return merged
+}
+
+async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(apiUrl(path), {
+    ...init,
+    headers: withSessionHeaders(init?.headers),
+  })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error((data as { error?: string }).error || `Request failed (${res.status})`)
@@ -283,6 +319,14 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const trenchApi = {
+  getHealth: () =>
+    apiJson<{
+      ok: boolean
+      wsUpstreamConnected?: boolean
+      nvidiaConfigured?: boolean
+      nvidiaModel?: string
+      timestamp?: number
+    }>('/api/health'),
   getArenas: () => apiJson<ArenasResponse>('/api/arenas'),
   searchPools: (q: string) =>
     apiJson<{ pools: LivePool[] }>(`/api/pools/search?q=${encodeURIComponent(q)}`),
@@ -358,9 +402,9 @@ export const trenchApi = {
     amountSol: number
     slippagePct: number
   }): Promise<TradeResult> => {
-    const res = await fetch('/api/trade', {
+    const res = await fetch(apiUrl('/api/trade'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: withSessionHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     })
     return (await res.json()) as TradeResult

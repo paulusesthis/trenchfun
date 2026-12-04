@@ -34,8 +34,23 @@ const wsHub = new CoinGeckoWsHub(httpServer, 0, (poolAddress, trade) => {
 })
 agentsEngine.start()
 
-app.use(cors())
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
+
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    allowedHeaders: ['Content-Type', 'X-Trench-Session'],
+  }),
+)
 app.use(express.json())
+
+function getSessionId(req: express.Request): string | undefined {
+  const header = req.header('x-trench-session')
+  return header ? header.trim() : undefined
+}
 
 async function findPool(poolAddressOrQuery: string): Promise<LivePool | undefined> {
   const q = poolAddressOrQuery.trim()
@@ -165,9 +180,9 @@ app.get('/api/tokens/:tokenAddress/holders', async (req, res) => {
   }
 })
 
-app.get('/api/portfolio', async (_req, res) => {
+app.get('/api/portfolio', async (req, res) => {
   try {
-    const portfolio = getPortfolio()
+    const portfolio = getPortfolio(getSessionId(req))
     const [sol, arenas] = await Promise.all([getSolPrice(), getArenas().catch(() => null)])
     const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
 
@@ -250,10 +265,10 @@ app.get('/api/portfolio', async (_req, res) => {
   }
 })
 
-app.get('/api/agents', async (_req, res) => {
+app.get('/api/agents', async (req, res) => {
   try {
     const snap = agentsEngine.getSnapshot()
-    const portfolio = getPortfolio()
+    const portfolio = getPortfolio(getSessionId(req))
     const [sol, arenas] = await Promise.all([getSolPrice().catch(() => ({ usd: 80 })), getArenas().catch(() => null)])
     const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
 
@@ -310,8 +325,8 @@ app.get('/api/agents', async (_req, res) => {
   }
 })
 
-async function gatherCoachLiveContext(pool: LivePool) {
-  const portfolio = getPortfolio()
+async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
+  const portfolio = getPortfolio(sessionId)
   const sol = await getSolPrice().catch(() => ({ usd: 80 }))
   const [recentCandles, recentTrades] = await Promise.all([
     getPoolOhlcv(pool.poolAddress, '5m', { limit: 24 }).catch(() => []),
@@ -369,7 +384,7 @@ app.post('/api/coach/chat', async (req, res) => {
       return
     }
 
-    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool)
+    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool, getSessionId(req))
     const snap = agentsEngine.getSnapshot()
     const holders = snap.agents.filter((a) =>
       a.positions.some((p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase()),
@@ -414,7 +429,7 @@ app.post('/api/coach/react', async (req, res) => {
       res.status(404).json({ error: 'Pool not found' })
       return
     }
-    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool)
+    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool, getSessionId(req))
     const reply = await reactWithNvidiaCoach({
       event,
       pool,
@@ -446,6 +461,7 @@ app.post('/api/trade', async (req, res) => {
       amountSol: Number(amountSol),
       slippagePct: Number(slippagePct) || 5,
       solPriceUsd: sol.usd,
+      sessionId: getSessionId(req),
     })
 
     if (result.ok && 'autopsy' in result && result.autopsy && result.closedTrade) {
@@ -469,11 +485,11 @@ app.post('/api/trade', async (req, res) => {
   }
 })
 
-app.post('/api/portfolio/reset', (_req, res) => {
-  const portfolio = resetPortfolio()
+app.post('/api/portfolio/reset', (req, res) => {
+  const portfolio = resetPortfolio(getSessionId(req))
   res.json({ ok: true, portfolio })
 })
 
-httpServer.listen(PORT, () => {
-  console.log(`TrenchFun CoinGecko API & WS server listening on http://localhost:${PORT} (WS at /ws)`)
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`TrenchFun CoinGecko API & WS server listening on http://0.0.0.0:${PORT} (WS at /ws)`)
 })
