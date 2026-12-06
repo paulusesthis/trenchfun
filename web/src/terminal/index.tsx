@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
 import { TokenTicker } from '../shared/components/TokenTicker'
+import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { useMarket } from '../shared/context/MarketContext'
 import { trenchApi, type ClosedTrade, type EnrichedPosition, type OhlcvCandle, type PoolTrade } from '../shared/api/trenchApi'
 import { wsClient } from '../shared/api/wsClient'
@@ -659,8 +660,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                       seriesKey={`${activePool.poolAddress}:${tf}:${chartVersion}`}
                     />
                     {chartLoading && candles.length === 0 && (
-                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-paper/80 font-mono text-xs text-mute backdrop-blur-[1px]">
-                        Loading CoinGecko OHLCV history…
+                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-paper/85 backdrop-blur-[2px]">
+                        <TrenchLoader size="md" label="Loading chart history" />
                       </div>
                     )}
                   </>
