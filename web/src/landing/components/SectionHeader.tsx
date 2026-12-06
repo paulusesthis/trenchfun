@@ -19,48 +19,35 @@ export function SectionHeader({
   return (
     <div className="mx-auto max-w-4xl text-center">
       <motion.div
-        initial={reduced ? false : { opacity: 0, y: 8 }}
-        whileInView={{ opacity: 1, y: 0 }}
+        initial={reduced ? false : { opacity: 0, y: 8, scale: 0.96 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
         viewport={{ once: true, amount: 0.3 }}
-        transition={{ duration: 0.48, ease: EASE }}
-        className="inline-flex items-center gap-3 font-mono text-[11px] font-medium tracking-[0.14em] text-mute uppercase"
+        transition={{ duration: 0.45, ease: EASE }}
+        className="inline-flex items-center gap-2 rounded-full border border-black/[0.09] bg-paper py-1 pr-3.5 pl-1 shadow-[0_2px_10px_-6px_rgba(0,0,0,0.12)]"
       >
-        <motion.span
-          initial={reduced ? false : { scaleX: 0 }}
-          whileInView={{ scaleX: 1 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.55, delay: 0.06, ease: EASE }}
-          className="h-px w-6 origin-right bg-line"
-          aria-hidden="true"
-        />
-        <span className="text-ink">{index}</span>
-        <span className="h-1.5 w-1.5 rounded-[2px] bg-signal" aria-hidden="true" />
-        <span>{label}</span>
-        <motion.span
-          initial={reduced ? false : { scaleX: 0 }}
-          whileInView={{ scaleX: 1 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.55, delay: 0.06, ease: EASE }}
-          className="h-px w-6 origin-left bg-line"
-          aria-hidden="true"
-        />
+        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 font-mono text-[10px] font-semibold text-paper tabular">
+          {index}
+        </span>
+        <span className="text-[12px] font-medium tracking-tight text-ink/80">{label}</span>
       </motion.div>
+
       <motion.h2
         initial={reduced ? false : { opacity: 0, y: 14, filter: 'blur(5px)' }}
         whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
         viewport={{ once: true, amount: 0.3 }}
-        transition={{ duration: 0.58, delay: 0.06, ease: EASE }}
-        className="mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-4xl lg:whitespace-nowrap"
+        transition={{ duration: 0.56, delay: 0.06, ease: EASE }}
+        className="mt-4 text-[28px] leading-[1.15] font-semibold tracking-tight text-balance sm:text-4xl lg:whitespace-nowrap"
       >
         {title}
       </motion.h2>
+
       {subtitle && (
         <motion.p
           initial={reduced ? false : { opacity: 0, y: 10 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.52, delay: 0.14, ease: EASE }}
-          className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-mute"
+          transition={{ duration: 0.5, delay: 0.13, ease: EASE }}
+          className="mx-auto mt-3 max-w-xl text-[14.5px] leading-relaxed text-mute sm:text-[15px]"
         >
           {subtitle}
         </motion.p>

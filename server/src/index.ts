@@ -13,7 +13,7 @@ import {
   searchSolanaPools,
   type LivePool,
 } from './coingecko.js'
-import { executePaperTrade, getPortfolio, resetPortfolio } from './portfolio.js'
+import { executePaperTrade, getPortfolio, resetPortfolio, restorePortfolio } from './portfolio.js'
 import { buildSessionCoachSummary } from './autopsy.js'
 import { AutonomousAgentsEngine } from './agentsEngine.js'
 import {
@@ -180,88 +180,104 @@ app.get('/api/tokens/:tokenAddress/holders', async (req, res) => {
   }
 })
 
+async function buildEnrichedPortfolio(sessionId?: string) {
+  const portfolio = getPortfolio(sessionId)
+  const [sol, arenas] = await Promise.all([getSolPrice(), getArenas().catch(() => null)])
+  const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
+
+  // Fetch live prices & logos for any custom CA positions or recent history not in the 3 arena lists
+  const customPoolMap = new Map<string, LivePool>()
+  const missingAddresses = new Set<string>()
+  for (const pos of portfolio.positions) {
+    if (!allPools.some((p) => p.poolAddress === pos.poolAddress)) {
+      missingAddresses.add(pos.poolAddress)
+    }
+  }
+  for (const h of portfolio.history.slice(0, 12)) {
+    if (!h.imageUrl && !allPools.some((p) => p.poolAddress === h.poolAddress)) {
+      missingAddresses.add(h.poolAddress)
+    }
+  }
+  if (missingAddresses.size > 0) {
+    const fetched = await Promise.all(
+      Array.from(missingAddresses).map((addr) => getPoolByAddress(addr).catch(() => null)),
+    )
+    for (const pool of fetched) {
+      if (pool) customPoolMap.set(pool.poolAddress, pool)
+    }
+  }
+
+  const enrichedPositions = portfolio.positions.map((pos) => {
+    const livePool =
+      allPools.find((p) => p.poolAddress === pos.poolAddress) ||
+      customPoolMap.get(pos.poolAddress) ||
+      allPools.find((p) => p.symbol === pos.symbol)
+    const markPrice = livePool?.price ?? pos.entryPrice
+    const currentValSol = sol.usd > 0 ? (pos.tokens * markPrice) / sol.usd : pos.costSol
+    const pnlSol = currentValSol - pos.costSol
+    const pnlPct = pos.costSol > 0 ? (pnlSol / pos.costSol) * 100 : 0
+    return {
+      ...pos,
+      name: pos.name || livePool?.name || pos.symbol,
+      imageUrl: pos.imageUrl ?? livePool?.imageUrl ?? null,
+      markPrice,
+      valueSol: Number(currentValSol.toFixed(4)),
+      pnlSol: Number(pnlSol.toFixed(3)),
+      pnlPct: Number(pnlPct.toFixed(1)),
+    }
+  })
+
+  const enrichedHistory = portfolio.history.map((h) => {
+    const livePool =
+      allPools.find((p) => p.poolAddress === h.poolAddress) ||
+      customPoolMap.get(h.poolAddress) ||
+      allPools.find((p) => p.symbol === h.symbol)
+    return {
+      ...h,
+      name: h.name || livePool?.name || h.symbol,
+      imageUrl: h.imageUrl ?? livePool?.imageUrl ?? null,
+    }
+  })
+
+  const unrealizedSol = enrichedPositions.reduce((s, p) => s + p.pnlSol, 0)
+  const inPositionsSol = enrichedPositions.reduce((s, p) => s + p.valueSol, 0)
+  const totalEquitySol = Number((portfolio.balanceSol + inPositionsSol).toFixed(4))
+  const coachSummary = buildSessionCoachSummary({
+    history: portfolio.history.filter((h) => h.side === 'sell'),
+    lockedPositions: enrichedPositions.filter((p) => p.locked),
+    totalPnlSol: Number((totalEquitySol - 100).toFixed(3)),
+  })
+
+  return {
+    balanceSol: portfolio.balanceSol,
+    inPositionsSol: Number(inPositionsSol.toFixed(4)),
+    unrealizedSol: Number(unrealizedSol.toFixed(3)),
+    totalEquitySol,
+    solPriceUsd: sol.usd,
+    positions: enrichedPositions,
+    history: enrichedHistory,
+    fills: portfolio.fills,
+    coachSummary,
+  }
+}
+
 app.get('/api/portfolio', async (req, res) => {
   try {
-    const portfolio = getPortfolio(getSessionId(req))
-    const [sol, arenas] = await Promise.all([getSolPrice(), getArenas().catch(() => null)])
-    const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
-
-    // Fetch live prices & logos for any custom CA positions or recent history not in the 3 arena lists
-    const customPoolMap = new Map<string, LivePool>()
-    const missingAddresses = new Set<string>()
-    for (const pos of portfolio.positions) {
-      if (!allPools.some((p) => p.poolAddress === pos.poolAddress)) {
-        missingAddresses.add(pos.poolAddress)
-      }
-    }
-    for (const h of portfolio.history.slice(0, 12)) {
-      if (!h.imageUrl && !allPools.some((p) => p.poolAddress === h.poolAddress)) {
-        missingAddresses.add(h.poolAddress)
-      }
-    }
-    if (missingAddresses.size > 0) {
-      const fetched = await Promise.all(
-        Array.from(missingAddresses).map((addr) => getPoolByAddress(addr).catch(() => null)),
-      )
-      for (const pool of fetched) {
-        if (pool) customPoolMap.set(pool.poolAddress, pool)
-      }
-    }
-
-    const enrichedPositions = portfolio.positions.map((pos) => {
-      const livePool =
-        allPools.find((p) => p.poolAddress === pos.poolAddress) ||
-        customPoolMap.get(pos.poolAddress) ||
-        allPools.find((p) => p.symbol === pos.symbol)
-      const markPrice = livePool?.price ?? pos.entryPrice
-      const currentValSol = sol.usd > 0 ? (pos.tokens * markPrice) / sol.usd : pos.costSol
-      const pnlSol = currentValSol - pos.costSol
-      const pnlPct = pos.costSol > 0 ? (pnlSol / pos.costSol) * 100 : 0
-      return {
-        ...pos,
-        name: pos.name || livePool?.name || pos.symbol,
-        imageUrl: pos.imageUrl ?? livePool?.imageUrl ?? null,
-        markPrice,
-        valueSol: Number(currentValSol.toFixed(4)),
-        pnlSol: Number(pnlSol.toFixed(3)),
-        pnlPct: Number(pnlPct.toFixed(1)),
-      }
-    })
-
-    const enrichedHistory = portfolio.history.map((h) => {
-      const livePool =
-        allPools.find((p) => p.poolAddress === h.poolAddress) ||
-        customPoolMap.get(h.poolAddress) ||
-        allPools.find((p) => p.symbol === h.symbol)
-      return {
-        ...h,
-        name: h.name || livePool?.name || h.symbol,
-        imageUrl: h.imageUrl ?? livePool?.imageUrl ?? null,
-      }
-    })
-
-    const unrealizedSol = enrichedPositions.reduce((s, p) => s + p.pnlSol, 0)
-    const inPositionsSol = enrichedPositions.reduce((s, p) => s + p.valueSol, 0)
-    const totalEquitySol = Number((portfolio.balanceSol + inPositionsSol).toFixed(4))
-    const coachSummary = buildSessionCoachSummary({
-      history: portfolio.history.filter((h) => h.side === 'sell'),
-      lockedPositions: enrichedPositions.filter((p) => p.locked),
-      totalPnlSol: Number((totalEquitySol - 100).toFixed(3)),
-    })
-
-    res.json({
-      balanceSol: portfolio.balanceSol,
-      inPositionsSol: Number(inPositionsSol.toFixed(4)),
-      unrealizedSol: Number(unrealizedSol.toFixed(3)),
-      totalEquitySol,
-      solPriceUsd: sol.usd,
-      positions: enrichedPositions,
-      history: enrichedHistory,
-      fills: portfolio.fills,
-      coachSummary,
-    })
+    const data = await buildEnrichedPortfolio(getSessionId(req))
+    res.json(data)
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load portfolio' })
+  }
+})
+
+app.post('/api/portfolio/restore', async (req, res) => {
+  try {
+    const sessionId = getSessionId(req)
+    restorePortfolio(req.body, sessionId)
+    const data = await buildEnrichedPortfolio(sessionId)
+    res.json(data)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to restore portfolio' })
   }
 })
 

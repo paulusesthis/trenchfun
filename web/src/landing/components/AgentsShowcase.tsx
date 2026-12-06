@@ -15,24 +15,31 @@ const AGENT_META: Record<
   AgentId,
   {
     archetype: string
+    summary: string
     arenaLabel: string
     rule: string
   }
 > = {
   quant: {
-    archetype: 'Liquidity & holder filter',
+    archetype: 'Patient & selective',
+    summary:
+      'Waits for deep liquidity and clean holder distribution before buying. Smaller sizes with steady risk control.',
     arenaLabel: 'Long Tail',
-    rule: 'Clean score · Deep reserves',
+    rule: 'Clean pools · Low slippage',
   },
   degen: {
-    archetype: 'Fresh-mint sniper',
+    archetype: 'Fast launch trader',
+    summary:
+      'Jumps into brand-new tokens as soon as buy volume spikes. Big swings, quick exits, and high risk.',
     arenaLabel: 'Fresh Mints',
-    rule: 'Buy surge · Fast exits',
+    rule: 'Volume spikes · Fast exits',
   },
   whale: {
-    archetype: 'Wallet-flow tracker',
+    archetype: 'Big-buyer follower',
+    summary:
+      'Watches the live swap tape for large buy orders on active Solana pools and follows right behind them.',
     arenaLabel: 'High Volume',
-    rule: '50+ SOL entries · Slot +1',
+    rule: 'Large buys · Live tape',
   },
 }
 
@@ -63,15 +70,16 @@ export function AgentsShowcase({ onOpenAgents }: { onOpenAgents?: () => void }) 
   }, [arenas, allPools])
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-24 sm:py-28">
-      <SectionHeader
-        index="03"
-        label="The AI agents"
-        title="Trade head-to-head against 3 autonomous bots"
-        subtitle="Each agent starts with 100 paper SOL, reads the same live Solana pools you do, and logs every entry and skip."
-      />
+    <section className="border-y border-line bg-wash/50 py-16 sm:py-24">
+      <div className="mx-auto max-w-6xl px-4 sm:px-5">
+        <SectionHeader
+          index="03"
+          label="AI competition"
+          title="Compete against 3 live AI bots"
+          subtitle="Watch how different trading styles react to the same live Solana pools, and see if your strategy beats theirs."
+        />
 
-      <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="mt-10 grid grid-cols-1 gap-6 sm:mt-14 md:grid-cols-3">
         {AGENTS.map((agent, idx) => {
           const meta = AGENT_META[agent.id]
           const watched = watchedByAgent[agent.id]
@@ -106,7 +114,7 @@ export function AgentsShowcase({ onOpenAgents }: { onOpenAgents?: () => void }) 
                 </div>
 
                 {/* Strategy description */}
-                <p className="mt-4 text-sm leading-relaxed text-mute">{agent.style}</p>
+                <p className="mt-4 text-sm leading-relaxed text-mute">{meta.summary}</p>
 
                 {/* Strategy tags */}
                 <div className="mt-4 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
@@ -131,23 +139,8 @@ export function AgentsShowcase({ onOpenAgents }: { onOpenAgents?: () => void }) 
             </motion.div>
           )
         })}
+        </div>
       </div>
-
-      <motion.div
-        initial={reduced ? false : { opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.3 }}
-        transition={{ duration: 0.5, delay: 0.16, ease: EASE }}
-        className="mt-8 flex justify-center"
-      >
-        <button
-          onClick={() => onOpenAgents?.()}
-          className="group inline-flex items-center gap-2 rounded-full border border-line bg-paper px-5 py-2.5 text-xs font-medium text-ink transition-[border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-ink hover:shadow-[0_8px_20px_-12px_rgba(0,0,0,0.18)] active:scale-[0.98]"
-        >
-          <span>Inspect live agent reasoning &amp; leaderboard</span>
-          <ArrowUpRight className="h-3.5 w-3.5 text-mute transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
-        </button>
-      </motion.div>
     </section>
   )
 }

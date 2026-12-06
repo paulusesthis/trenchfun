@@ -52,7 +52,7 @@ function ArenasRoute({
   const raw = searchParams.get('arena')
   const arena = raw === 'fresh' || raw === 'longtail' || raw === 'rwa' ? raw : 'fresh'
 
-  return <Arenas key={arena} arena={arena} onNavigate={onNavigate} onTrade={onTrade} />
+  return <Arenas arena={arena} onNavigate={onNavigate} onTrade={onTrade} />
 }
 
 function TerminalRoute({

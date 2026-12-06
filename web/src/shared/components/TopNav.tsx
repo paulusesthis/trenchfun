@@ -219,14 +219,7 @@ export function TopNav({
                         <Icon className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-sm font-semibold">
-                          <span>{item.label}</span>
-                          {active && (
-                            <span className="rounded-full bg-signal/20 px-1.5 py-0.5 font-mono text-[9px] font-medium text-signal">
-                              ACTIVE
-                            </span>
-                          )}
-                        </div>
+                        <div className="text-sm font-semibold">{item.label}</div>
                         <div className={`mt-0.5 truncate text-xs ${active ? 'text-paper/65' : 'text-mute'}`}>
                           {item.desc}
                         </div>

@@ -119,22 +119,23 @@ export function TokenSwitcher({
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="flex h-9 items-center gap-2 rounded-lg border border-line bg-wash/60 px-2.5 transition-colors duration-150 hover:border-ink/40"
+        className="flex h-9 items-center gap-2 rounded-xl border border-black/[0.08] bg-[#fafafa] px-2.5 transition-colors duration-150 hover:border-black/30 hover:bg-white"
         aria-expanded={open}
       >
         {current.imageUrl ? (
-          <img src={current.imageUrl} alt={current.symbol} className="h-5 w-5 rounded-full object-cover" />
+          <img src={current.imageUrl} alt={current.symbol} className="h-5 w-5 rounded-full border border-black/10 object-cover" />
         ) : (
           <span className="grid h-5 w-5 place-items-center rounded-full bg-ink font-mono text-[9px] font-semibold text-paper">
             {current.symbol.slice(0, 2)}
           </span>
         )}
-        <span className="text-[13px] font-semibold whitespace-nowrap">
+        <span className="text-[13.5px] font-semibold tracking-tight whitespace-nowrap text-ink">
           {current.symbol}
-          <span className="font-normal text-mute">/SOL</span>
+          <span className="font-normal text-black/40">/SOL</span>
         </span>
-        <ChevronDown className={`h-3.5 w-3.5 text-mute transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`h-3.5 w-3.5 text-black/45 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
 
       <AnimatePresence>

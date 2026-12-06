@@ -409,5 +409,16 @@ export const trenchApi = {
     })
     return (await res.json()) as TradeResult
   },
+  restorePortfolio: (snapshot: {
+    balanceSol: number
+    positions: PortfolioResponse['positions']
+    history: PortfolioResponse['history']
+    fills?: PortfolioResponse['fills']
+  }) =>
+    apiJson<PortfolioResponse>('/api/portfolio/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(snapshot),
+    }),
   resetPortfolio: () => apiJson<{ ok: boolean }>('/api/portfolio/reset', { method: 'POST' }),
 }
