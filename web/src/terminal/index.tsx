@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
@@ -117,6 +117,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   const [tradeCommand, setTradeCommand] = useState<TradePanelCommand | null>(null)
   const [lastTradeEvent, setLastTradeEvent] = useState<CoachTradeEvent | null>(null)
   const [copiedCa, setCopiedCa] = useState(false)
+  const [mobileInfoOpen, setMobileInfoOpen] = useState(false)
   const [top10Pct, setTop10Pct] = useState<number | null>(null)
   const [honeypotEvent, setHoneypotEvent] = useState<HoneypotEvent | null>(null)
   const [autopsyTrade, setAutopsyTrade] = useState<ClosedTrade | null>(null)
@@ -144,6 +145,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
     setLiveFlow(null)
     setLatestTrade(null)
     setCopiedCa(false)
+    setMobileInfoOpen(false)
     setTop10Pct(null)
   }, [pool?.poolAddress])
 
@@ -370,13 +372,13 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
       </div>
 
       <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 pb-14">
-        {/* Framed Pair Header (structured 3-band card on mobile, sleek horizontal ribbon on desktop) */}
+        {/* Framed Pair Header (compact 2-row card + collapsible details dropdown on mobile, sleek horizontal ribbon on desktop) */}
         <div className="rounded-2xl border border-black/[0.08] bg-paper shadow-[0_2px_12px_-8px_rgba(0,0,0,0.08)]">
           {/* Top / Main Row */}
-          <div className="flex flex-col gap-3.5 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5">
+          <div className="flex flex-col gap-2.5 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5 lg:py-3.5">
             {/* Left cluster: Token switcher + identity + price */}
-            <div className="flex flex-col gap-3 lg:min-w-0 lg:flex-row lg:items-center lg:gap-5">
-              {/* Mobile top row: Switcher + Copy on left, RiskBadge pinned right */}
+            <div className="flex flex-col gap-2.5 lg:min-w-0 lg:flex-row lg:items-center lg:gap-5">
+              {/* Row 1: Switcher (plus desktop copy button & metadata) and mobile RiskBadge pinned right */}
               <div className="flex items-center justify-between gap-2.5 lg:justify-start">
                 <div className="flex items-center gap-1.5">
                   <TokenSwitcher current={activePool} onPick={pick} />
@@ -385,7 +387,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     onClick={copyContract}
                     title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
                     aria-label="Copy token contract address"
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-black/[0.08] bg-[#fafafa] text-black/50 transition-colors duration-150 hover:border-black/30 hover:bg-white hover:text-ink"
+                    className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl border border-black/[0.08] bg-[#fafafa] text-black/50 transition-colors duration-150 hover:border-black/30 hover:bg-white hover:text-ink lg:grid"
                   >
                     {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
@@ -424,39 +426,38 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               {/* Vertical hairline divider on desktop */}
               <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-black/[0.08] lg:block" />
 
-              {/* Live Price Anchor (hero price + 24h change, plus mobile token name/dex subline) */}
-              <div className="flex flex-col gap-1.5 lg:gap-0.5">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] text-ink tabular lg:text-[23px]">
+              {/* Row 2 (mobile): Hero price + 24h change on left, clean Details dropdown toggle on right */}
+              <div className="flex items-center justify-between gap-2 lg:block">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[22px] leading-none font-semibold tracking-[-0.03em] text-ink tabular lg:text-[23px]">
                     {fmtPrice(activePool.price)}
                   </span>
                   <span
-                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11.5px] leading-none font-semibold tabular ${
+                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular ${
                       up ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
                     }`}
                   >
                     {fmtChange(activePool.change)}
                   </span>
-                  <span className="font-mono text-[10.5px] text-black/40">24h</span>
+                  <span className="hidden font-mono text-[10.5px] text-black/40 lg:inline">24h</span>
                 </div>
 
-                {/* Mobile-only clean token metadata subline */}
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] leading-none text-black/50 lg:hidden">
-                  <span className="max-w-[150px] truncate font-medium text-ink/80">{activePool.name}</span>
-                  <span aria-hidden="true" className="text-black/25">·</span>
-                  <a
-                    href={getDexTradeUrl(activePool)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                    className="inline-flex items-center gap-0.5 rounded bg-black/[0.045] px-1.5 py-[2px] font-medium text-ink"
-                  >
-                    <span>{activePool.dex}</span>
-                    <ArrowUpRight className="h-3 w-3 text-black/45" />
-                  </a>
-                  <span aria-hidden="true" className="text-black/25">·</span>
-                  <span className="tabular">{activePool.age} old</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileInfoOpen((v) => !v)}
+                  aria-expanded={mobileInfoOpen}
+                  aria-label={mobileInfoOpen ? 'Hide token details' : 'Show token details'}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors lg:hidden ${
+                    mobileInfoOpen
+                      ? 'border-ink/25 bg-ink/[0.05] text-ink'
+                      : 'border-black/[0.08] bg-[#fafafa] text-black/60 hover:text-ink'
+                  }`}
+                >
+                  <span>Details</span>
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform duration-200 ${mobileInfoOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
               </div>
             </div>
 
@@ -477,21 +478,76 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             </dl>
           </div>
 
-          {/* Mobile 3-column structured stats bar (zero ragged wrapping) */}
-          <dl className="grid grid-cols-3 divide-x divide-black/[0.06] rounded-b-2xl border-t border-black/[0.06] bg-[#fafafa]/80 lg:hidden">
+          {/* Mobile always-visible 3-column key stats strip */}
+          <dl
+            className={`grid grid-cols-3 divide-x divide-black/[0.06] border-t border-black/[0.06] bg-[#fafafa]/80 lg:hidden ${
+              mobileInfoOpen ? '' : 'rounded-b-2xl'
+            }`}
+          >
             {[
               ['Liquidity', activePool.liq],
               ['Market cap', activePool.mcap],
               ['24h vol', activePool.vol],
             ].map(([k, v]) => (
-              <div key={k} className="px-3.5 py-2.5">
+              <div key={k} className="px-3.5 py-2">
                 <dt className="text-[10px] font-medium text-black/45">{k}</dt>
-                <dd className="mt-0.5 truncate font-mono text-[13px] font-semibold tracking-tight text-ink tabular">
+                <dd className="mt-0.5 truncate font-mono text-[12.5px] font-semibold tracking-tight text-ink tabular">
                   {v}
                 </dd>
               </div>
             ))}
           </dl>
+
+          {/* Mobile collapsible details dropdown (secondary token info + Copy CA) */}
+          <AnimatePresence initial={false}>
+            {mobileInfoOpen && (
+              <motion.div
+                key="mobile-pair-details"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden lg:hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-black/[0.06] bg-[#fafafa]/80 px-3.5 py-2.5 text-[11.5px] text-black/55">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span className="max-w-[140px] truncate font-medium text-ink">{activePool.name}</span>
+                    <span aria-hidden="true" className="text-black/25">·</span>
+                    <a
+                      href={getDexTradeUrl(activePool)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
+                      className="inline-flex items-center gap-0.5 rounded bg-black/[0.05] px-1.5 py-[2px] font-medium text-ink"
+                    >
+                      <span>{activePool.dex}</span>
+                      <ArrowUpRight className="h-3 w-3 text-black/45" />
+                    </a>
+                    <span aria-hidden="true" className="text-black/25">·</span>
+                    <span className="tabular">{activePool.age} old</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={copyContract}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/[0.09] bg-paper px-2.5 py-1 font-mono text-[10.5px] font-medium text-ink transition-colors hover:border-black/30"
+                  >
+                    {copiedCa ? (
+                      <>
+                        <Check className="h-3 w-3 text-up" />
+                        <span className="text-up">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3 text-black/50" />
+                        <span>Copy CA</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Main 2-column workspace (mobile: Chart -> Trade Ticket -> Live Trades; desktop: Chart+Activity left, Trade Ticket right) */}

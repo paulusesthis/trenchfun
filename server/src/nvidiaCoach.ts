@@ -2,23 +2,73 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { fmtAgeLong, type LivePool, type OhlcvCandle, type PoolTrade } from './coingecko.js'
+import {
+  fmtAgeLong,
+  type LivePool,
+  type OhlcvCandle,
+  type PoolTrade,
+  type TokenHealth,
+  type TokenHolder,
+} from './coingecko.js'
 import type { TradeAutopsy } from './autopsy.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const NVIDIA_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
-const DEFAULT_NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b'
+const DEFAULT_NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct'
 
-function cleanModelText(raw: string | null | undefined): string {
+const CHAT_FALLBACK_MODELS = [
+  'meta/llama-3.3-70b-instruct',
+  'nvidia/llama-3.1-nemotron-70b-instruct',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+]
+
+const FAST_FALLBACK_MODELS = [
+  'meta/llama-3.1-8b-instruct',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'meta/llama-3.3-70b-instruct',
+]
+
+/** Cleans single-line model text (for floating speech bubbles, autopsy tips, and bot logs). */
+function cleanSingleLineText(raw: string | null | undefined): string {
   if (!raw) return ''
   return raw
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/\[\[(?:ACTION|TONE):[^\]]*\]\]?/gi, '')
     .replace(/\s*[\u2014\u2013]\s*/g, ', ')
     .replace(/\s*--\s*/g, ', ')
     .replace(/,\s*,+/g, ',')
     .trim()
     .replace(/^["']|["']$/g, '')
     .replace(/\s+/g, ' ')
+}
+
+/** Cleans multi-paragraph conversational prose (preserving paragraphs, bold, and short bullet lists). */
+function cleanCoachProse(raw: string | null | undefined): string {
+  if (!raw) return ''
+  return raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/\[\[(?:ACTION|TONE):[^\]]*\]\]?/gi, '')
+    .replace(/\[\[[^\]]*$/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]*[\u2014\u2013][ \t]*/g, ', ')
+    .replace(/[ \t]+--[ \t]+/g, ', ')
+    .replace(/,\s*,+/g, ',')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+}
+
+/** Strips any in-progress control tags during live token streaming so raw [[ACTION... never flashes. */
+function cleanStreamingChunk(accumulated: string): string {
+  return accumulated
+    .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    .replace(/\s*\[\[(?:ACTION|TONE)[\s\S]*$/i, '')
+    .replace(/\s*\[$/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]*[\u2014\u2013][ \t]*/g, ', ')
+    .replace(/[ \t]+--[ \t]+/g, ', ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimStart()
 }
 
 function readEnvKey(name: string): string {
@@ -52,6 +102,84 @@ export function getNvidiaModel(): string {
   return readEnvKey('NVIDIA_MODEL') || DEFAULT_NVIDIA_MODEL
 }
 
+function getModelCandidates(tier: 'chat' | 'fast'): string[] {
+  if (tier === 'fast') {
+    const fastOverride = readEnvKey('NVIDIA_FAST_MODEL')
+    const list = fastOverride ? [fastOverride, ...FAST_FALLBACK_MODELS] : [...FAST_FALLBACK_MODELS]
+    return Array.from(new Set(list.filter(Boolean)))
+  }
+  const configured = readEnvKey('NVIDIA_MODEL')
+  const list = configured ? [configured, ...CHAT_FALLBACK_MODELS] : [...CHAT_FALLBACK_MODELS]
+  return Array.from(new Set(list.filter(Boolean)))
+}
+
+function supportsThinkingKwarg(model: string): boolean {
+  const lower = model.toLowerCase()
+  return lower.includes('nemotron-3') || lower.includes('qwen3') || lower.includes('deepseek')
+}
+
+async function callNvidiaChat(params: {
+  apiKey: string
+  tier: 'chat' | 'fast'
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  temperature: number
+  maxTokens: number
+  timeoutMs: number
+  topP?: number
+}): Promise<{ content: string; model: string } | null> {
+  const candidates = getModelCandidates(params.tier)
+
+  for (const model of candidates) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs)
+
+    try {
+      const payload: Record<string, unknown> = {
+        model,
+        messages: params.messages,
+        temperature: params.temperature,
+        top_p: params.topP ?? 0.85,
+        max_tokens: params.maxTokens,
+      }
+      if (supportsThinkingKwarg(model)) {
+        payload.chat_template_kwargs = { enable_thinking: false }
+      }
+
+      const res = await fetch(NVIDIA_API_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+      clearTimeout(timer)
+
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '')
+        console.warn(`[Pip/NVIDIA] ${model} failed (${res.status}): ${errBody.slice(0, 180)}`)
+        continue
+      }
+
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>
+      }
+      const content = data.choices?.[0]?.message?.content?.trim()
+      if (content) {
+        return { content, model }
+      }
+    } catch (err) {
+      clearTimeout(timer)
+      const reason = err instanceof Error ? err.message : 'unknown error'
+      console.warn(`[Pip/NVIDIA] ${model} request error: ${reason}`)
+    }
+  }
+
+  return null
+}
+
 export type CoachWalletSummary = {
   balanceSol: number
   openPositionsCount: number
@@ -61,15 +189,29 @@ export type CoachWalletSummary = {
   riskIq: number
   avgImpactPct: number
   dnaTitle: string
+  recentClosed?: Array<{ symbol: string; pnlSol: number; pnlPct: number }>
+}
+
+export type ArenaAlternative = {
+  symbol: string
+  dex: string
+  liq: string
+  change: number
+  buyPct: number
+  risk: string
 }
 
 export type CoachChatInput = {
   question: string
   pool: LivePool
   solPriceUsd: number
+  solChange24h?: number
   orderSol: number
   orderImpactPct: number
   top10Pct: number | null
+  tokenHealth?: TokenHealth | null
+  topHolders?: TokenHolder[]
+  arenaAlternatives?: ArenaAlternative[]
   position?: {
     costSol: number
     valueSol: number
@@ -103,63 +245,98 @@ function safeSolForImpact(reserveUsd: number, solPx: number, targetPct: number):
   return Math.max(0.1, Number(Math.min(25, raw).toFixed(1)))
 }
 
+function fmtUsdPrice(px: number): string {
+  if (!Number.isFinite(px) || px <= 0) return '$0'
+  if (px >= 1) return `$${px.toFixed(4)}`
+  if (px >= 0.01) return `$${px.toFixed(5)}`
+  return `$${px.toPrecision(4)}`
+}
+
+/** Computes a lightweight 14-period Wilder RSI from sorted candles. */
+function computeRsi14(candles: OhlcvCandle[]): number | null {
+  if (candles.length < 8) return null
+  const period = Math.min(14, candles.length - 1)
+  const slice = candles.slice(-(period + 1))
+  let gains = 0
+  let losses = 0
+  for (let i = 1; i < slice.length; i++) {
+    const diff = slice[i].c - slice[i - 1].c
+    if (diff > 0) gains += diff
+    else losses += -diff
+  }
+  const avgGain = gains / period
+  const avgLoss = losses / period
+  if (avgLoss === 0) return avgGain > 0 ? 100 : 50
+  const rs = avgGain / avgLoss
+  return Math.round(100 - 100 / (1 + rs))
+}
+
 /**
- * Pre-digests raw CoinGecko candles, live tape, pool depth, and wallet history into
- * unambiguous plain-English facts so the 30B model never has to guess or do mental math.
+ * Builds a concise quantitative briefing from live CoinGecko pool depth, 5m OHLCV structure,
+ * RSI(14), volume spike ratio, live swap tape, security checks, top whale wallets,
+ * arena alternatives, and user session stats.
  */
 function buildPreDigestedBriefing(params: {
   pool: LivePool
   solPriceUsd: number
+  solChange24h?: number
   orderSol?: number
   orderImpactPct?: number
   top10Pct: number | null
+  tokenHealth?: TokenHealth | null
+  topHolders?: TokenHolder[]
+  arenaAlternatives?: ArenaAlternative[]
   position?: CoachChatInput['position']
   recentCandles?: OhlcvCandle[]
   recentTrades?: PoolTrade[]
   walletSummary?: CoachWalletSummary
   botContext?: string
 }): string {
-  const { pool, solPriceUsd, top10Pct, position, recentCandles, recentTrades, walletSummary, botContext } = params
+  const {
+    pool,
+    solPriceUsd,
+    solChange24h,
+    top10Pct,
+    tokenHealth,
+    topHolders,
+    arenaAlternatives,
+    position,
+    recentCandles,
+    recentTrades,
+    walletSummary,
+    botContext,
+  } = params
   const solPx = solPriceUsd > 0 ? solPriceUsd : 80
   const safe1 = safeSolForImpact(pool.reserveUsd, solPx, 1)
   const safe2 = safeSolForImpact(pool.reserveUsd, solPx, 2)
   const totalTx = pool.buysH1 + pool.sellsH1
   const buyPct = totalTx > 0 ? Math.round((pool.buysH1 / totalTx) * 100) : 50
 
-  // 1. Liquidity & sizing read
+  const volToLiq = pool.reserveUsd > 0 ? pool.vol24h / pool.reserveUsd : 0
+  const mcapToLiq = pool.reserveUsd > 0 && pool.mcapUsd > 0 ? pool.mcapUsd / pool.reserveUsd : 0
   const liqTier =
     pool.reserveUsd < 10_000
-      ? 'very thin micro-cap book (high slippage danger)'
+      ? 'micro-thin'
       : pool.reserveUsd < 35_000
-        ? 'thin long-tail pool (requires small position sizing)'
+        ? 'thin'
         : pool.reserveUsd < 150_000
-          ? 'moderate liquidity'
-          : 'deep, liquid pool'
+          ? 'moderate'
+          : 'deep'
 
   const lines: string[] = [
-    `Coin: ${pool.symbol} (${pool.name}) trading on ${pool.dex}, pool age: ${fmtAgeLong(pool.age)} old. Market cap ${pool.mcap}, 24h volume ${pool.vol}, 24h price change ${pool.change >= 0 ? '+' : ''}${pool.change}%.`,
-    `Liquidity verdict: ${pool.liq} reserves, which is a ${liqTier}. Maximum order size to stay under 1% slippage is ${safe1} SOL (under 2% is ${safe2} SOL; smaller orders are always cleaner).`,
+    `SOL: $${solPx.toFixed(2)}${typeof solChange24h === 'number' ? ` (${solChange24h >= 0 ? '+' : ''}${solChange24h.toFixed(1)}% 24h)` : ''}.`,
+    `Pair: ${pool.symbol} (${pool.name}) on ${pool.dex}, age ${fmtAgeLong(pool.age)}, price ${fmtUsdPrice(pool.price)} (${pool.change >= 0 ? '+' : ''}${pool.change}% 24h), MCap ${pool.mcap}, 24h vol ${pool.vol}.`,
+    `Liquidity: ${pool.liq} (${liqTier}), Vol/Liq ${volToLiq.toFixed(1)}x${mcapToLiq > 0 ? `, MCap/Liq ${mcapToLiq.toFixed(1)}x` : ''}. Safe size: ${safe1} SOL (<1% impact), ${safe2} SOL (<2% impact).`,
   ]
 
-  // 2. Staged order evaluation
   if (typeof params.orderSol === 'number' && params.orderSol > 0) {
     const impact = params.orderImpactPct ?? 0
-    if (impact >= 5) {
-      lines.push(
-        `Staged ticket warning: the user currently has ${params.orderSol} SOL typed in, which is too heavy for this pool and would immediately lose ${impact.toFixed(1)}% to slippage. Trimming down to ${safe2} SOL or less saves that loss.`,
-      )
-    } else if (impact >= 2) {
-      lines.push(
-        `Staged ticket note: the user's staged ${params.orderSol} SOL order carries noticeable ${impact.toFixed(1)}% slippage. Around ${safe1} SOL is cleaner.`,
-      )
-    } else {
-      lines.push(
-        `Staged ticket note: the user's staged ${params.orderSol} SOL order fits comfortably in this book with minimal ${impact.toFixed(2)}% slippage.`,
-      )
-    }
+    lines.push(
+      `Staged ticket: ${params.orderSol} SOL (${impact.toFixed(2)}% impact${impact >= 4 ? `, heavy; trimming to ${safe2} SOL saves slippage` : ''}).`,
+    )
   }
 
-  // 3. Short-term chart momentum (5m candles)
+  // Short-term chart structure + RSI(14) + 15m volume spike ratio
   if (recentCandles && recentCandles.length >= 4) {
     const sorted = [...recentCandles].sort((a, b) => a.t - b.t)
     const latest = sorted[sorted.length - 1]
@@ -171,36 +348,35 @@ function buildPreDigestedBriefing(params: {
     const low2h = Math.min(...sorted.map((c) => c.l))
     const fromHighPct = high2h > 0 ? ((latest.c - high2h) / high2h) * 100 : 0
     const fromLowPct = low2h > 0 ? ((latest.c - low2h) / low2h) * 100 : 0
-    const rangePct = low2h > 0 ? ((high2h - low2h) / low2h) * 100 : 0
+    const rsi = computeRsi14(sorted)
+    const momentumRead =
+      rsi != null
+        ? rsi >= 72
+          ? 'overheated after a sharp run (high risk of chasing a top)'
+          : rsi <= 30
+            ? 'heavily beaten down and oversold (could bounce, or keep bleeding)'
+            : 'steady with room to move (not overheated yet)'
+        : 'neutral momentum'
 
-    let chartMood = 'consolidating sideways'
-    if (chg15m >= 8 || (chg1h >= 15 && fromHighPct > -4)) {
-      chartMood = 'pumping hard right near its recent 2-hour high (high risk of chasing a local top)'
-    } else if (chg15m >= 3) {
-      chartMood = 'pushing upward with fresh short-term momentum'
-    } else if (chg15m <= -8 || fromHighPct <= -18) {
-      chartMood = 'pulling back sharply from its recent 2-hour peak'
-    } else if (chg15m <= -3) {
-      chartMood = 'drifting lower over the last 15 minutes'
-    } else if (rangePct < 3) {
-      chartMood = 'moving flat in a tight sideways range'
-    }
+    const avgVol = sorted.reduce((s, c) => s + (c.v || 0), 0) / sorted.length
+    const recentVol = sorted.slice(-3).reduce((s, c) => s + (c.v || 0), 0) / 3
+    const volSpike = avgVol > 0 ? recentVol / avgVol : 1
+    const volNote =
+      volSpike >= 1.8
+        ? 'Trading activity just picked up sharply.'
+        : volSpike <= 0.45
+          ? 'Trading activity is slowing down.'
+          : ''
 
     lines.push(
-      `Short-term chart (5-minute candles): ${chartMood}. Last 15 minutes: ${chg15m >= 0 ? '+' : ''}${chg15m.toFixed(1)}%, last hour: ${chg1h >= 0 ? '+' : ''}${chg1h.toFixed(1)}%. Currently ${Math.abs(fromHighPct).toFixed(1)}% below its 2-hour high and ${fromLowPct.toFixed(1)}% above its 2-hour low.`,
+      `Recent chart trend: ${momentumRead} (15m: ${chg15m >= 0 ? '+' : ''}${chg15m.toFixed(1)}%, 1h: ${chg1h >= 0 ? '+' : ''}${chg1h.toFixed(1)}%, sitting ${Math.abs(fromHighPct).toFixed(1)}% below its 2-hour high). ${volNote}`.trim(),
     )
+    if (rsi != null) {
+      lines.push(`Internal technical indicator (only mention if user specifically asks for RSI): RSI(14) is ${rsi}.`)
+    }
   }
 
-  // 4. 1h order flow + live recent tape + whale activity
-  const flowMood =
-    totalTx < 6
-      ? 'very quiet tape with barely any recent swaps'
-      : buyPct >= 62
-        ? `buyers clearly in control (${buyPct}% buys across ${totalTx} hourly swaps)`
-        : buyPct <= 40
-          ? `sellers dominating the tape (only ${buyPct}% buys across ${totalTx} hourly swaps)`
-          : `fairly balanced two-way flow (${buyPct}% buys across ${totalTx} hourly swaps)`
-  lines.push(`Hourly order flow: ${flowMood}.`)
+  lines.push(`1h flow: ${pool.buysH1}B / ${pool.sellsH1}S (${buyPct}% buys, ${totalTx} swaps).`)
 
   if (recentTrades && recentTrades.length >= 3) {
     const sample = recentTrades.slice(0, 15)
@@ -219,68 +395,69 @@ function buildPreDigestedBriefing(params: {
       }
       if (!biggest || t.sol > biggest.sol) biggest = t
     }
-    const tapeLead =
-      buySol > sellSol * 1.35
-        ? 'recent buyers are outspending sellers'
-        : sellSol > buySol * 1.35
-          ? 'recent sellers are unloading more SOL than buyers'
-          : 'recent buy and sell volume are closely matched'
     const whaleNote =
-      biggest && biggest.sol >= 3
-        ? ` Largest recent swap was a ${biggest.sol.toFixed(1)} SOL ${biggest.side}.`
-        : ''
+      biggest && biggest.sol >= 2.5 ? ` Biggest print: ${biggest.sol.toFixed(1)} SOL ${biggest.side}.` : ''
     lines.push(
-      `Live swap tape (last ${sample.length} trades): ${tapeLead} (${buyCount} buys / ${sellCount} sells, ${buySol.toFixed(1)} SOL bought vs ${sellSol.toFixed(1)} SOL sold).${whaleNote}`,
+      `Tape (last ${sample.length}): ${buyCount}B/${sellCount}S (${buySol.toFixed(1)} SOL bought vs ${sellSol.toFixed(1)} SOL sold).${whaleNote}`,
     )
   }
 
-  // 5. Security & whale concentration
   if (pool.risk === 'trap') {
     lines.push(
-      `CRITICAL SECURITY WARNING: ${pool.symbol} is flagged as a honeypot or sell-lock trap (${pool.buysH1} buys vs ${pool.sellsH1} sells). Buys go through, but exits lock. NEVER suggest buying or staging an entry.`,
+      `CRITICAL: ${pool.symbol} is a HONEYPOT / SELL-LOCK TRAP (${pool.buysH1}B/${pool.sellsH1}S). Buys work, sells lock. NEVER recommend buying or emit set_size.`,
     )
   } else {
-    const concNote =
+    const checksText = tokenHealth?.checks?.length
+      ? ` Checks: ${tokenHealth.checks.map((c) => `${c.label}=${c.ok ? 'OK' : 'FLAG'}`).join(', ')}.`
+      : ''
+    const holdersTotal = tokenHealth?.holdersCount ?? (pool.holders > 0 ? pool.holders : null)
+    const concText =
       top10Pct != null
-        ? top10Pct > 55
-          ? `Top 10 wallets hold ${top10Pct}% of supply, which is concentrated whale risk.`
-          : top10Pct > 35
-            ? `Top 10 wallets hold ${top10Pct}% of supply (moderate concentration).`
-            : `Top 10 wallets hold ${top10Pct}% of supply (healthy spread).`
-        : 'Top 10 holder split is not loaded yet.'
+        ? ` Top10=${top10Pct}%${top10Pct > 55 ? ' (heavy whale risk)' : top10Pct > 35 ? ' (moderate)' : ' (healthy)'}.`
+        : ''
     lines.push(
-      `Security read: ${pool.risk === 'clean' ? 'looks clean with active two-way selling' : 'caution tier, keep position size disciplined'}${pool.gtScore != null ? ` (GT score ${Math.round(pool.gtScore)}/100)` : ''}. ${concNote}`,
+      `Security: risk=${pool.risk}${pool.gtScore != null ? `, GT ${Math.round(pool.gtScore)}/100` : ''}${holdersTotal ? `, ${holdersTotal.toLocaleString()} holders` : ''}.${concText}${checksText}`,
     )
   }
 
-  // 6. User position & wallet habits
+  if (topHolders && topHolders.length > 0) {
+    const topStr = topHolders
+      .slice(0, 5)
+      .map((h) => `#${h.rank} ${h.label ? `${h.label} ` : ''}${h.percentage.toFixed(1)}%`)
+      .join(', ')
+    lines.push(`Top 5 wallets: ${topStr}.`)
+  }
+
   if (position) {
     const posState = position.locked
-      ? `LOCKED in a honeypot (${position.costSol.toFixed(2)} SOL stuck)`
-      : `${position.pnlPct >= 0 ? 'in profit' : 'underwater'} by ${position.pnlSol >= 0 ? '+' : ''}${position.pnlSol.toFixed(3)} SOL (${position.pnlPct >= 0 ? '+' : ''}${position.pnlPct.toFixed(1)}%) on a ${position.costSol.toFixed(2)} SOL cost basis`
-    lines.push(`User's open position in ${pool.symbol}: ${posState}.`)
+      ? `LOCKED in honeypot (${position.costSol.toFixed(2)} SOL stuck)`
+      : `entry ${fmtUsdPrice(position.entryPrice)}, size ${position.costSol.toFixed(2)} SOL, PnL ${position.pnlSol >= 0 ? '+' : ''}${position.pnlSol.toFixed(3)} SOL (${position.pnlPct >= 0 ? '+' : ''}${position.pnlPct.toFixed(1)}%)`
+    lines.push(`User position in ${pool.symbol}: ${posState}.`)
   } else {
-    lines.push(`User's open position in ${pool.symbol}: none yet.`)
+    lines.push(`User position in ${pool.symbol}: none.`)
   }
 
   if (walletSummary) {
-    const habitParts = [`${walletSummary.balanceSol.toFixed(1)} virtual SOL available`]
+    const parts = [`${walletSummary.balanceSol.toFixed(1)} SOL free`]
     if (walletSummary.otherOpenSymbols.length > 0) {
-      habitParts.push(`also holding ${walletSummary.otherOpenSymbols.slice(0, 3).join(', ')}`)
+      parts.push(`also holding ${walletSummary.otherOpenSymbols.slice(0, 3).join(', ')}`)
     }
     if (walletSummary.closedTradesCount > 0) {
-      habitParts.push(
-        `${walletSummary.closedTradesCount} closed trades (${walletSummary.winRatePct}% win rate, Risk IQ ${walletSummary.riskIq}/100)`,
-      )
-      if (walletSummary.avgImpactPct >= 3) {
-        habitParts.push(`habit note: user's recent fills averaged high ${walletSummary.avgImpactPct.toFixed(1)}% slippage`)
-      }
+      parts.push(`${walletSummary.winRatePct}% WR, Risk IQ ${walletSummary.riskIq}/100`)
     }
-    lines.push(`User wallet context: ${habitParts.join('; ')}.`)
+    lines.push(`Wallet: ${parts.join('; ')}.`)
+  }
+
+  if (arenaAlternatives && arenaAlternatives.length > 0) {
+    const alts = arenaAlternatives
+      .slice(0, 3)
+      .map((a) => `${a.symbol} (${a.liq} liq, ${a.change >= 0 ? '+' : ''}${a.change}% 24h, ${a.buyPct}% buys)`)
+      .join('; ')
+    lines.push(`Cleaner active pools in TrenchFun right now: ${alts}.`)
   }
 
   if (botContext) {
-    lines.push(`Autonomous bots in this arena: ${botContext}`)
+    lines.push(`AI Arena bots: ${botContext}`)
   }
 
   return lines.join('\n')
@@ -328,88 +505,110 @@ function inferTone(input: CoachChatInput): CoachChatOutput['tone'] {
 }
 
 /**
- * Safely parses Pip's structured JSON reply and validates/clamps any suggested action
- * against live safety constraints (never allows buying a honeypot or selling without a position).
+ * Parses natural prose from Pip along with optional trailing [[TONE:...]] and [[ACTION:...]]
+ * control tags, enforcing strict live safety clamps on any action button.
  */
-function parseStructuredCoachResponse(
-  raw: string | null | undefined,
+function parseCoachProseResponse(
+  raw: string,
   input: CoachChatInput,
 ): { text: string; tone: CoachChatOutput['tone']; action?: CoachChatOutput['action'] } | null {
-  if (!raw) return null
-  const stripped = raw
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim()
-  if (!stripped) return null
+  const toneMatch = raw.match(/\[\[TONE:(good|warn|danger|neutral)\]\]/i)
+  const actionMatch = raw.match(/\[\[ACTION:(set_size|quick_sell|open_agents)(?::([0-9.]+))?\]\]/i)
 
-  const jsonMatch = stripped.match(/\{[\s\S]*\}/)
-  if (!jsonMatch) {
-    const text = cleanModelText(stripped)
-    if (!text) return null
-    return { text, tone: inferTone(input), action: undefined }
+  const text = cleanCoachProse(raw)
+  if (!text) return null
+
+  let tone: CoachChatOutput['tone'] = toneMatch
+    ? (toneMatch[1].toLowerCase() as CoachChatOutput['tone'])
+    : inferTone(input)
+  if (input.pool.risk === 'trap') tone = 'danger'
+
+  let action: CoachChatOutput['action'] = undefined
+  if (actionMatch) {
+    const kind = actionMatch[1].toLowerCase()
+    const val = actionMatch[2] ? Number(actionMatch[2]) : NaN
+
+    if (kind === 'open_agents') {
+      action = { label: 'Open Agents Arena', kind: 'open_agents' }
+    } else if (kind === 'quick_sell' && input.position && !input.position.locked) {
+      const pct = val >= 75 ? 100 : val >= 38 ? 50 : 25
+      const label =
+        pct === 100
+          ? 'Close 100% now'
+          : input.position.pnlPct >= 0
+            ? `Lock ${pct}% profit`
+            : `Trim ${pct}%`
+      action = { label, kind: 'quick_sell', pct }
+    } else if (kind === 'set_size' && input.pool.risk !== 'trap' && Number.isFinite(val) && val > 0) {
+      const solPx = input.solPriceUsd > 0 ? input.solPriceUsd : 80
+      const maxSafe = safeSolForImpact(input.pool.reserveUsd, solPx, 2)
+      const maxAvail = Math.max(0.1, input.walletSummary?.balanceSol ?? 25)
+      const clamped = Math.max(
+        0.1,
+        Number(Math.min(25, maxAvail, Math.max(maxSafe * 1.5, 0.5), val).toFixed(1)),
+      )
+      action = { label: `Stage ${clamped} SOL`, kind: 'set_size', sol: clamped }
+    }
   }
 
-  try {
-    const parsed = JSON.parse(jsonMatch[0]) as {
-      reply?: unknown
-      tone?: unknown
-      action?: { kind?: unknown; sol?: unknown; pct?: unknown } | null
-    }
-    const text = typeof parsed.reply === 'string' ? cleanModelText(parsed.reply) : ''
-    if (!text) return null
-
-    const rawTone = typeof parsed.tone === 'string' ? parsed.tone.toLowerCase() : ''
-    let tone: CoachChatOutput['tone'] =
-      rawTone === 'good' || rawTone === 'warn' || rawTone === 'danger' || rawTone === 'neutral'
-        ? rawTone
-        : inferTone(input)
-    if (input.pool.risk === 'trap') tone = 'danger'
-
-    let action: CoachChatOutput['action'] = undefined
-    if (parsed.action && typeof parsed.action === 'object') {
-      const kind = parsed.action.kind
-      if (kind === 'open_agents') {
-        action = { label: 'Open Agents Arena', kind: 'open_agents' }
-      } else if (kind === 'quick_sell' && input.position && !input.position.locked) {
-        const rawPct = Number(parsed.action.pct)
-        const pct = rawPct >= 75 ? 100 : rawPct >= 38 ? 50 : 25
-        const label =
-          pct === 100
-            ? 'Close 100% now'
-            : input.position.pnlPct >= 0
-              ? `Lock ${pct}% profit`
-              : `Trim ${pct}%`
-        action = { label, kind: 'quick_sell', pct }
-      } else if (kind === 'set_size' && input.pool.risk !== 'trap') {
-        const solPx = input.solPriceUsd > 0 ? input.solPriceUsd : 80
-        const maxSafe = safeSolForImpact(input.pool.reserveUsd, solPx, 2)
-        const maxAvail = Math.max(0.1, input.walletSummary?.balanceSol ?? 25)
-        const rawSol = Number(parsed.action.sol)
-        if (Number.isFinite(rawSol) && rawSol > 0) {
-          const clamped = Math.max(0.1, Number(Math.min(25, maxAvail, Math.max(maxSafe * 1.5, 0.5), rawSol).toFixed(1)))
-          action = { label: `Stage ${clamped} SOL`, kind: 'set_size', sol: clamped }
-        }
-      }
-    }
-
-    return { text, tone, action }
-  } catch {
-    const text = cleanModelText(stripped)
-    if (!text) return null
-    return { text, tone: inferTone(input), action: undefined }
-  }
+  return { text, tone, action }
 }
 
-const FEW_SHOT_BLOCK = `STYLE EXAMPLES (fictional tone & JSON format examples on a fake coin "DEMO"; NEVER copy any numbers or trends from these examples, use ONLY the real LIVE BRIEFING below):
-- User: "hey"
-  Output: {"reply":"Hey, I'm Pip! I'm keeping an eye on DEMO with you, buyers are leaning in right now. Are you looking for an entry or just watching?","tone":"neutral","action":null}
-- User: "how much should I put in?"
-  Output: {"reply":"DEMO's book is fairly thin, so keeping your entry around 1.2 SOL avoids giving up extra slippage right off the bat. Want me to stage that size for you?","tone":"neutral","action":{"kind":"set_size","sol":1.2}}
-- User: "is this a rug?"
-  Output: {"reply":"Real sells are going through on the live tape, so it doesn't look like a sell-lock trap. Just watch the top 10 whale wallets since concentrated holders can dump fast.","tone":"warn","action":null}
-- User: "should I take profit?"
-  Output: {"reply":"Solid gain so far! Momentum is starting to cool, so locking half now takes your initial risk off the table while letting the rest ride.","tone":"good","action":{"kind":"quick_sell","pct":50}}`
+function buildCoachChatMessages(input: CoachChatInput): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const briefing = buildPreDigestedBriefing({
+    pool: input.pool,
+    solPriceUsd: input.solPriceUsd,
+    solChange24h: input.solChange24h,
+    orderSol: input.orderSol,
+    orderImpactPct: input.orderImpactPct,
+    top10Pct: input.top10Pct,
+    tokenHealth: input.tokenHealth,
+    topHolders: input.topHolders,
+    arenaAlternatives: input.arenaAlternatives,
+    position: input.position,
+    recentCandles: input.recentCandles,
+    recentTrades: input.recentTrades,
+    walletSummary: input.walletSummary,
+    botContext: input.botContext,
+  })
+
+  const systemPrompt = `You are Pip, a sharp, friendly Solana trading co-pilot built into TrenchFun (a zero-risk live Solana paper-trading terminal).
+
+CRITICAL RESPONSE RULES (FOLLOW STRICTLY):
+1. ANSWER FIRST IN PLAIN ENGLISH. For decision questions ("should I buy?", "should I sell?", "is this a rug?"), lead immediately with a clear verdict in **bold** (for example: "**Yes, a small starter (1 SOL) makes sense.**", "**No, wait for a pullback.**", "**No, skip it.**", "**Take half your profit now.**").
+2. SPEAK LIKE A CLEAR HUMAN, NOT A STAT TERMINAL. Translate market data into plain, everyday English anyone can immediately understand:
+   - NEVER drop unexplained jargon like "5m RSI 52", "1h flow 59%B", "Vol/Liq 4.2x", "MCap/Liq", or "GT score" unless the user specifically asks for technical indicators.
+   - Instead say what it actually means: e.g. "price hasn't spiked too fast yet", "more buyers than sellers are stepping in", "the pool is thin so big orders will push the price against you", or "a few whale wallets hold most of the supply".
+   - Use at most 1 or 2 easy-to-read numbers (like a SOL size or pool liquidity) and NEVER contradict yourself with two different SOL sizes in the same reply.
+3. KEEP IT SHORT AND CRISP. Write 2 to 3 natural sentences (roughly 30 to 55 words) for normal questions. Only write longer when the user explicitly asks to "explain" or "break down" how something works.
+4. ZERO GENERIC FILLER. Never say "Always DYOR", "Not financial advice", "Manage your risk carefully", or "Let me know if you need anything else."
+5. STAY GROUNDED & HELPFUL. Base every claim about ${input.pool.symbol} strictly on LIVE TELEMETRY below. For general Solana or crypto questions ("what is slippage?", "what is RSI?", "how do rugs work?"), explain clearly in simple everyday language.
+6. FORMATTING: Use **bold** for the main verdict. Never use em dashes or en dashes.
+
+Optional trailing tags (ONLY at the very end on a new line, NEVER mention them in prose):
+- [[TONE:good|warn|danger|neutral]]
+- [[ACTION:set_size:X]] ONLY when advising a buy AND ${input.pool.symbol} is NOT a honeypot (X must match the exact SOL size you recommended in your text).
+- [[ACTION:quick_sell:25|50|100]] ONLY when the user holds an UNLOCKED position in ${input.pool.symbol} and you advise selling.
+- [[ACTION:open_agents]] ONLY when comparing with the AI bots.
+- Omit ACTION when advising "No", "Wait", "Skip", or answering general questions.
+
+LIVE TELEMETRY FOR ${input.pool.symbol}:
+${briefing}`
+
+  const historyMessages = (input.recentHistory ?? [])
+    .slice(-12)
+    .filter((m) => m.content && m.content.trim().length > 0)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim(),
+    }))
+
+  return [
+    { role: 'system', content: systemPrompt },
+    ...historyMessages,
+    { role: 'user', content: input.question },
+  ]
+}
 
 function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
   const { pool, solPriceUsd, top10Pct, position } = input
@@ -423,19 +622,25 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
 
   let text: string
   if (CASUAL_RE.test(lower)) {
-    text = `Hey, I'm Pip! I'm keeping an eye on ${pool.symbol} with you right now. Liquidity looks ${pool.reserveUsd >= 25_000 ? 'solid' : 'pretty thin'}, and ${buyPct >= 52 ? 'buyers have the edge' : 'sellers are still leaning on it'}. Want a quick take on entry timing or safe sizing?`
+    text = `Hey! Watching **${pool.symbol}** (${pool.liq} liq, ${buyPct}% 1h buys). Looking for an entry or a quick risk check?`
   } else if (pool.risk === 'trap') {
-    text = `I'd stay out of ${pool.symbol}. It's showing classic honeypot behavior where buys go through but sells get stuck. Good one to watch from the sidelines.`
+    text = `**No, skip ${pool.symbol}.** It's flagged as a sell-lock honeypot (${pool.buysH1}B / ${pool.sellsH1}S), so entries fill cleanly while exits get stuck.`
   } else if (lower.includes('size') || lower.includes('slip')) {
-    text = `With ${pool.liq} in the pool, keeping your order around ${safe1} to ${safe2} SOL lets you get in and out cleanly without moving the price against yourself.`
+    text = `**Stick to ${safe1} to ${safe2} SOL.** On **${pool.liq}** liquidity, \`${safe1} SOL\` stays under 1% slippage and avoids moving the price against yourself.`
   } else if (lower.includes('rug') || (lower.includes('safe') && !lower.includes('size')) || lower.includes('holder')) {
-    text = `${pool.symbol} looks ${pool.risk === 'clean' ? 'relatively clean' : 'a bit cautious'} right now, with active sells going through${top10Pct != null ? ` and the top 10 wallets holding about ${top10Pct}%` : ''}. Still smart to size calmly.`
+    const clean = pool.risk === 'clean' && (top10Pct == null || top10Pct <= 45)
+    text = `${clean ? '**Looks relatively clean.**' : '**Caution here.**'} Active sells are clearing (${pool.buysH1}B / ${pool.sellsH1}S)${top10Pct != null ? ` with top 10 wallets holding **${top10Pct}%**` : ''}.`
   } else if (lower.includes('bot') || lower.includes('agent')) {
-    text = input.botContext || `The 3 AI bots are scanning live Solana pools right now, and you can jump to the Agents tab to compare positions.`
+    text = input.botContext || `The 3 AI agents are trading live right now. Open the Agents Arena to compare their live positions.`
   } else if (position && (lower.includes('sell') || lower.includes('exit'))) {
-    text = `You're currently ${position.pnlPct >= 0 ? 'in profit' : 'slightly underwater'} on ${pool.symbol}. Taking partial profit on strength or cutting early if momentum fades is how you keep your Risk IQ high.`
+    text =
+      position.pnlPct >= 0
+        ? `**Take 50% profit now.** You're up **+${position.pnlPct.toFixed(1)}%**, so banking half locks the win while keeping upside.`
+        : `**Cut it if momentum stays weak.** You're down **${position.pnlPct.toFixed(1)}%** and protecting capital keeps your Risk IQ intact.`
+  } else if (buyPct >= 55 && pool.reserveUsd >= 15_000) {
+    text = `**Yes, small starter (\`${safe1} SOL\`).** Buyers control **${buyPct}%** of hourly flow on **${pool.liq}** depth, and \`${safe1} SOL\` keeps entry slippage under 1%.`
   } else {
-    text = `${pool.symbol} has ${pool.reserveUsd >= 25_000 ? 'healthy' : 'thin'} depth right now and ${buyPct >= 52 ? 'buyers are showing steady interest' : 'sellers are still dominating the tape'}. If you take a shot, a light ${safe1} SOL starter keeps your risk controlled.`
+    text = `**No, wait.** Sellers still hold ${100 - buyPct}% of hourly flow on **${pool.liq}** reserves. Wait for buyers to step back in before entering.`
   }
 
   return {
@@ -448,113 +653,163 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
 }
 
 /**
- * Calls NVIDIA NIM Chat Completions grounded in live CoinGecko telemetry.
- * Falls back cleanly if NVIDIA_API_KEY is not configured or the upstream call fails.
+ * Non-streaming NVIDIA NIM chat completion (fallback & legacy endpoint).
  */
 export async function askNvidiaCoach(input: CoachChatInput): Promise<CoachChatOutput> {
   const apiKey = readEnvKey('NVIDIA_API_KEY')
-  const model = getNvidiaModel()
   if (!apiKey) {
     return buildFallbackAnswer(input)
   }
 
-  const briefing = buildPreDigestedBriefing({
-    pool: input.pool,
-    solPriceUsd: input.solPriceUsd,
-    orderSol: input.orderSol,
-    orderImpactPct: input.orderImpactPct,
-    top10Pct: input.top10Pct,
-    position: input.position,
-    recentCandles: input.recentCandles,
-    recentTrades: input.recentTrades,
-    walletSummary: input.walletSummary,
-    botContext: input.botContext,
+  const messages = buildCoachChatMessages(input)
+  const result = await callNvidiaChat({
+    apiKey,
+    tier: 'chat',
+    messages,
+    temperature: 0.45,
+    topP: 0.85,
+    maxTokens: 320,
+    timeoutMs: 18_000,
   })
 
-  const systemPrompt = `You are Pip, a sharp, warm, human-sounding Solana trading co-pilot sitting beside the user while they paper-trade ${input.pool.symbol}.
+  if (!result) return buildFallbackAnswer(input)
+  const parsed = parseCoachProseResponse(result.content, input)
+  if (!parsed) return buildFallbackAnswer(input)
 
-How to think and speak:
-- Sound like an experienced friend on a trading desk. NEVER dump raw metric lists or robotic summaries.
-- If the user says something casual ("hey", "yo", "thanks", "whats up"), keep it warm and super brief (2 short sentences, under 30 words) with one quick high-level vibe check on ${input.pool.symbol} and no stat dumps.
-- NEVER copy any numbers, chart trends, or prices from the STYLE EXAMPLES. Every fact you state MUST come strictly from the LIVE PRE-DIGESTED BRIEFING below.
-- Stay focused on ${input.pool.symbol} and disciplined Solana trading (slippage, liquidity depth, chart trend, whale flow, rug/honeypot safety, taking profits, cutting losses). If asked something unrelated, playfully deflect in a few words and steer back to ${input.pool.symbol}.
-- Translate the briefing below into clear plain English. Mention at most 1 or 2 real numbers from the briefing to support your point, and NEVER invent numbers or misread units.
-- Keep your reply to 2 or 3 natural sentences (under 65 words). Never use em dashes or en dashes. No markdown, no bullet points, no "not financial advice" disclaimers.
-
-Output STRICTLY valid JSON matching this schema (no extra text outside the JSON):
-{"reply": "your plain-English response", "tone": "neutral" | "good" | "warn" | "danger", "action": null | {"kind": "set_size", "sol": number} | {"kind": "quick_sell", "pct": 25 | 50 | 100} | {"kind": "open_agents"}}
-
-Action rules:
-- Use action: null for casual greetings, general questions, or whenever you advise waiting or avoiding the trade.
-- ONLY use {"kind": "set_size", "sol": X} when you actively recommend a specific smaller/safer buy size AND the coin is NOT a honeypot.
-- ONLY use {"kind": "quick_sell", "pct": 25 | 50 | 100} when the user currently holds an UNLOCKED open position in ${input.pool.symbol} and you recommend taking profit or cutting loss.
-- Use {"kind": "open_agents"} only when comparing with or checking the autonomous AI bots.
-
-${FEW_SHOT_BLOCK}
-
-LIVE PRE-DIGESTED BRIEFING FOR ${input.pool.symbol} (USE ONLY THESE REAL FACTS):
-${briefing}`
-
-  const historyMessages = (input.recentHistory ?? []).slice(-6).map((m) =>
-    m.role === 'assistant'
-      ? { role: 'assistant' as const, content: JSON.stringify({ reply: m.content, tone: 'neutral', action: null }) }
-      : { role: 'user' as const, content: m.content },
-  )
-
-  const messages = [
-    { role: 'system' as const, content: systemPrompt },
-    ...historyMessages,
-    { role: 'user' as const, content: input.question },
-  ]
-
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 12_000)
-
-    const res = await fetch(NVIDIA_API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.55,
-        max_tokens: 220,
-        chat_template_kwargs: { enable_thinking: false },
-      }),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
-
-    if (!res.ok) {
-      return buildFallbackAnswer(input)
-    }
-
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
-    }
-    const parsed = parseStructuredCoachResponse(data.choices?.[0]?.message?.content, input)
-    if (!parsed) {
-      return buildFallbackAnswer(input)
-    }
-
-    return {
-      text: parsed.text,
-      tone: parsed.tone,
-      provider: 'nvidia',
-      model,
-      action: parsed.action,
-    }
-  } catch {
-    return buildFallbackAnswer(input)
+  return {
+    text: parsed.text,
+    tone: parsed.tone,
+    provider: 'nvidia',
+    model: result.model,
+    action: parsed.action,
   }
 }
 
 /**
- * Optionally enriches a closed trade's coachTip using NVIDIA NIM while preserving
+ * True token-by-token streaming from NVIDIA NIM (`stream: true`), calling `onToken`
+ * with clean visible text as tokens arrive and returning the final parsed response.
+ */
+export async function streamNvidiaCoach(
+  input: CoachChatInput,
+  onToken: (visibleText: string) => void,
+  externalSignal?: AbortSignal,
+): Promise<CoachChatOutput> {
+  const apiKey = readEnvKey('NVIDIA_API_KEY')
+  if (!apiKey) {
+    const fb = buildFallbackAnswer(input)
+    onToken(fb.text)
+    return fb
+  }
+
+  const messages = buildCoachChatMessages(input)
+  const candidates = getModelCandidates('chat')
+
+  for (const model of candidates) {
+    if (externalSignal?.aborted) break
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 22_000)
+    const onAbort = () => controller.abort()
+    externalSignal?.addEventListener('abort', onAbort, { once: true })
+
+    try {
+      const payload: Record<string, unknown> = {
+        model,
+        messages,
+        temperature: 0.45,
+        top_p: 0.85,
+        max_tokens: 320,
+        stream: true,
+      }
+      if (supportsThinkingKwarg(model)) {
+        payload.chat_template_kwargs = { enable_thinking: false }
+      }
+
+      const res = await fetch(NVIDIA_API_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+
+      if (!res.ok || !res.body) {
+        clearTimeout(timer)
+        externalSignal?.removeEventListener('abort', onAbort)
+        const errBody = await res.text().catch(() => '')
+        console.warn(`[Pip/NVIDIA stream] ${model} failed (${res.status}): ${errBody.slice(0, 180)}`)
+        continue
+      }
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let rawAccum = ''
+      let lastEmitted = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const dataStr = trimmed.slice(5).trim()
+          if (!dataStr || dataStr === '[DONE]') continue
+          try {
+            const chunk = JSON.parse(dataStr) as {
+              choices?: Array<{ delta?: { content?: string } }>
+            }
+            const delta = chunk.choices?.[0]?.delta?.content
+            if (delta) {
+              rawAccum += delta
+              const visible = cleanStreamingChunk(rawAccum)
+              if (visible && visible !== lastEmitted) {
+                lastEmitted = visible
+                onToken(visible)
+              }
+            }
+          } catch {
+            // Ignore partial/malformed SSE frames
+          }
+        }
+      }
+
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onAbort)
+
+      const parsed = parseCoachProseResponse(rawAccum, input)
+      if (parsed) {
+        return {
+          text: parsed.text,
+          tone: parsed.tone,
+          provider: 'nvidia',
+          model,
+          action: parsed.action,
+        }
+      }
+    } catch (err) {
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onAbort)
+      if (externalSignal?.aborted) break
+      const reason = err instanceof Error ? err.message : 'unknown error'
+      console.warn(`[Pip/NVIDIA stream] ${model} error: ${reason}`)
+    }
+  }
+
+  const fb = buildFallbackAnswer(input)
+  onToken(fb.text)
+  return fb
+}
+
+/**
+ * Optionally enriches a closed trade's coachTip using the fast NIM tier while preserving
  * exact deterministic 4-axis Risk IQ scores.
  */
 export async function enrichAutopsyWithNvidia(params: {
@@ -570,46 +825,29 @@ export async function enrichAutopsyWithNvidia(params: {
   const apiKey = readEnvKey('NVIDIA_API_KEY')
   if (!apiKey) return params.autopsy
 
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 6_000)
-    const dims = params.autopsy.dimensions.map((d) => `${d.label}: ${d.score}/100`).join(', ')
-
-    const res = await fetch(NVIDIA_API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+  const dims = params.autopsy.dimensions.map((d) => `${d.label}: ${d.score}/100`).join(', ')
+  const result = await callNvidiaChat({
+    apiKey,
+    tier: 'fast',
+    temperature: 0.4,
+    maxTokens: 75,
+    timeoutMs: 6_500,
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are Pip, a sharp Solana trading co-pilot. Write ONE punchy, specific 1-sentence post-trade coaching takeaway (under 24 words) grounded strictly in the numbers provided. No generic cliches, no em dashes or en dashes, no markdown.',
       },
-      body: JSON.stringify({
-        model: getNvidiaModel(),
-        temperature: 0.4,
-        max_tokens: 80,
-        chat_template_kwargs: { enable_thinking: false },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You are Pip, a sharp Solana AI trade co-pilot. Write ONE punchy, specific 1-sentence post-trade coaching takeaway (under 28 words) grounded strictly in the numbers provided. Never use em dashes or en dashes. No markdown or disclaimers.',
-          },
-          {
-            role: 'user',
-            content: `Closed ${params.symbol} (${params.sizeSol.toFixed(2)} SOL) for ${params.pnlSol >= 0 ? '+' : ''}${params.pnlSol.toFixed(3)} SOL (${params.pnlPct >= 0 ? '+' : ''}${params.pnlPct.toFixed(1)}%). Entry impact ${params.entryImpactPct}%, exit impact ${params.exitImpactPct}%, pool reserves $${Math.round(params.reserveUsd)}. Risk IQ ${params.autopsy.riskIq}/100 (${dims}).`,
-          },
-        ],
-      }),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
+      {
+        role: 'user',
+        content: `Closed ${params.symbol} (${params.sizeSol.toFixed(2)} SOL) for ${params.pnlSol >= 0 ? '+' : ''}${params.pnlSol.toFixed(3)} SOL (${params.pnlPct >= 0 ? '+' : ''}${params.pnlPct.toFixed(1)}%). Entry impact ${params.entryImpactPct}%, exit impact ${params.exitImpactPct}%, pool reserves $${Math.round(params.reserveUsd)}. Risk IQ ${params.autopsy.riskIq}/100 (${dims}).`,
+      },
+    ],
+  })
 
-    if (!res.ok) return params.autopsy
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    const tip = cleanModelText(data.choices?.[0]?.message?.content)
-    if (!tip) return params.autopsy
-    return { ...params.autopsy, coachTip: tip }
-  } catch {
-    return params.autopsy
-  }
+  const tip = cleanSingleLineText(result?.content)
+  if (!tip) return params.autopsy
+  return { ...params.autopsy, coachTip: tip }
 }
 
 export type CoachReactionEvent =
@@ -619,20 +857,34 @@ export type CoachReactionEvent =
   | { kind: 'whale_swap'; side: 'buy' | 'sell'; sol: number; wallet: string; price: number }
 
 /**
- * Generates a short, punchy NVIDIA NIM speech-bubble reaction (<= 22 words)
- * written right beside the peeping AI Coach's head when trades or market events happen.
+ * Generates a fast, punchy 1-sentence speech-bubble reaction using the lightweight NIM tier.
  */
 export async function reactWithNvidiaCoach(input: {
   event: CoachReactionEvent
   pool: LivePool
   solPriceUsd: number
+  solChange24h?: number
   top10Pct: number | null
+  tokenHealth?: TokenHealth | null
+  topHolders?: TokenHolder[]
   position?: CoachChatInput['position']
   recentCandles?: OhlcvCandle[]
   recentTrades?: PoolTrade[]
   walletSummary?: CoachWalletSummary
 }): Promise<CoachChatOutput> {
-  const { event, pool, solPriceUsd, top10Pct, position, recentCandles, recentTrades, walletSummary } = input
+  const {
+    event,
+    pool,
+    solPriceUsd,
+    solChange24h,
+    top10Pct,
+    tokenHealth,
+    topHolders,
+    position,
+    recentCandles,
+    recentTrades,
+    walletSummary,
+  } = input
   const solPx = solPriceUsd > 0 ? solPriceUsd : 80
   const safe1 = safeSolForImpact(pool.reserveUsd, solPx, 1)
   const totalTx = pool.buysH1 + pool.sellsH1
@@ -640,14 +892,16 @@ export async function reactWithNvidiaCoach(input: {
   const briefing = buildPreDigestedBriefing({
     pool,
     solPriceUsd,
+    solChange24h,
     top10Pct,
+    tokenHealth,
+    topHolders,
     position,
     recentCandles,
     recentTrades,
     walletSummary,
   })
 
-  // Compute default tone, action, and instant fallback text
   let tone: CoachChatOutput['tone'] = 'neutral'
   let action: CoachChatOutput['action'] = undefined
   let fallbackText = ''
@@ -656,31 +910,31 @@ export async function reactWithNvidiaCoach(input: {
   if (event.kind === 'pool_open') {
     if (pool.risk === 'trap') {
       tone = 'danger'
-      fallbackText = `Careful on ${pool.symbol}: honeypot flags triggered (${pool.buysH1}B/${pool.sellsH1}S). Sells will lock!`
+      fallbackText = `Skip ${pool.symbol}: honeypot flags triggered (${pool.buysH1}B/${pool.sellsH1}S). Sells will lock!`
     } else if (pool.reserveUsd < 15_000) {
       tone = 'warn'
       action = { label: `Set ${safe1} SOL`, kind: 'set_size', sol: safe1 }
       fallbackText = `Thin book on ${pool.symbol} (${pool.liq}). Keep size near ${safe1} SOL to avoid slippage.`
     } else {
       tone = 'good'
-      fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} reserves, ${buyPct}% 1h buys. Click me anytime.`
+      fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} reserves, ${buyPct}% 1h buys.`
     }
-    eventPrompt = `The trader just opened ${pool.symbol} (${pool.dex}, pool age: ${fmtAgeLong(pool.age)} old, ${pool.liq} reserves, ${buyPct}% 1h buys across ${totalTx} swaps, 24h ${pool.change}%, risk=${pool.risk}, GT=${pool.gtScore ?? 'unscored'}, Top10=${top10Pct ?? 'unknown'}%). Safe <1% size is ${safe1} SOL. Give a crisp 1-sentence greeting & immediate risk read.`
+    eventPrompt = `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} reserves, ${buyPct}% 1h buys, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one sharp, direct observation (under 20 words).`
   } else if (event.kind === 'trade_fill') {
     if (event.side === 'buy') {
       tone = pool.risk === 'trap' ? 'danger' : event.impactPct >= 4 ? 'warn' : 'good'
       fallbackText =
         event.impactPct >= 4
           ? `Filled ${event.sol} SOL on ${pool.symbol}, but ${event.impactPct.toFixed(1)}% slippage is steep. Aim near ${safe1} SOL next time.`
-          : `Clean ${event.sol} SOL entry on ${pool.symbol} (${event.impactPct.toFixed(2)}% impact). I'm tracking live flow with you.`
-      eventPrompt = `The trader just BOUGHT ${event.sol} SOL of ${pool.symbol} at ${event.impactPct.toFixed(2)}% slippage (reserves ${pool.liq}, 1h ${buyPct}% buys, risk=${pool.risk}, safe <1% size=${safe1} SOL). React immediately in 1 punchy coaching sentence praising clean execution or critiquing high slippage/risk.`
+          : `Clean ${event.sol} SOL entry on ${pool.symbol} (${event.impactPct.toFixed(2)}% impact).`
+      eventPrompt = `The trader just BOUGHT ${event.sol} SOL of ${pool.symbol} at ${event.impactPct.toFixed(2)}% slippage (safe <1% size=${safe1} SOL). React in 1 sharp sentence (under 20 words).`
     } else {
       const up = (event.pnlSol ?? 0) >= 0
       tone = up ? 'good' : 'neutral'
       fallbackText = up
-        ? `Nice exit on ${pool.symbol}! Banked +${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0).toFixed(1)}%).`
-        : `Closed ${pool.symbol} at ${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0).toFixed(1)}%). Protecting capital beats holding a rug.`
-      eventPrompt = `The trader just SOLD ${event.sol} SOL of ${pool.symbol} for ${(event.pnlSol ?? 0) >= 0 ? '+' : ''}${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0) >= 0 ? '+' : ''}${(event.pnlPct ?? 0).toFixed(1)}%, exit impact ${event.impactPct.toFixed(2)}%). React in 1 sharp coaching sentence.`
+        ? `Clean exit on ${pool.symbol}: banked +${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0).toFixed(1)}%).`
+        : `Closed ${pool.symbol} at ${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0).toFixed(1)}%). Cutting losers early protects your edge.`
+      eventPrompt = `The trader just SOLD ${event.sol} SOL of ${pool.symbol} for ${(event.pnlSol ?? 0) >= 0 ? '+' : ''}${(event.pnlSol ?? 0).toFixed(3)} SOL (${(event.pnlPct ?? 0) >= 0 ? '+' : ''}${(event.pnlPct ?? 0).toFixed(1)}%). React in 1 sharp sentence (under 20 words).`
     }
   } else if (event.kind === 'pnl_milestone') {
     const up = event.pnlPct >= 0
@@ -689,9 +943,9 @@ export async function reactWithNvidiaCoach(input: {
       ? { label: 'Take 50% profit', kind: 'quick_sell', pct: 50 }
       : { label: 'Cut 100% now', kind: 'quick_sell', pct: 100 }
     fallbackText = up
-      ? `Up +${event.pnlPct.toFixed(1)}% on ${pool.symbol}! Bank half now to lock gains?`
-      : `${pool.symbol} slipped to ${event.pnlPct.toFixed(1)}%. Cut risk now to protect your Risk IQ?`
-    eventPrompt = `The trader holds ${pool.symbol} and just crossed ${up ? '+' : ''}${event.pnlPct.toFixed(1)}% (${up ? '+' : ''}${event.pnlSol.toFixed(3)} SOL) while 1h buy share is ${buyPct}% and reserves are ${pool.liq}. Give 1 urgent, calm coaching sentence on taking partial profit or cutting the stop.`
+      ? `Up +${event.pnlPct.toFixed(1)}% on ${pool.symbol}. Lock half now?`
+      : `${pool.symbol} dropped to ${event.pnlPct.toFixed(1)}%. Cut risk now?`
+    eventPrompt = `The trader holds ${pool.symbol} and just crossed ${up ? '+' : ''}${event.pnlPct.toFixed(1)}% (${up ? '+' : ''}${event.pnlSol.toFixed(3)} SOL) while 1h buy share is ${buyPct}%. Give 1 crisp coaching call (under 20 words).`
   } else {
     const isSell = event.side === 'sell'
     tone = isSell ? 'danger' : 'good'
@@ -699,62 +953,41 @@ export async function reactWithNvidiaCoach(input: {
       action = { label: 'Sell 50% now', kind: 'quick_sell', pct: 50 }
     }
     fallbackText = isSell
-      ? `Whale dump! ${event.wallet} sold ${event.sol.toFixed(1)} SOL of ${pool.symbol} on live tape.`
-      : `Whale buy! ${event.wallet} just aped ${event.sol.toFixed(1)} SOL into ${pool.symbol}.`
-    eventPrompt = `Live Solana G2 swap alert on ${pool.symbol}: wallet ${event.wallet} just ${isSell ? 'SOLD' : 'BOUGHT'} ${event.sol.toFixed(1)} SOL at $${event.price} (reserves ${pool.liq}). User ${position ? `holds ${position.costSol.toFixed(2)} SOL (${position.pnlPct >= 0 ? '+' : ''}${position.pnlPct.toFixed(1)}%)` : 'is watching'}. React in 1 sharp sentence.`
+      ? `Whale dump: ${event.wallet} just sold ${event.sol.toFixed(1)} SOL of ${pool.symbol}.`
+      : `Whale buy: ${event.wallet} just bought ${event.sol.toFixed(1)} SOL of ${pool.symbol}.`
+    eventPrompt = `Live whale swap on ${pool.symbol}: ${event.wallet} ${isSell ? 'SOLD' : 'BOUGHT'} ${event.sol.toFixed(1)} SOL (reserves ${pool.liq}). React in 1 crisp sentence (under 20 words).`
   }
 
   const apiKey = readEnvKey('NVIDIA_API_KEY')
-  const model = getNvidiaModel()
   if (!apiKey) {
     return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
   }
 
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 7_000)
-
-    const res = await fetch(NVIDIA_API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+  const result = await callNvidiaChat({
+    apiKey,
+    tier: 'fast',
+    temperature: 0.5,
+    maxTokens: 70,
+    timeoutMs: 6_500,
+    messages: [
+      {
+        role: 'system',
+        content: `You are Pip, a direct Solana trading co-pilot. Write ONE crisp speech-bubble sentence (under 20 words) highlighting the single most actionable point right now. Cite at most 1 key number. No em dashes or en dashes, no quotes, no markdown, no filler.\n\nLIVE TELEMETRY:\n${briefing}`,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.55,
-        max_tokens: 90,
-        chat_template_kwargs: { enable_thinking: false },
-        messages: [
-          {
-            role: 'system',
-            content: `You are Pip, a friendly, sharp Solana AI trading co-pilot peeping from the side of the terminal. Write ONE natural, easy-to-understand speech-bubble sentence (under 24 words) explaining what matters right now in plain English. Mention at most 1 key number from the briefing, never dump raw stats, and never use em dashes or en dashes. No quotes, no markdown, no disclaimers.\n\nLIVE BRIEFING:\n${briefing}`,
-          },
-          { role: 'user', content: eventPrompt },
-        ],
-      }),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
+      { role: 'user', content: eventPrompt },
+    ],
+  })
 
-    if (!res.ok) {
-      return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
-    }
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    const content = cleanModelText(data.choices?.[0]?.message?.content)
-    if (!content) {
-      return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
-    }
-    return {
-      text: content,
-      tone,
-      provider: 'nvidia',
-      model,
-      action,
-    }
-  } catch {
+  const content = cleanSingleLineText(result?.content)
+  if (!content || !result) {
     return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
+  }
+  return {
+    text: content,
+    tone,
+    provider: 'nvidia',
+    model: result.model,
+    action,
   }
 }
 
@@ -762,7 +995,7 @@ let lastAgentNarrationAt = 0
 
 /**
  * Generates authentic NVIDIA NIM reasoning copy for the 3 autonomous trading agents
- * (rate-limited to at most once every 10s so it stays crisp and quota-friendly).
+ * using the fast model tier (rate-limited to at most once every 10s).
  */
 export async function narrateAgentDecisionWithNvidia(params: {
   agentName: string
@@ -779,37 +1012,24 @@ export async function narrateAgentDecisionWithNvidia(params: {
   }
   lastAgentNarrationAt = now
 
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 6_000)
-
-    const res = await fetch(NVIDIA_API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+  const result = await callNvidiaChat({
+    apiKey,
+    tier: 'fast',
+    temperature: 0.4,
+    maxTokens: 75,
+    timeoutMs: 6_000,
+    messages: [
+      {
+        role: 'system',
+        content: `You are ${params.agentName}, an autonomous Solana paper-trading AI agent (${params.persona}). Write ONE sharp 1-sentence reasoning log (under 24 words) explaining your ${params.action} decision on ${params.symbol} citing ONLY the exact live metrics provided. Never use em dashes or en dashes. No markdown, no surrounding quotes.`,
       },
-      body: JSON.stringify({
-        model: getNvidiaModel(),
-        temperature: 0.45,
-        max_tokens: 85,
-        chat_template_kwargs: { enable_thinking: false },
-        messages: [
-          {
-            role: 'system',
-            content: `You are ${params.agentName}, an autonomous Solana paper-trading AI agent (${params.persona}). Write ONE sharp 1-sentence reasoning log (under 28 words) explaining your ${params.action} decision on ${params.symbol} citing ONLY the exact live metrics provided. Never use em dashes or en dashes. No markdown, no surrounding quotes.`,
-          },
-          { role: 'user', content: `Action: ${params.action} ${params.symbol}. Live telemetry: ${params.metricsSummary}` },
-        ],
-      }),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
-    if (!res.ok) return params.fallbackWhy
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
-    const content = cleanModelText(data.choices?.[0]?.message?.content)
-    return content || params.fallbackWhy
-  } catch {
-    return params.fallbackWhy
-  }
+      {
+        role: 'user',
+        content: `Decision: ${params.action} ${params.symbol}. Live metrics: ${params.metricsSummary}`,
+      },
+    ],
+  })
+
+  const text = cleanSingleLineText(result?.content)
+  return text || params.fallbackWhy
 }

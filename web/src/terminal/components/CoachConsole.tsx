@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Check, MessageCircle, Send, TrendingDown, TrendingUp, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, MessageCircle, RotateCcw, Send, Square, TrendingDown, TrendingUp, Volume2, VolumeX, X } from 'lucide-react'
 
 import type { EnrichedPosition, LivePool, PoolTrade } from '../../shared/api/trenchApi'
 import { trenchApi } from '../../shared/api/trenchApi'
@@ -112,19 +112,133 @@ function persistPoolChat(poolAddress: string, list: CoachMessage[]) {
   }
 }
 
-function renderEmphasizedText(text: string, symbol: string) {
-  const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  if (!escaped) return text
-  const re = new RegExp(`(\\b${escaped}\\b)`, 'g')
-  const parts = text.split(re)
-  return parts.map((part, idx) =>
-    part === symbol ? (
-      <strong key={idx} className="font-semibold text-[#0a0a0a]">
-        {part}
-      </strong>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    ),
+function clearPoolChat(poolAddress: string) {
+  if (!poolAddress) return
+  try {
+    const key = poolAddress.toLowerCase()
+    const all = readSavedChats()
+    delete all[key]
+    window.localStorage.setItem(PIP_CHATS_STORAGE_KEY, JSON.stringify(all))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Renders inline **bold**, `code`, and highlighted active token symbol cleanly. */
+function renderInlineTokens(text: string, symbol: string, keyPrefix: string) {
+  const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`)/g
+  const segments = text.split(tokenRe)
+  const escapedSym = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const symRe = escapedSym ? new RegExp(`(\\b${escapedSym}\\b)`, 'g') : null
+
+  return segments.map((seg, i) => {
+    if (seg.startsWith('**') && seg.endsWith('**') && seg.length > 4) {
+      return (
+        <strong key={`${keyPrefix}-b-${i}`} className="font-semibold text-[#0a0a0a]">
+          {seg.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2) {
+      return (
+        <code
+          key={`${keyPrefix}-c-${i}`}
+          className="rounded bg-black/[0.06] px-1 py-[1px] font-mono text-[11px] font-medium text-[#0a0a0a]"
+        >
+          {seg.slice(1, -1)}
+        </code>
+      )
+    }
+    if (!symRe) return <React.Fragment key={`${keyPrefix}-t-${i}`}>{seg}</React.Fragment>
+    const parts = seg.split(symRe)
+    return (
+      <React.Fragment key={`${keyPrefix}-t-${i}`}>
+        {parts.map((part, j) =>
+          part === symbol ? (
+            <strong key={j} className="font-semibold text-[#0a0a0a]">
+              {part}
+            </strong>
+          ) : (
+            <React.Fragment key={j}>{part}</React.Fragment>
+          ),
+        )}
+      </React.Fragment>
+    )
+  })
+}
+
+/** Renders structured LLM responses (paragraphs, bullet lists, numbered lists, bold, inline code). */
+function renderCoachMarkdown(text: string, symbol: string) {
+  const blocks = text.split(/\n{2,}/).filter((b) => b.trim().length > 0)
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, bIdx) => {
+        const lines = block.split('\n').filter((l) => l.trim().length > 0)
+        const isBulletList = lines.length > 0 && lines.every((l) => /^\s*[-*•]\s+/.test(l))
+        const isNumberList = lines.length > 0 && lines.every((l) => /^\s*\d+[.)]\s+/.test(l))
+
+        if (isBulletList) {
+          return (
+            <ul key={`b-${bIdx}`} className="space-y-1 pl-3.5 list-disc marker:text-black/35">
+              {lines.map((line, lIdx) => (
+                <li key={`li-${bIdx}-${lIdx}`} className="pl-0.5">
+                  {renderInlineTokens(line.replace(/^\s*[-*•]\s+/, ''), symbol, `bl-${bIdx}-${lIdx}`)}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+
+        if (isNumberList) {
+          return (
+            <ol key={`b-${bIdx}`} className="space-y-1 pl-4 list-decimal marker:font-mono marker:text-[11px] marker:text-black/45">
+              {lines.map((line, lIdx) => (
+                <li key={`ol-${bIdx}-${lIdx}`} className="pl-0.5">
+                  {renderInlineTokens(line.replace(/^\s*\d+[.)]\s+/, ''), symbol, `nl-${bIdx}-${lIdx}`)}
+                </li>
+              ))}
+            </ol>
+          )
+        }
+
+        // Mixed block (e.g. a lead-in line followed immediately by bullet lines)
+        const elements: React.ReactNode[] = []
+        let pendingBullets: string[] = []
+        const flushBullets = (suffix: number) => {
+          if (pendingBullets.length === 0) return
+          elements.push(
+            <ul key={`mb-${bIdx}-${suffix}`} className="mt-1 space-y-1 pl-3.5 list-disc marker:text-black/35">
+              {pendingBullets.map((item, j) => (
+                <li key={j} className="pl-0.5">
+                  {renderInlineTokens(item, symbol, `mbi-${bIdx}-${suffix}-${j}`)}
+                </li>
+              ))}
+            </ul>,
+          )
+          pendingBullets = []
+        }
+
+        lines.forEach((line, lIdx) => {
+          if (/^\s*[-*•]\s+/.test(line)) {
+            pendingBullets.push(line.replace(/^\s*[-*•]\s+/, ''))
+          } else {
+            flushBullets(lIdx)
+            elements.push(
+              <p key={`p-${bIdx}-${lIdx}`}>
+                {renderInlineTokens(line, symbol, `p-${bIdx}-${lIdx}`)}
+              </p>,
+            )
+          }
+        })
+        flushBullets(lines.length)
+
+        return (
+          <div key={`b-${bIdx}`} className="space-y-1">
+            {elements}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -177,6 +291,7 @@ export function CoachConsole({
   }
 
   const listRef = useRef<HTMLDivElement>(null)
+  const streamAbortRef = useRef<AbortController | null>(null)
   const alertedRef = useRef<Set<string>>(new Set())
   const bubbleTimerRef = useRef<number | null>(null)
   const nextGapTimerRef = useRef<number | null>(null)
@@ -352,6 +467,10 @@ export function CoachConsole({
       }
     }
 
+    if (document.hidden || suppressedRef.current || mutedRef.current || chatOpenRef.current) {
+      return
+    }
+
     trenchApi
       .reactCoach({
         poolAddress: pool.poolAddress,
@@ -386,7 +505,7 @@ export function CoachConsole({
 
   // React cleanly with a live NVIDIA-reasoned speech bubble whenever a Buy or Sell trade executes
   useEffect(() => {
-    if (!lastTradeEvent || suppressedRef.current || mutedRef.current) return
+    if (!lastTradeEvent || document.hidden || suppressedRef.current || mutedRef.current) return
     let active = true
     const ev = lastTradeEvent
 
@@ -460,7 +579,7 @@ export function CoachConsole({
 
   // Live NVIDIA-reasoned speech bubble on open position PnL milestones (after initial pool greeting settles)
   useEffect(() => {
-    if (suppressedRef.current || mutedRef.current) return
+    if (document.hidden || suppressedRef.current || mutedRef.current || chatOpenRef.current) return
     if (!position || position.locked) return
     if (Date.now() - poolOpenedAtRef.current < 10_000) return
     let milestoneKey: string | null = null
@@ -501,7 +620,7 @@ export function CoachConsole({
 
   // React to live G2 WebSocket whale swaps via NVIDIA NIM (paced after pool open)
   useEffect(() => {
-    if (suppressedRef.current || mutedRef.current) return
+    if (document.hidden || suppressedRef.current || mutedRef.current || chatOpenRef.current) return
     if (!latestTrade) return
     if (Date.now() - poolOpenedAtRef.current < 10_000) return
     const shouldReact =
@@ -563,67 +682,128 @@ export function CoachConsole({
     }
   }
 
+  const stopStreaming = () => {
+    streamAbortRef.current?.abort()
+    streamAbortRef.current = null
+    setBusy(false)
+  }
+
+  const clearCurrentChat = () => {
+    stopStreaming()
+    clearPoolChat(pool.poolAddress)
+    setMessagesState([])
+  }
+
   const answerQuestion = async (rawQuestion: string) => {
     const q = rawQuestion.trim()
     if (!q || busy) return
     setBusy(true)
 
-    const recentHistory = messages.slice(-4).map((m) => ({
+    const recentHistory = messages.slice(-12).map((m) => ({
       role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
       content: m.text,
     }))
 
+    const userMsgId = `u-${Date.now()}`
+    const coachMsgId = `c-${Date.now() + 1}`
+
     setMessages((prev) => [
       ...prev.slice(-18),
-      { id: `u-${Date.now()}`, role: 'user', time: nowTime(), text: q },
+      { id: userMsgId, role: 'user', time: nowTime(), text: q },
     ])
 
-    try {
-      const res = await trenchApi.askCoach({
-        poolAddress: pool.poolAddress,
-        symbol: pool.symbol,
-        question: q,
-        orderSol,
-        orderImpactPct: orderImpact,
-        top10Pct,
-        position: position
-          ? {
-              costSol: position.costSol,
-              valueSol: position.valueSol,
-              pnlSol: position.pnlSol,
-              pnlPct: position.pnlPct,
-              entryPrice: position.entryPrice,
-              locked: position.locked,
-            }
-          : null,
-        recentHistory,
+    const payload = {
+      poolAddress: pool.poolAddress,
+      symbol: pool.symbol,
+      question: q,
+      orderSol,
+      orderImpactPct: orderImpact,
+      top10Pct,
+      position: position
+        ? {
+            costSol: position.costSol,
+            valueSol: position.valueSol,
+            pnlSol: position.pnlSol,
+            pnlPct: position.pnlPct,
+            entryPrice: position.entryPrice,
+            locked: position.locked,
+          }
+        : null,
+      recentHistory,
+    }
+
+    const controller = new AbortController()
+    streamAbortRef.current = controller
+    let streamedAny = false
+
+    const upsertCoachMsg = (patch: Partial<CoachMessage> & { text: string }) => {
+      setMessages((prev) => {
+        const exists = prev.some((m) => m.id === coachMsgId)
+        if (exists) {
+          return prev.map((m) => (m.id === coachMsgId ? { ...m, ...patch } : m))
+        }
+        return [
+          ...prev.slice(-18),
+          {
+            id: coachMsgId,
+            role: 'coach',
+            tone: patch.tone ?? 'neutral',
+            time: nowTime(),
+            text: patch.text,
+            action: patch.action,
+          },
+        ]
       })
+    }
+
+    try {
+      const res = await trenchApi.streamCoach(
+        payload,
+        (visibleText) => {
+          streamedAny = true
+          upsertCoachMsg({ text: visibleText })
+        },
+        controller.signal,
+      )
 
       if (res.provider === 'nvidia') setProviderLabel('NVIDIA NIM')
+      upsertCoachMsg({
+        text: res.text,
+        tone: res.tone,
+        action: res.action,
+      })
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        // User stopped generation cleanly: keep any partial text already streamed
+        return
+      }
 
-      setMessages((prev) => [
-        ...prev.slice(-18),
-        {
-          id: `c-${Date.now()}`,
-          role: 'coach',
-          tone: res.tone,
-          time: nowTime(),
-          text: res.text,
-          action: res.action,
-        },
-      ])
-    } catch {
-      setMessages((prev) => [
-        ...prev.slice(-18),
-        {
-          id: `err-${Date.now()}`,
-          role: 'coach',
+      // If SSE stream failed before emitting any tokens, fall back cleanly to standard JSON chat
+      if (!streamedAny) {
+        try {
+          const fallbackRes = await trenchApi.askCoach(payload)
+          if (fallbackRes.provider === 'nvidia') setProviderLabel('NVIDIA NIM')
+          upsertCoachMsg({
+            text: fallbackRes.text,
+            tone: fallbackRes.tone,
+            action: fallbackRes.action,
+          })
+          return
+        } catch {
+          // Fall through to offline notice
+        }
+      }
+
+      if (!streamedAny) {
+        upsertCoachMsg({
           tone: 'warn',
-          time: nowTime(),
-          text: `Coach server temporarily unreachable. Keep orders sized to ${safe1Pct} SOL against ${pool.liq} reserves.`,
-        },
-      ])
+          text: `Coach server temporarily unreachable. Keep orders sized to \`${safe1Pct} SOL\` against **${pool.liq}** reserves.`,
+        })
+      }
     } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null
+      }
       setBusy(false)
     }
   }
@@ -646,10 +826,10 @@ export function CoachConsole({
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={reduced ? { opacity: 0, pointerEvents: 'none' } : { opacity: 0, x: 16, y: -8, scale: 0.97, pointerEvents: 'none' }}
             transition={{ duration: 0.22, ease: EASE }}
-            className="fixed top-[122px] right-4 z-40 w-[min(365px,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-black/[0.08] bg-white text-ink shadow-[0_28px_70px_-20px_rgba(0,0,0,0.28)] sm:right-6"
+            className="fixed top-[116px] right-4 z-40 flex max-h-[min(500px,calc(100dvh-132px))] w-[min(392px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white text-ink shadow-[0_28px_70px_-20px_rgba(0,0,0,0.28)] sm:top-[122px] sm:right-6 sm:max-h-[min(540px,calc(100dvh-144px))]"
           >
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-black/[0.06] bg-white px-4 py-3">
+            <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] bg-white px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <div className="relative shrink-0">
                   <TrenchMascot variant="coach" className="h-9 w-9" />
@@ -701,6 +881,17 @@ export function CoachConsole({
                   {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
                   <span>{muted ? 'Muted' : 'Mute'}</span>
                 </button>
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCurrentChat}
+                    aria-label="Clear chat"
+                    title="Clear chat"
+                    className="grid h-7 w-7 place-items-center rounded-full text-mute transition-colors hover:bg-wash hover:text-ink"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setChatOpen(false)}
@@ -715,7 +906,7 @@ export function CoachConsole({
             {/* Chat Message Stream */}
             <div
               ref={listRef}
-              className="max-h-80 space-y-3 overflow-y-auto bg-white px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="min-h-[180px] flex-1 space-y-3 overflow-y-auto bg-white px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <AnimatePresence initial={false}>
                 {messages.map((m, idx) => {
@@ -744,9 +935,9 @@ export function CoachConsole({
                           )}
                         </>
                       ) : (
-                        <div className="max-w-[88%]">
-                          <div className="rounded-[20px] rounded-tl-[6px] border border-black/[0.05] bg-[#f4f4f5] px-3.5 py-2.5 text-[12.5px] leading-[1.45] text-[#18181b]">
-                            <p>{renderEmphasizedText(m.text, pool.symbol)}</p>
+                        <div className="max-w-[90%]">
+                          <div className="rounded-[20px] rounded-tl-[6px] border border-black/[0.05] bg-[#f4f4f5] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[#18181b]">
+                            {renderCoachMarkdown(m.text, pool.symbol)}
                           </div>
                           {m.action && (
                             <button
@@ -765,7 +956,7 @@ export function CoachConsole({
                 })}
               </AnimatePresence>
 
-              {busy && (
+              {busy && messages[messages.length - 1]?.role !== 'coach' && (
                 <motion.div
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -785,7 +976,7 @@ export function CoachConsole({
             </div>
 
             {/* Quick ask chips */}
-            <div className="flex flex-wrap gap-1.5 border-t border-black/[0.06] bg-white px-3.5 py-2">
+            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-black/[0.06] bg-white px-3.5 py-2">
               {QUICK_PROMPTS.map((p) => (
                 <button
                   key={p.id}
@@ -800,7 +991,7 @@ export function CoachConsole({
             </div>
 
             {/* Clean pill input composer */}
-            <form onSubmit={handleSubmit} className="border-t border-black/[0.06] bg-white p-2.5">
+            <form onSubmit={handleSubmit} className="shrink-0 border-t border-black/[0.06] bg-white p-2.5">
               <div className="flex items-center gap-2 rounded-full border border-black/[0.09] bg-[#f7f7f8] py-1 pr-1 pl-3.5 transition-colors focus-within:border-[#0a0a0a]/40 focus-within:bg-white">
                 <input
                   value={input}
@@ -808,14 +999,26 @@ export function CoachConsole({
                   placeholder={`Message Pip about ${pool.symbol}…`}
                   className="h-7 min-w-0 flex-1 bg-transparent text-base text-[#0a0a0a] outline-none placeholder:text-[#a1a1aa] sm:text-xs"
                 />
-                <button
-                  type="submit"
-                  disabled={!input.trim() || busy}
-                  aria-label="Ask Pip"
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0a0a] text-white transition-opacity hover:opacity-90 disabled:opacity-25"
-                >
-                  <Send className="h-3 w-3" />
-                </button>
+                {busy ? (
+                  <button
+                    type="button"
+                    onClick={stopStreaming}
+                    aria-label="Stop Pip"
+                    title="Stop generating"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0a0a] text-white transition-opacity hover:opacity-85"
+                  >
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!input.trim()}
+                    aria-label="Ask Pip"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0a0a] text-white transition-opacity hover:opacity-90 disabled:opacity-25"
+                  >
+                    <Send className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </form>
           </motion.div>
