@@ -23,6 +23,8 @@ import {
   getNvidiaModel,
   isNvidiaConfigured,
   reactWithNvidiaCoach,
+  streamNvidiaCoach,
+  type ArenaAlternative,
 } from './nvidiaCoach.js'
 import { CoinGeckoWsHub } from './wsHub.js'
 
@@ -426,13 +428,104 @@ app.get('/api/agents', async (req, res) => {
   }
 })
 
+function withSoftTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        resolve(fallback)
+      }
+    }, ms)
+    promise
+      .then((val) => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          resolve(val)
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          resolve(fallback)
+        }
+      })
+  })
+}
+
+type CachedPoolTelemetry = {
+  expiresAt: number
+  solUsd: number
+  solChange24h: number
+  recentCandles: Awaited<ReturnType<typeof getPoolOhlcv>>
+  recentTrades: Awaited<ReturnType<typeof getPoolTrades>>
+  tokenHealth: Awaited<ReturnType<typeof getTokenHealth>> | null
+  topHolders: NonNullable<Awaited<ReturnType<typeof getTokenTopHolders>>>['holders']
+  arenaAlternatives: ArenaAlternative[]
+}
+
+const coachTelemetryCache = new Map<string, CachedPoolTelemetry>()
+
 async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
   const portfolio = getPortfolio(sessionId)
-  const sol = await getSolPrice().catch(() => ({ usd: 80 }))
-  const [recentCandles, recentTrades] = await Promise.all([
-    getPoolOhlcv(pool.poolAddress, '5m', { limit: 24 }).catch(() => []),
-    getPoolTrades(pool.poolAddress, sol.usd).catch(() => []),
-  ])
+  const cacheKey = pool.poolAddress.toLowerCase()
+  const now = Date.now()
+  let cached = coachTelemetryCache.get(cacheKey)
+
+  if (!cached || cached.expiresAt <= now) {
+    const sol = await withSoftTimeout(getSolPrice(), 1200, { usd: 80, change24h: 0 })
+    const [recentCandles, recentTrades, tokenHealth, holdersData, arenas] = await Promise.all([
+      withSoftTimeout(getPoolOhlcv(pool.poolAddress, '5m', { limit: 24 }), 1500, []),
+      withSoftTimeout(getPoolTrades(pool.poolAddress, sol.usd), 1200, []),
+      withSoftTimeout(getTokenHealth(pool.baseTokenAddress, pool.risk), 900, null),
+      withSoftTimeout(getTokenTopHolders(pool.baseTokenAddress, 5), 900, null),
+      withSoftTimeout(getArenas(), 800, null),
+    ])
+
+    const arenaAlternatives: ArenaAlternative[] = arenas
+      ? [...arenas.longtail, ...arenas.fresh, ...arenas.rwa]
+          .filter(
+            (p) =>
+              p.poolAddress.toLowerCase() !== cacheKey &&
+              p.risk === 'clean' &&
+              p.reserveUsd >= 20_000 &&
+              p.buysH1 + p.sellsH1 >= 10,
+          )
+          .sort((a, b) => {
+            const aBuy = a.buysH1 / Math.max(1, a.buysH1 + a.sellsH1)
+            const bBuy = b.buysH1 / Math.max(1, b.buysH1 + b.sellsH1)
+            return bBuy * Math.log10(b.vol24h + 10) - aBuy * Math.log10(a.vol24h + 10)
+          })
+          .slice(0, 3)
+          .map((p) => ({
+            symbol: p.symbol,
+            dex: p.dex,
+            liq: p.liq,
+            change: p.change,
+            buyPct: Math.round((p.buysH1 / Math.max(1, p.buysH1 + p.sellsH1)) * 100),
+            risk: p.risk,
+          }))
+      : []
+
+    cached = {
+      expiresAt: now + 10_000,
+      solUsd: sol.usd,
+      solChange24h: sol.change24h ?? 0,
+      recentCandles,
+      recentTrades,
+      tokenHealth,
+      topHolders: holdersData?.holders ?? [],
+      arenaAlternatives,
+    }
+    coachTelemetryCache.set(cacheKey, cached)
+    if (coachTelemetryCache.size > 80) {
+      for (const [k, v] of coachTelemetryCache) {
+        if (v.expiresAt <= now) coachTelemetryCache.delete(k)
+      }
+    }
+  }
 
   const closedSells = portfolio.history.filter((h) => h.side === 'sell')
   const wins = closedSells.filter((h) => h.pnlSol >= 0).length
@@ -443,8 +536,14 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     totalPnlSol: 0,
   })
   const otherOpenSymbols = portfolio.positions
-    .filter((p) => p.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase())
+    .filter((p) => p.poolAddress.toLowerCase() !== cacheKey)
     .map((p) => p.symbol)
+
+  const recentClosed = closedSells.slice(0, 3).map((t) => ({
+    symbol: t.symbol,
+    pnlSol: t.pnlSol,
+    pnlPct: t.pnlPct,
+  }))
 
   const walletSummary = {
     balanceSol: portfolio.balanceSol,
@@ -455,66 +554,147 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     riskIq: coachSummary.riskIq,
     avgImpactPct: coachSummary.avgImpactPct,
     dnaTitle: coachSummary.dnaTitle,
+    recentClosed,
   }
 
-  return { solUsd: sol.usd, recentCandles, recentTrades, walletSummary }
+  return {
+    solUsd: cached.solUsd,
+    solChange24h: cached.solChange24h,
+    recentCandles: cached.recentCandles,
+    recentTrades: cached.recentTrades,
+    tokenHealth: cached.tokenHealth,
+    topHolders: cached.topHolders,
+    arenaAlternatives: cached.arenaAlternatives,
+    walletSummary,
+  }
 }
 
-app.post('/api/coach/chat', coachRateLimit, async (req, res) => {
-  try {
-    const {
-      poolAddress,
-      symbol,
-      question,
-      orderSol = 1,
-      orderImpactPct = 0,
-      top10Pct = null,
-      position = null,
-      recentHistory = [],
-    } = req.body ?? {}
+async function prepareCoachChatInput(req: express.Request) {
+  const {
+    poolAddress,
+    symbol,
+    question,
+    orderSol = 1,
+    orderImpactPct = 0,
+    top10Pct = null,
+    position = null,
+    recentHistory = [],
+  } = req.body ?? {}
 
-    const q = String(question || '').trim()
-    if (!q) {
-      res.status(400).json({ error: 'Question is required' })
-      return
-    }
+  const q = String(question || '').trim()
+  if (!q) {
+    return { errorStatus: 400, error: 'Question is required' as const }
+  }
 
-    const pool = await findPool(String(poolAddress || symbol || ''))
-    if (!pool) {
-      res.status(404).json({ error: 'Pool not found' })
-      return
-    }
+  const pool = await findPool(String(poolAddress || symbol || ''))
+  if (!pool) {
+    return { errorStatus: 404, error: 'Pool not found' as const }
+  }
 
-    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool, getSessionId(req))
-    const snap = agentsEngine.getSnapshot()
-    const holders = snap.agents.filter((a) =>
-      a.positions.some((p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase()),
-    )
-    const recentLog = snap.feed.find((f) => f.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase())
-    const botContext = holders.length
-      ? `${holders.map((h) => h.name).join(' and ')} currently hold ${pool.symbol}.`
-      : recentLog
-        ? `Latest bot decision (${recentLog.agent} ${recentLog.action}): ${recentLog.why}`
-        : `None of the 3 autonomous bots currently hold ${pool.symbol}.`
+  const {
+    solUsd,
+    solChange24h,
+    recentCandles,
+    recentTrades,
+    tokenHealth,
+    topHolders,
+    arenaAlternatives,
+    walletSummary,
+  } = await gatherCoachLiveContext(pool, getSessionId(req))
 
-    const reply = await askNvidiaCoach({
+  const snap = agentsEngine.getSnapshot()
+  const holders = snap.agents.filter((a) =>
+    a.positions.some((p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase()),
+  )
+  const recentLog = snap.feed.find((f) => f.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase())
+  const botContext = holders.length
+    ? `${holders.map((h) => h.name).join(' and ')} currently hold ${pool.symbol}.`
+    : recentLog
+      ? `Latest bot decision (${recentLog.agent} ${recentLog.action}): ${recentLog.why}`
+      : `None of the 3 autonomous bots currently hold ${pool.symbol}.`
+
+  return {
+    input: {
       question: q,
       pool,
       solPriceUsd: solUsd,
+      solChange24h,
       orderSol: Number(orderSol) || 0,
       orderImpactPct: Number(orderImpactPct) || 0,
-      top10Pct: typeof top10Pct === 'number' ? top10Pct : null,
+      top10Pct: typeof top10Pct === 'number' ? top10Pct : tokenHealth?.top10Pct ?? null,
+      tokenHealth,
+      topHolders,
+      arenaAlternatives,
       position,
       recentCandles,
       recentTrades,
       walletSummary,
       botContext,
       recentHistory: Array.isArray(recentHistory) ? recentHistory : [],
-    })
+    },
+  }
+}
 
+app.post('/api/coach/chat', coachRateLimit, async (req, res) => {
+  try {
+    const prepared = await prepareCoachChatInput(req)
+    if ('error' in prepared) {
+      res.status(prepared.errorStatus).json({ error: prepared.error })
+      return
+    }
+    const reply = await askNvidiaCoach(prepared.input)
     res.json(reply)
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Coach request failed' })
+  }
+})
+
+app.post('/api/coach/stream', coachRateLimit, async (req, res) => {
+  try {
+    const prepared = await prepareCoachChatInput(req)
+    if ('error' in prepared) {
+      res.status(prepared.errorStatus).json({ error: prepared.error })
+      return
+    }
+
+    res.status(200)
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache, no-transform')
+    res.setHeader('Connection', 'keep-alive')
+    res.setHeader('X-Accel-Buffering', 'no')
+    res.flushHeaders?.()
+
+    const abortController = new AbortController()
+    req.on('close', () => {
+      if (!res.writableEnded) abortController.abort()
+    })
+
+    const sendEvent = (eventName: string, data: unknown) => {
+      if (res.writableEnded) return
+      res.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`)
+    }
+
+    const finalReply = await streamNvidiaCoach(
+      prepared.input,
+      (visibleText) => {
+        sendEvent('token', { text: visibleText })
+      },
+      abortController.signal,
+    )
+
+    if (!abortController.signal.aborted) {
+      sendEvent('done', finalReply)
+    }
+    if (!res.writableEnded) {
+      res.end()
+    }
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Coach stream failed' })
+    } else if (!res.writableEnded) {
+      res.write(`event: error\ndata: ${JSON.stringify({ error: 'Stream interrupted' })}\n\n`)
+      res.end()
+    }
   }
 })
 
@@ -530,12 +710,16 @@ app.post('/api/coach/react', coachRateLimit, async (req, res) => {
       res.status(404).json({ error: 'Pool not found' })
       return
     }
-    const { solUsd, recentCandles, recentTrades, walletSummary } = await gatherCoachLiveContext(pool, getSessionId(req))
+    const { solUsd, solChange24h, recentCandles, recentTrades, tokenHealth, topHolders, walletSummary } =
+      await gatherCoachLiveContext(pool, getSessionId(req))
     const reply = await reactWithNvidiaCoach({
       event,
       pool,
       solPriceUsd: solUsd,
-      top10Pct: typeof top10Pct === 'number' ? top10Pct : null,
+      solChange24h,
+      top10Pct: typeof top10Pct === 'number' ? top10Pct : tokenHealth?.top10Pct ?? null,
+      tokenHealth,
+      topHolders,
       position,
       recentCandles,
       recentTrades,

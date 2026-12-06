@@ -14,6 +14,7 @@ type ArenaId = 'fresh' | 'longtail' | 'rwa'
 
 type Props = {
   arena?: ArenaId
+  scrollToPools?: boolean
   onTrade?: (poolAddress: string) => void
   onNavigate?: (page: 'landing' | 'arenas' | 'terminal' | 'agents') => void
 }
@@ -28,7 +29,7 @@ function medianUsd(pools: LivePool[]): string {
 }
 
 export default function Arenas(props: Props) {
-  const { arena: initialArena = 'fresh', onTrade } = props
+  const { arena: initialArena = 'fresh', scrollToPools = false, onTrade } = props
   const { arenas, loading, error, refresh, registerPool } = useMarket()
   const [arena, setArena] = useState<ArenaId>(initialArena)
   useEffect(() => {
@@ -39,6 +40,15 @@ export default function Arenas(props: Props) {
   const [remoteRows, setRemoteRows] = useState<LivePool[]>([])
   const [searchingRemote, setSearchingRemote] = useState(false)
   const poolsRef = useRef<HTMLDivElement>(null)
+
+  // When arriving from a specific landing-page market card, auto-scroll straight to its coin list
+  useEffect(() => {
+    if (!scrollToPools) return
+    const timer = window.setTimeout(() => {
+      poolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [scrollToPools, initialArena])
 
   const selectArena = (id: ArenaId) => {
     startTransition(() => setArena(id))

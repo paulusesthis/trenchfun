@@ -47,10 +47,12 @@ function pageFromPath(pathname: string): Page {
 }
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   useEffect(() => {
+    // When jumping directly to a selected arena from the landing page, Arenas handles scrolling to #arena-pools
+    if (pathname.startsWith('/arenas') && new URLSearchParams(search).has('arena')) return
     window.scrollTo(0, 0)
-  }, [pathname])
+  }, [pathname, search])
   return null
 }
 
@@ -63,9 +65,10 @@ function ArenasRoute({
 }) {
   const [searchParams] = useSearchParams()
   const raw = searchParams.get('arena')
-  const arena = raw === 'fresh' || raw === 'longtail' || raw === 'rwa' ? raw : 'fresh'
+  const hasExplicitArena = raw === 'fresh' || raw === 'longtail' || raw === 'rwa'
+  const arena = hasExplicitArena ? raw : 'fresh'
 
-  return <Arenas arena={arena} onNavigate={onNavigate} onTrade={onTrade} />
+  return <Arenas arena={arena} scrollToPools={hasExplicitArena} onNavigate={onNavigate} onTrade={onTrade} />
 }
 
 function TerminalRoute({

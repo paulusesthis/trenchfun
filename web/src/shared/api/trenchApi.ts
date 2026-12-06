@@ -396,6 +396,86 @@ export const trenchApi = {
       },
       35_000,
     ),
+  streamCoach: async (
+    body: {
+      poolAddress: string
+      symbol: string
+      question: string
+      orderSol: number
+      orderImpactPct: number
+      top10Pct: number | null
+      position?: {
+        costSol: number
+        valueSol: number
+        pnlSol: number
+        pnlPct: number
+        entryPrice: number
+        locked: boolean
+      } | null
+      recentHistory?: Array<{ role: 'user' | 'assistant'; content: string }>
+    },
+    onToken: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<CoachChatResponse> => {
+    const res = await fetch(apiUrl('/api/coach/stream'), {
+      method: 'POST',
+      headers: withSessionHeaders({
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      }),
+      body: JSON.stringify(body),
+      signal,
+    })
+
+    if (!res.ok || !res.body) {
+      const errData = await res.json().catch(() => ({}))
+      throw new Error((errData as { error?: string }).error || `Stream failed (${res.status})`)
+    }
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let finalResp: CoachChatResponse | null = null
+    let lastText = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const packets = buffer.split('\n\n')
+      buffer = packets.pop() ?? ''
+
+      for (const packet of packets) {
+        const lines = packet.split('\n')
+        let eventType = 'message'
+        let dataLine = ''
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim()
+          else if (line.startsWith('data:')) dataLine += line.slice(5).trim()
+        }
+        if (!dataLine) continue
+        try {
+          const parsed = JSON.parse(dataLine) as Record<string, unknown>
+          if (eventType === 'token' && typeof parsed.text === 'string') {
+            lastText = parsed.text
+            onToken(lastText)
+          } else if (eventType === 'done') {
+            finalResp = parsed as unknown as CoachChatResponse
+          } else if (eventType === 'error') {
+            throw new Error(typeof parsed.error === 'string' ? parsed.error : 'Stream interrupted')
+          }
+        } catch (err) {
+          if (eventType === 'error') throw err
+        }
+      }
+    }
+
+    if (finalResp) return finalResp
+    if (lastText) {
+      return { text: lastText, tone: 'neutral', provider: 'nvidia', model: 'stream' }
+    }
+    throw new Error('Empty coach stream response')
+  },
   reactCoach: (body: {
     poolAddress: string
     symbol: string
