@@ -25,6 +25,7 @@ import {
   reactWithNvidiaCoach,
   streamNvidiaCoach,
   type ArenaAlternative,
+  type CoachChatInput,
 } from './nvidiaCoach.js'
 import { CoinGeckoWsHub } from './wsHub.js'
 
@@ -569,7 +570,11 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
   }
 }
 
-async function prepareCoachChatInput(req: express.Request) {
+type PreparedCoachResult =
+  | { ok: false; errorStatus: number; error: string }
+  | { ok: true; input: CoachChatInput }
+
+async function prepareCoachChatInput(req: express.Request): Promise<PreparedCoachResult> {
   const {
     poolAddress,
     symbol,
@@ -583,12 +588,12 @@ async function prepareCoachChatInput(req: express.Request) {
 
   const q = String(question || '').trim()
   if (!q) {
-    return { errorStatus: 400, error: 'Question is required' as const }
+    return { ok: false, errorStatus: 400, error: 'Question is required' }
   }
 
   const pool = await findPool(String(poolAddress || symbol || ''))
   if (!pool) {
-    return { errorStatus: 404, error: 'Pool not found' as const }
+    return { ok: false, errorStatus: 404, error: 'Pool not found' }
   }
 
   const {
@@ -614,6 +619,7 @@ async function prepareCoachChatInput(req: express.Request) {
       : `None of the 3 autonomous bots currently hold ${pool.symbol}.`
 
   return {
+    ok: true,
     input: {
       question: q,
       pool,
@@ -638,7 +644,7 @@ async function prepareCoachChatInput(req: express.Request) {
 app.post('/api/coach/chat', coachRateLimit, async (req, res) => {
   try {
     const prepared = await prepareCoachChatInput(req)
-    if ('error' in prepared) {
+    if (!prepared.ok) {
       res.status(prepared.errorStatus).json({ error: prepared.error })
       return
     }
@@ -652,7 +658,7 @@ app.post('/api/coach/chat', coachRateLimit, async (req, res) => {
 app.post('/api/coach/stream', coachRateLimit, async (req, res) => {
   try {
     const prepared = await prepareCoachChatInput(req)
-    if ('error' in prepared) {
+    if (!prepared.ok) {
       res.status(prepared.errorStatus).json({ error: prepared.error })
       return
     }
