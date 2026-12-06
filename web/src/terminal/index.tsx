@@ -28,31 +28,77 @@ type Props = {
   onSelectPool?: (poolAddress: string) => void
 }
 
+const LAST_TERMINAL_POOL_KEY = 'trenchfun:last_terminal_pool_v1'
+
+function readLastTerminalPool(): string | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_TERMINAL_POOL_KEY)?.trim()
+    return raw || null
+  } catch {
+    return null
+  }
+}
+
+function writeLastTerminalPool(poolAddress: string) {
+  try {
+    window.localStorage.setItem(LAST_TERMINAL_POOL_KEY, poolAddress)
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+function clearLastTerminalPool() {
+  try {
+    window.localStorage.removeItem(LAST_TERMINAL_POOL_KEY)
+  } catch {
+    // Ignore storage failures
+  }
+}
+
 export default function Terminal({ poolQuery, walkthroughActive = false, onNavigate, onSelectPool }: Props) {
   const { findPool, resolvePool, allPools, portfolio, loading, error, solPriceUsd, wsConnected, refresh } = useMarket()
-  const matchedPool = findPool(poolQuery)
+  const [savedPoolQuery, setSavedPoolQuery] = useState<string | null>(() =>
+    poolQuery ? null : readLastTerminalPool(),
+  )
+  const effectiveQuery = poolQuery ?? savedPoolQuery ?? undefined
+  const matchedPool = findPool(effectiveQuery)
   const [resolving, setResolving] = useState(false)
   const [notFoundQuery, setNotFoundQuery] = useState<string | null>(null)
 
   useEffect(() => {
     setNotFoundQuery(null)
-    if (!poolQuery || matchedPool) {
+    if (!effectiveQuery || matchedPool) {
       setResolving(false)
       return
     }
     let active = true
     setResolving(true)
-    resolvePool(poolQuery).then((found) => {
+    resolvePool(effectiveQuery).then((found) => {
       if (!active) return
       setResolving(false)
-      if (!found) setNotFoundQuery(poolQuery)
+      if (!found) {
+        if (poolQuery) {
+          setNotFoundQuery(poolQuery)
+        } else {
+          // Stale saved pool no longer resolvable: clear it and fall back cleanly
+          clearLastTerminalPool()
+          setSavedPoolQuery(null)
+        }
+      }
     })
     return () => {
       active = false
     }
-  }, [poolQuery, matchedPool, resolvePool])
+  }, [effectiveQuery, poolQuery, matchedPool, resolvePool])
 
-  const pool = matchedPool ?? (!poolQuery ? allPools[0] : undefined)
+  const pool = matchedPool ?? (!effectiveQuery ? allPools[0] : undefined)
+
+  // Remember the active terminal coin so returning to /terminal opens the same pair
+  useEffect(() => {
+    if (pool?.poolAddress) {
+      writeLastTerminalPool(pool.poolAddress)
+    }
+  }, [pool?.poolAddress])
 
   const [tf, setTf] = useState('5m')
   const [view, setView] = useState<'chart' | 'depth'>('chart')

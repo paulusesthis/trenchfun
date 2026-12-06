@@ -354,15 +354,15 @@ export default function Landing(props: Props) {
       </section>
 
       {/* 02 · How it works */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-5 sm:py-24">
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-5 sm:py-24">
         <SectionHeader
           index="02"
           label="How it works"
-          title="Learn how live Solana pools really move"
-          subtitle="See how order size shifts price, spot scam tokens early, and get live help from Pip."
+          title="Built like a real Solana DEX"
+          subtitle="Real slippage, honeypot traps, and live AI coaching."
         />
 
-        <div className="mt-7 sm:mt-11">
+        <div className="mt-6 sm:mt-10">
           <TerminalPreview onTrade={(addr) => onOpenTerminal?.(addr)} />
         </div>
       </section>

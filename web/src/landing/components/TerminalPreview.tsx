@@ -18,40 +18,36 @@ const TOPICS: {
   iconColor: string
   title: string
   body: string
-  highlights: string[]
 }[] = [
   {
     id: 'slippage',
     tab: 'Real slippage',
     shortTab: 'Slippage',
-    pill: 'Live pool depth',
+    pill: 'Pool depth',
     icon: Activity,
     iconColor: 'text-ink',
-    title: 'Big orders actually move the price',
-    body: 'On real Solana pools, buying too much into thin liquidity pushes your own fill price up. TrenchFun uses live CoinGecko reserves so you feel real slippage before risking real SOL.',
-    highlights: ['Live CoinGecko reserves', '0.25% AMM fee', 'Live P&L on chart'],
+    title: 'Big orders move the price',
+    body: 'Fills run on live CoinGecko reserves, so thin pools shift your entry price just like mainnet.',
   },
   {
     id: 'traps',
     tab: 'Honeypot traps',
     shortTab: 'Traps',
-    pill: 'On-chain safety',
+    pill: 'Scam detection',
     icon: ShieldAlert,
     iconColor: 'text-ink',
-    title: 'Spot scam tokens before getting stuck',
-    body: 'Some Solana tokens let anyone buy, then block you from ever selling. TrenchFun scans top holders and security flags, and locks your paper exit on trap pools so you learn to spot them safely.',
-    highlights: ['Top-10 holder scan', 'GT security score', 'Zero real SOL lost'],
+    title: 'Spot traps before you get stuck',
+    body: 'Scam pools let you buy, then block sells. Learn the red flags safely without losing real SOL.',
   },
   {
     id: 'pip',
     tab: 'Pip AI coach',
     shortTab: 'Pip AI',
-    pill: 'Live co-pilot',
+    pill: 'AI co-pilot',
     icon: Sparkles,
     iconColor: 'text-ink',
-    title: 'A co-pilot watching every trade with you',
-    body: 'Pip reads live liquidity, recent swaps, and your order size in real time. Ask if a coin looks safe, get warned before a bad fill, or mute Pip anytime you want quiet.',
-    highlights: ['Powered by NVIDIA NIM', '1-click safer sizing', 'Mute anytime'],
+    title: 'Live trade checks with Pip',
+    body: 'Pip reads liquidity and order size in real time, warns before bad fills, and mutes anytime.',
   },
 ]
 
@@ -145,8 +141,8 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
         )}
 
         <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[1fr_1.18fr]">
-          {/* Left (top on mobile): aligned eyebrow pill + terminal shortcut arrow, clean copy & pills */}
-          <div className="p-5 sm:p-8 lg:p-10">
+          {/* Left (top on mobile): compact eyebrow pill + terminal shortcut arrow, concise 1-sentence copy */}
+          <div className="p-4 sm:p-8 lg:p-10">
             <div className="flex items-center justify-between gap-3">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -184,26 +180,12 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(2px)' }}
                 transition={{ duration: 0.26, ease: EASE }}
               >
-                <h3 className="mt-3.5 text-[21px] leading-[1.2] font-semibold tracking-tight text-ink sm:mt-4 sm:text-[27px] sm:leading-[1.16]">
+                <h3 className="mt-3 text-[19px] leading-[1.2] font-semibold tracking-tight text-ink sm:mt-4 sm:text-[26px] sm:leading-[1.16]">
                   {topic.title}
                 </h3>
-                <p className="mt-2.5 text-[13.5px] leading-relaxed text-mute sm:mt-3.5 sm:text-[14.5px]">
+                <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-mute sm:mt-3 sm:text-[15px]">
                   {topic.body}
                 </p>
-
-                <div className="mt-4 flex flex-wrap gap-1.5 sm:mt-6 sm:gap-2">
-                  {topic.highlights.map((item, i) => (
-                    <motion.span
-                      key={item}
-                      initial={reduced ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.26, delay: 0.06 + i * 0.05, ease: EASE }}
-                      className="inline-flex"
-                    >
-                      <Pill>{item}</Pill>
-                    </motion.span>
-                  ))}
-                </div>
               </motion.div>
             </AnimatePresence>
           </div>
