@@ -1,16 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import Landing from './landing'
-import Arenas from './arenas'
-import Terminal from './terminal'
-import Agents from './agents'
 import { TopNav, type Page } from './shared/components/TopNav'
 import { WalletDrawer } from './shared/components/WalletDrawer'
 import { PipWalkthrough, hasCompletedPipTour } from './shared/components/PipWalkthrough'
+import { ErrorBoundary } from './shared/components/ErrorBoundary'
 import { MarketProvider, useMarket } from './shared/context/MarketContext'
+
+const Arenas = lazy(() => import('./arenas'))
+const Terminal = lazy(() => import('./terminal'))
+const Agents = lazy(() => import('./agents'))
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center bg-paper px-5">
+      <div className="inline-flex items-center gap-2.5 rounded-full border border-line bg-paper px-4 py-2 font-mono text-xs text-mute shadow-xs">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-signal" />
+        Loading view...
+      </div>
+    </div>
+  )
+}
 
 const PAGE_ROUTES: Record<Page, string> = {
   landing: '/',
@@ -168,45 +181,49 @@ function AppShell() {
       />
 
       <div className="overflow-x-clip">
-        <motion.div
-          key={routeKey}
-          initial={reduced ? false : { opacity: 0, x: dir * 32 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Routes location={location}>
-            <Route
-              path="/"
-              element={
-                <Landing
-                  onNavigate={handleNavigate}
-                  onEnter={(arena) => {
-                    navigate(arena ? `/arenas?arena=${arena}` : '/arenas')
-                    maybeStartTour()
-                  }}
-                  onOpenTerminal={(poolAddr) => navigate(poolAddr ? `/terminal/${encodeURIComponent(poolAddr)}` : '/terminal')}
+        <ErrorBoundary resetKey={location.pathname}>
+          <Suspense fallback={<RouteFallback />}>
+            <motion.div
+              key={routeKey}
+              initial={reduced ? false : { opacity: 0, x: dir * 32 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <Routes location={location}>
+                <Route
+                  path="/"
+                  element={
+                    <Landing
+                      onNavigate={handleNavigate}
+                      onEnter={(arena) => {
+                        navigate(arena ? `/arenas?arena=${arena}` : '/arenas')
+                        maybeStartTour()
+                      }}
+                      onOpenTerminal={(poolAddr) => navigate(poolAddr ? `/terminal/${encodeURIComponent(poolAddr)}` : '/terminal')}
+                    />
+                  }
                 />
-              }
-            />
-            <Route
-              path="/arenas"
-              element={<ArenasRoute onNavigate={handleNavigate} onTrade={handleTrade} />}
-            />
-            <Route
-              path="/terminal"
-              element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
-            />
-            <Route
-              path="/terminal/:symbol"
-              element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
-            />
-            <Route
-              path="/agents"
-              element={<Agents onNavigate={handleNavigate} onChallenge={handleTrade} />}
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </motion.div>
+                <Route
+                  path="/arenas"
+                  element={<ArenasRoute onNavigate={handleNavigate} onTrade={handleTrade} />}
+                />
+                <Route
+                  path="/terminal"
+                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
+                />
+                <Route
+                  path="/terminal/:symbol"
+                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
+                />
+                <Route
+                  path="/agents"
+                  element={<Agents onNavigate={handleNavigate} onChallenge={handleTrade} />}
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </motion.div>
+          </Suspense>
+        </ErrorBoundary>
       </div>
     </div>
   )

@@ -66,6 +66,14 @@ button:not(:disabled) {
 }
 .animate-blink { animation: blink 1.4s linear infinite; }
 
+@keyframes draw-path {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-draw-path {
+  animation: draw-path 0.72s cubic-bezier(0.16, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-ticker, .animate-blink { animation: none; }
+  .animate-ticker, .animate-blink, .animate-draw-path { animation: none; }
 }

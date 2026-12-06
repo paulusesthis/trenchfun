@@ -75,7 +75,11 @@ export class CoinGeckoWsHub {
             poolAddress?: string
             interval?: string
           }
-          if (msg.type === 'watch_pool' && typeof msg.poolAddress === 'string' && msg.poolAddress.trim()) {
+          if (msg.type === 'ping') {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }))
+            }
+          } else if (msg.type === 'watch_pool' && typeof msg.poolAddress === 'string' && msg.poolAddress.trim()) {
             const interval = VALID_INTERVALS.has(String(msg.interval)) ? String(msg.interval) : '1m'
             this.setClientWatch(ws, { poolAddress: msg.poolAddress.trim(), interval })
           } else if (msg.type === 'unwatch') {

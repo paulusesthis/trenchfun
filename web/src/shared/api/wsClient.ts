@@ -37,12 +37,16 @@ class TrenchWsClient {
   private listeners = new Set<Listener>()
   private currentWatch: { poolAddress: string; interval: string } | null = null
   private reconnectTimer: number | null = null
+  private heartbeatTimer: number | null = null
+  private pongTimeoutTimer: number | null = null
   private reconnectDelay = 1500
   private started = false
 
   public start() {
     if (this.started || typeof window === 'undefined') return
     this.started = true
+    window.addEventListener('online', this.handleNetworkResume)
+    document.addEventListener('visibilitychange', this.handleVisibilityResume)
     this.connect()
   }
 
@@ -65,6 +69,60 @@ class TrenchWsClient {
     this.send({ type: 'unwatch' })
   }
 
+  private handleNetworkResume = () => {
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+      this.reconnectDelay = 1500
+      if (this.reconnectTimer !== null) {
+        window.clearTimeout(this.reconnectTimer)
+        this.reconnectTimer = null
+      }
+      this.connect()
+    } else if (this.ws.readyState === WebSocket.OPEN) {
+      this.sendHeartbeatPing()
+    }
+  }
+
+  private handleVisibilityResume = () => {
+    if (!document.hidden) {
+      this.handleNetworkResume()
+    }
+  }
+
+  private clearHeartbeat() {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = null
+    }
+    if (this.pongTimeoutTimer !== null) {
+      window.clearTimeout(this.pongTimeoutTimer)
+      this.pongTimeoutTimer = null
+    }
+  }
+
+  private sendHeartbeatPing() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return
+    this.send({ type: 'ping' })
+    if (this.pongTimeoutTimer !== null) window.clearTimeout(this.pongTimeoutTimer)
+    this.pongTimeoutTimer = window.setTimeout(() => {
+      // Stale half-open socket (e.g. mobile Wi-Fi -> 5G drop): force clean reconnect
+      this.pongTimeoutTimer = null
+      try {
+        this.ws?.close()
+      } catch {
+        // ignore
+      }
+    }, 10_000)
+  }
+
+  private startHeartbeat() {
+    this.clearHeartbeat()
+    this.heartbeatTimer = window.setInterval(() => {
+      if (!document.hidden) {
+        this.sendHeartbeatPing()
+      }
+    }, 25_000)
+  }
+
   private connect() {
     const url = resolveWsUrl()
 
@@ -74,6 +132,7 @@ class TrenchWsClient {
 
       ws.onopen = () => {
         this.reconnectDelay = 1500
+        this.startHeartbeat()
         if (this.currentWatch) {
           this.send({
             type: 'watch_pool',
@@ -84,8 +143,13 @@ class TrenchWsClient {
       }
 
       ws.onmessage = (ev) => {
+        if (this.pongTimeoutTimer !== null) {
+          window.clearTimeout(this.pongTimeoutTimer)
+          this.pongTimeoutTimer = null
+        }
         try {
-          const event = JSON.parse(String(ev.data)) as WsServerEvent
+          const event = JSON.parse(String(ev.data)) as WsServerEvent | { type: 'pong' }
+          if (event.type === 'pong') return
           for (const listener of this.listeners) {
             listener(event)
           }
@@ -95,6 +159,7 @@ class TrenchWsClient {
       }
 
       ws.onclose = () => {
+        this.clearHeartbeat()
         for (const listener of this.listeners) {
           listener({ type: 'status', upstreamConnected: false })
         }

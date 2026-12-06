@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   trenchApi,
@@ -31,6 +31,37 @@ type MarketContextValue = {
 }
 
 const WALLET_CACHE_KEY = 'trenchfun:wallet_state_v1'
+const ARENAS_CACHE_KEY = 'trenchfun:arenas_cache_v1'
+const ARENAS_CACHE_MAX_AGE_MS = 30 * 60 * 1000 // 30m instant-hydration window
+
+function readLocalArenas(): ArenasResponse | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(ARENAS_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as ArenasResponse & { _cachedAt?: number }
+    if (
+      Array.isArray(parsed?.fresh) &&
+      Array.isArray(parsed?.longtail) &&
+      Array.isArray(parsed?.rwa) &&
+      (!parsed._cachedAt || Date.now() - parsed._cachedAt <= ARENAS_CACHE_MAX_AGE_MS)
+    ) {
+      return parsed
+    }
+  } catch {
+    // Ignore corrupt cache
+  }
+  return null
+}
+
+function saveLocalArenas(a: ArenasResponse) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(ARENAS_CACHE_KEY, JSON.stringify({ ...a, _cachedAt: Date.now() }))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function isFreshDefaultWallet(p: PortfolioResponse | null | undefined): boolean {
   if (!p) return true
@@ -78,20 +109,30 @@ function clearLocalWallet() {
 const MarketContext = createContext<MarketContextValue | null>(null)
 
 export function MarketProvider({ children }: { children: React.ReactNode }) {
-  const [arenas, setArenas] = useState<ArenasResponse | null>(null)
+  const initialArenas = useMemo(() => readLocalArenas(), [])
+  const [arenas, setArenas] = useState<ArenasResponse | null>(initialArenas)
   const [customPools, setCustomPools] = useState<LivePool[]>([])
   const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(() => readLocalWallet())
   const [liveSolUsd, setLiveSolUsd] = useState<number>(0)
   const [wsConnected, setWsConnected] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialArenas)
   const [error, setError] = useState<string | null>(null)
+  const refreshInFlightRef = useRef(false)
+  const lastSolTickRef = useRef<{ usd: number; at: number }>({ usd: 0, at: 0 })
 
   useEffect(() => {
     return wsClient.subscribe((event) => {
       if (event.type === 'status') {
         setWsConnected(event.upstreamConnected)
       } else if (event.type === 'sol_price' && event.usd > 0) {
-        setLiveSolUsd(event.usd)
+        // Throttle SOL price context updates to meaningful moves (>= $0.05 or >= 2.5s)
+        // to avoid re-rendering the entire tree on every micro-tick.
+        const now = Date.now()
+        const prev = lastSolTickRef.current
+        if (prev.usd === 0 || Math.abs(event.usd - prev.usd) >= 0.05 || now - prev.at >= 2500) {
+          lastSolTickRef.current = { usd: event.usd, at: now }
+          setLiveSolUsd(event.usd)
+        }
       }
     })
   }, [])
@@ -125,25 +166,40 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const refresh = useCallback(async () => {
+    if (refreshInFlightRef.current) return
+    refreshInFlightRef.current = true
     try {
       const [arenasData, portfolioData] = await Promise.all([
         trenchApi.getArenas(),
         trenchApi.getPortfolio(),
       ])
       setArenas(arenasData)
+      saveLocalArenas(arenasData)
       await syncPortfolioWithBackup(portfolioData)
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach CoinGecko API server')
     } finally {
+      refreshInFlightRef.current = false
       setLoading(false)
     }
   }, [syncPortfolioWithBackup])
 
   useEffect(() => {
     refresh()
-    const id = setInterval(refresh, 15_000)
-    return () => clearInterval(id)
+    const id = window.setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 15_000)
+
+    const onVisibility = () => {
+      if (!document.hidden) refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [refresh])
 
   const registerPool = useCallback((pool: LivePool) => {
