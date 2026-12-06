@@ -30,12 +30,57 @@ type MarketContextValue = {
   refresh: () => Promise<void>
 }
 
+const WALLET_CACHE_KEY = 'trenchfun:wallet_state_v1'
+
+function isFreshDefaultWallet(p: PortfolioResponse | null | undefined): boolean {
+  if (!p) return true
+  return (
+    Math.abs(p.balanceSol - 100) < 0.0001 &&
+    p.positions.length === 0 &&
+    p.history.length === 0 &&
+    (p.fills?.length ?? 0) === 0
+  )
+}
+
+function readLocalWallet(): PortfolioResponse | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(WALLET_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as PortfolioResponse
+    if (typeof parsed?.balanceSol === 'number' && Array.isArray(parsed?.positions)) {
+      return parsed
+    }
+  } catch {
+    // Ignore corrupt storage
+  }
+  return null
+}
+
+function saveLocalWallet(p: PortfolioResponse) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(WALLET_CACHE_KEY, JSON.stringify(p))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearLocalWallet() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(WALLET_CACHE_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const MarketContext = createContext<MarketContextValue | null>(null)
 
 export function MarketProvider({ children }: { children: React.ReactNode }) {
   const [arenas, setArenas] = useState<ArenasResponse | null>(null)
   const [customPools, setCustomPools] = useState<LivePool[]>([])
-  const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(null)
+  const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(() => readLocalWallet())
   const [liveSolUsd, setLiveSolUsd] = useState<number>(0)
   const [wsConnected, setWsConnected] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -51,6 +96,34 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
+  const syncPortfolioWithBackup = useCallback(async (serverPortfolio: PortfolioResponse) => {
+    const localSaved = readLocalWallet()
+    // If the server restarted / woke from sleep with an empty default wallet, re-hydrate from browser storage
+    if (isFreshDefaultWallet(serverPortfolio) && localSaved && !isFreshDefaultWallet(localSaved)) {
+      try {
+        const restored = await trenchApi.restorePortfolio({
+          balanceSol: localSaved.balanceSol,
+          positions: localSaved.positions,
+          history: localSaved.history,
+          fills: localSaved.fills ?? [],
+        })
+        saveLocalWallet(restored)
+        setPortfolio(restored)
+        return restored
+      } catch {
+        // Keep displaying the saved local wallet until server accepts restore
+        setPortfolio(localSaved)
+        return localSaved
+      }
+    }
+
+    if (!isFreshDefaultWallet(serverPortfolio)) {
+      saveLocalWallet(serverPortfolio)
+    }
+    setPortfolio(serverPortfolio)
+    return serverPortfolio
+  }, [])
+
   const refresh = useCallback(async () => {
     try {
       const [arenasData, portfolioData] = await Promise.all([
@@ -58,14 +131,14 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         trenchApi.getPortfolio(),
       ])
       setArenas(arenasData)
-      setPortfolio(portfolioData)
+      await syncPortfolioWithBackup(portfolioData)
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach CoinGecko API server')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [syncPortfolioWithBackup])
 
   useEffect(() => {
     refresh()
@@ -144,21 +217,48 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       amountSol: number
       slippagePct: number
     }) => {
-      const res = await trenchApi.executeTrade({
+      let res = await trenchApi.executeTrade({
         poolAddress: pool.poolAddress,
         symbol: pool.symbol,
         side,
         amountSol,
         slippagePct,
       })
+
+      // If the server woke from sleep right before a Sell, restore local wallet once and retry
+      if (!res.ok && side === 'sell' && res.error?.toLowerCase().includes('no open')) {
+        const localSaved = readLocalWallet()
+        if (localSaved?.positions.some((p) => p.poolAddress === pool.poolAddress)) {
+          await trenchApi
+            .restorePortfolio({
+              balanceSol: localSaved.balanceSol,
+              positions: localSaved.positions,
+              history: localSaved.history,
+              fills: localSaved.fills ?? [],
+            })
+            .catch(() => null)
+          res = await trenchApi.executeTrade({
+            poolAddress: pool.poolAddress,
+            symbol: pool.symbol,
+            side,
+            amountSol,
+            slippagePct,
+          })
+        }
+      }
+
       const updated = await trenchApi.getPortfolio().catch(() => null)
-      if (updated) setPortfolio(updated)
+      if (updated) {
+        saveLocalWallet(updated)
+        setPortfolio(updated)
+      }
       return res
     },
     [],
   )
 
   const resetPortfolio = useCallback(async () => {
+    clearLocalWallet()
     await trenchApi.resetPortfolio()
     const updated = await trenchApi.getPortfolio().catch(() => null)
     if (updated) setPortfolio(updated)

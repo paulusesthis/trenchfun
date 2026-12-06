@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Search, RefreshCw } from 'lucide-react'
 
 import { Sparkline } from '../shared/components/Sparkline'
@@ -41,7 +41,7 @@ export default function Arenas(props: Props) {
   const poolsRef = useRef<HTMLDivElement>(null)
 
   const selectArena = (id: ArenaId) => {
-    setArena(id)
+    startTransition(() => setArena(id))
     poolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -145,11 +145,11 @@ export default function Arenas(props: Props) {
                 data-tour={`arena-${a.id}`}
                 role="button"
                 tabIndex={0}
-                onClick={() => setArena(a.id)}
+                onClick={() => startTransition(() => setArena(a.id))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    setArena(a.id)
+                    startTransition(() => setArena(a.id))
                   }
                 }}
                 aria-pressed={on}

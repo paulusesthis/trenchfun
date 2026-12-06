@@ -194,6 +194,87 @@ export function resetPortfolio(sessionId?: string) {
   return fresh
 }
 
+export function restorePortfolio(raw: unknown, sessionId?: string): PortfolioState {
+  const sid = normalizeSessionId(sessionId)
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<PortfolioState>
+  const balanceSol =
+    typeof input.balanceSol === 'number' && Number.isFinite(input.balanceSol) && input.balanceSol >= 0 && input.balanceSol <= 1_000_000
+      ? Number(input.balanceSol.toFixed(4))
+      : 100
+
+  const positions: PaperPosition[] = Array.isArray(input.positions)
+    ? input.positions
+        .filter(
+          (p): p is PaperPosition =>
+            Boolean(p) &&
+            typeof p.poolAddress === 'string' &&
+            p.poolAddress.length > 0 &&
+            typeof p.symbol === 'string' &&
+            p.symbol.length > 0 &&
+            typeof p.tokens === 'number' &&
+            Number.isFinite(p.tokens) &&
+            p.tokens > 0 &&
+            typeof p.costSol === 'number' &&
+            Number.isFinite(p.costSol) &&
+            p.costSol >= 0 &&
+            typeof p.entryPrice === 'number' &&
+            Number.isFinite(p.entryPrice) &&
+            p.entryPrice > 0,
+        )
+        .slice(0, 60)
+        .map((p) => ({
+          symbol: p.symbol,
+          name: typeof p.name === 'string' ? p.name : undefined,
+          imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl : null,
+          poolAddress: p.poolAddress,
+          baseTokenAddress: typeof p.baseTokenAddress === 'string' ? p.baseTokenAddress : p.poolAddress,
+          tokens: p.tokens,
+          costSol: Number(p.costSol.toFixed(4)),
+          entryPrice: p.entryPrice,
+          entryImpactPct: typeof p.entryImpactPct === 'number' ? p.entryImpactPct : undefined,
+          entryReserveUsd: typeof p.entryReserveUsd === 'number' ? p.entryReserveUsd : undefined,
+          entryRisk: p.entryRisk,
+          entryGtScore: typeof p.entryGtScore === 'number' ? p.entryGtScore : null,
+          locked: Boolean(p.locked),
+          openedAt: typeof p.openedAt === 'string' ? p.openedAt : new Date().toISOString(),
+        }))
+    : []
+
+  const history: ClosedTrade[] = Array.isArray(input.history)
+    ? input.history
+        .filter(
+          (h): h is ClosedTrade =>
+            Boolean(h) &&
+            typeof h.id === 'string' &&
+            typeof h.symbol === 'string' &&
+            typeof h.poolAddress === 'string' &&
+            (h.side === 'buy' || h.side === 'sell'),
+        )
+        .slice(0, 80)
+    : []
+
+  const fills: TradeFillRecord[] = Array.isArray(input.fills)
+    ? input.fills
+        .filter(
+          (f): f is TradeFillRecord =>
+            Boolean(f) &&
+            typeof f.id === 'string' &&
+            typeof f.poolAddress === 'string' &&
+            typeof f.symbol === 'string' &&
+            (f.side === 'buy' || f.side === 'sell') &&
+            typeof f.sol === 'number' &&
+            typeof f.price === 'number' &&
+            typeof f.timestamp === 'number',
+        )
+        .slice(-200)
+    : []
+
+  const restored: PortfolioState = { balanceSol, positions, history, fills }
+  sessionStates.set(sid, restored)
+  saveState(sid, restored)
+  return restored
+}
+
 export function executePaperTrade(params: {
   pool: LivePool
   side: 'buy' | 'sell'

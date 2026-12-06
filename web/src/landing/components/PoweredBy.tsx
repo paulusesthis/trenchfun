@@ -1,111 +1,91 @@
 import React, { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 
-import { CoinGeckoLogo, SolanaLogo } from '../../shared/components/Logos'
-
 type Partner = {
   id: string
   name: string
   role: string
-  badge: string
   href: string
-  accent: string
-  icon: React.ReactNode
+  logoUrl: string
+  circular?: boolean
 }
 
 const PARTNERS: Partner[] = [
   {
     id: 'coingecko',
     name: 'CoinGecko',
-    role: 'Analyst API & 0.1s WebSocket feed',
-    badge: '0.1s WS',
+    role: 'Analyst API & live 0.1s WebSocket feed',
     href: 'https://www.coingecko.com',
-    accent: '#8DC63F',
-    icon: <CoinGeckoLogo className="h-7 w-7" />,
+    logoUrl:
+      'https://docs.coingecko.com/mintlify-assets/_mintlify/favicons/coingecko/cEsEN1BHYMTujBc-/_generated/favicon/android-chrome-192x192.png',
+    circular: true,
   },
   {
     id: 'solana',
     name: 'Solana',
-    role: 'Mainnet DEX pools & slot latency',
-    badge: 'MAINNET',
+    role: 'Mainnet pools & real-time slot pricing',
     href: 'https://solana.com',
-    accent: '#14f195',
-    icon: (
-      <span className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-signal">
-        <SolanaLogo className="h-4 w-4" />
-      </span>
-    ),
+    logoUrl: 'https://coin-images.coingecko.com/coins/images/4128/small/solana.png',
+    circular: true,
   },
   {
     id: 'raydium',
     name: 'Raydium',
-    role: 'AMM & CLMM liquidity curves',
-    badge: 'DEX',
+    role: 'AMM & concentrated liquidity reserves',
     href: 'https://raydium.io',
-    accent: '#38bdf8',
-    icon: (
-      <svg viewBox="0 0 28 28" className="h-7 w-7" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="#0a0a0a" />
-        <path
-          d="M14 5.5 21.5 9.8v8.4L14 22.5l-7.5-4.3V9.8L14 5.5Z"
-          stroke="#38bdf8"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <path d="M11 17.5V10.5h3.8a2.2 2.2 0 0 1 0 4.4H11m3.2 0 2.8 2.6" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
+    logoUrl: 'https://dd.dexscreener.com/ds-data/dexes/raydium.png',
+    circular: true,
   },
   {
     id: 'orca',
     name: 'Orca',
     role: 'Concentrated Whirlpools depth',
-    badge: 'DEX',
     href: 'https://www.orca.so',
-    accent: '#f5a524',
-    icon: (
-      <svg viewBox="0 0 28 28" className="h-7 w-7" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="#0a0a0a" />
-        <circle cx="14" cy="14" r="7.5" stroke="#f5a524" strokeWidth="1.6" />
-        <path d="M9.5 15.2c1.5-3.2 4.2-4.6 7.5-4.2-1.2 2.4-1.8 4.1-2.2 6.5-2.1-.2-3.9-1-5.3-2.3Z" fill="#f5a524" />
-        <circle cx="15.8" cy="12.8" r="1" fill="#0a0a0a" />
-      </svg>
-    ),
+    logoUrl: 'https://dd.dexscreener.com/ds-data/dexes/orca.png',
+    circular: true,
   },
   {
     id: 'meteora',
     name: 'Meteora',
     role: 'Dynamic DLMM liquidity bins',
-    badge: 'DEX',
     href: 'https://www.meteora.ag',
-    accent: '#f472b6',
-    icon: (
-      <svg viewBox="0 0 28 28" className="h-7 w-7" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="#0a0a0a" />
-        <path d="M8 19 19 8M11 20l8-8M8 15l7-7" stroke="#f472b6" strokeWidth="1.7" strokeLinecap="round" />
-        <circle cx="19" cy="8" r="2.2" fill="#ffffff" />
-      </svg>
-    ),
+    logoUrl: 'https://dd.dexscreener.com/ds-data/dexes/meteora.png',
+    circular: true,
   },
   {
     id: 'pump',
     name: 'Pump',
     role: 'Fresh launch bonding curves',
-    badge: 'MINTS',
     href: 'https://pump.fun',
-    accent: '#14f195',
-    icon: (
-      <svg viewBox="0 0 28 28" className="h-7 w-7" fill="none" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="#0a0a0a" />
-        <g transform="rotate(-35 14 14)">
-          <rect x="8" y="10.5" width="12" height="7" rx="3.5" stroke="#14f195" strokeWidth="1.6" />
-          <path d="M14 10.5v7" stroke="#14f195" strokeWidth="1.5" />
-          <rect x="8.5" y="11" width="5.5" height="6" rx="2.75" fill="#14f195" />
-        </g>
-      </svg>
-    ),
+    logoUrl: 'https://dd.dexscreener.com/ds-data/dexes/pumpfun.png',
+    circular: true,
   },
 ]
+
+function PartnerLogo({ partner }: { partner: Partner }) {
+  const [failed, setFailed] = useState(false)
+
+  if (failed) {
+    return (
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink font-mono text-[9px] font-semibold text-paper">
+        {partner.name.slice(0, 2).toUpperCase()}
+      </span>
+    )
+  }
+
+  return (
+    <img
+      src={partner.logoUrl}
+      alt={`${partner.name} logo`}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      className={`h-5 w-5 shrink-0 object-cover transition-transform duration-200 group-hover:scale-105 ${
+        partner.circular ? 'rounded-full ring-1 ring-black/[0.08]' : 'object-contain'
+      }`}
+    />
+  )
+}
 
 export function PoweredBy() {
   const reduced = useReducedMotion()
@@ -113,81 +93,74 @@ export function PoweredBy() {
   const active = PARTNERS.find((p) => p.id === hovered)
 
   return (
-    <div className="mt-6 border-t border-line bg-wash/40">
-      <div className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-5 py-8 lg:flex-row lg:justify-between">
-        {/* Left live status + dynamic hover readout */}
-        <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-up opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-up" />
-            </span>
-            <span className="font-mono text-[11px] font-medium tracking-[0.12em] text-mute uppercase">
-              Powered by live rails
-            </span>
-          </div>
-          <div className="mt-1.5 h-5 text-xs text-mute">
-            <AnimatePresence mode="wait">
-              <motion.span
-                key={active ? active.id : 'default'}
-                initial={reduced ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduced ? undefined : { opacity: 0, y: -4 }}
-                transition={{ duration: 0.16 }}
-                className="inline-flex items-center gap-1.5"
-              >
-                {active ? (
-                  <>
-                    <span className="font-semibold text-ink">{active.name}</span>
-                    <span>· {active.role}</span>
-                  </>
-                ) : (
-                  <span>CoinGecko WebSockets streaming live across Solana DEXs</span>
-                )}
-              </motion.span>
-            </AnimatePresence>
-          </div>
+    <div className="mt-8 border-t border-line bg-paper">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-5 sm:py-10">
+        {/* Minimal centered status caption that smoothly updates on logo hover */}
+        <div className="flex h-5 items-center justify-center text-center text-xs text-black/45">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={active ? active.id : 'default'}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+              className="inline-flex items-center gap-2"
+            >
+              <span className="relative flex h-1.5 w-1.5 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-up opacity-60" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-up" />
+              </span>
+              {active ? (
+                <span>
+                  <strong className="font-semibold text-ink">{active.name}</strong>
+                  <span className="mx-1.5 text-black/25">·</span>
+                  <span>{active.role}</span>
+                </span>
+              ) : (
+                <span>Live Solana market data streaming across</span>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
-        {/* Staggered partner dock with spotlight focus on hover */}
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        {/* Clean editorial hairline grid with official partner logos (2x3 mobile, 3x2 tablet, 6x1 desktop) */}
+        <div className="mt-6 grid grid-cols-2 border-y border-black/[0.06] sm:grid-cols-3 lg:grid-cols-6">
           {PARTNERS.map((p, idx) => {
             const isHovered = hovered === p.id
             const dimmed = hovered !== null && !isHovered
             return (
-              <motion.div
+              <motion.a
                 key={p.id}
-                initial={reduced ? false : { opacity: 0, y: 10 }}
+                href={p.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onMouseEnter={() => setHovered(p.id)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setHovered(p.id)}
+                onBlur={() => setHovered(null)}
+                initial={reduced ? false : { opacity: 0, y: 8 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.45, delay: idx * 0.045, ease: [0.16, 1, 0.3, 1] }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.4, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                className={`group relative flex h-16 items-center justify-center gap-2.5 border-black/[0.06] px-4 transition-all duration-200 focus:outline-none sm:h-[70px] ${
+                  idx % 2 === 1 ? 'border-l sm:border-l-0' : ''
+                } ${idx >= 2 ? 'border-t sm:border-t-0' : ''} ${
+                  idx % 3 !== 0 ? 'sm:border-l lg:border-l-0' : ''
+                } ${idx >= 3 ? 'sm:border-t lg:border-t-0' : ''} ${
+                  idx > 0 ? 'lg:border-l' : ''
+                } ${
+                  isHovered
+                    ? 'bg-[#fafafa] text-ink opacity-100'
+                    : dimmed
+                      ? 'text-ink opacity-40'
+                      : 'text-ink opacity-85 hover:opacity-100'
+                }`}
               >
-                <a
-                  href={p.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${p.name}, ${p.role}`}
-                  onMouseEnter={() => setHovered(p.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(p.id)}
-                  onBlur={() => setHovered(null)}
-                  className={`group relative flex items-center gap-2.5 rounded-2xl border bg-paper py-2 pr-3.5 pl-2.5 transition-[transform,border-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    isHovered
-                      ? '-translate-y-0.5 border-ink shadow-[0_12px_28px_-14px_rgba(0,0,0,0.22)]'
-                      : dimmed
-                        ? 'border-line opacity-55 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.04)]'
-                        : 'border-line shadow-[0_2px_8px_-4px_rgba(0,0,0,0.06)]'
-                  }`}
-                >
-                  <span className="shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105">
-                    {p.icon}
-                  </span>
-                  <div className="leading-tight">
-                    <div className="text-xs font-semibold text-ink">{p.name}</div>
-                    <div className="font-mono text-[9px] tracking-wide text-mute">{p.badge}</div>
-                  </div>
-                </a>
-              </motion.div>
+                <PartnerLogo partner={p} />
+                <span className="text-[14px] font-semibold tracking-[-0.02em] whitespace-nowrap">
+                  {p.name}
+                </span>
+              </motion.a>
             )
           })}
         </div>

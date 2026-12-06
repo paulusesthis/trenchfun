@@ -323,68 +323,125 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
       </div>
 
       <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 pb-14">
-        {/* Framed Pair Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper px-4 py-3.5 shadow-[0_2px_10px_-6px_rgba(0,0,0,0.06)]">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <TokenSwitcher current={activePool} onPick={pick} />
-                <button
-                  onClick={copyContract}
-                  title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
-                  aria-label="Copy token contract address"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-wash/60 text-mute transition-colors duration-150 hover:border-ink/40 hover:text-ink"
-                >
-                  {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-              <div className="flex flex-col justify-center gap-1">
-                <div className="flex items-center gap-2 leading-none">
-                  <span className="text-sm font-semibold">{activePool.name}</span>
+        {/* Framed Pair Header (structured 3-band card on mobile, sleek horizontal ribbon on desktop) */}
+        <div className="rounded-2xl border border-black/[0.08] bg-paper shadow-[0_2px_12px_-8px_rgba(0,0,0,0.08)]">
+          {/* Top / Main Row */}
+          <div className="flex flex-col gap-3.5 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5">
+            {/* Left cluster: Token switcher + identity + price */}
+            <div className="flex flex-col gap-3 lg:min-w-0 lg:flex-row lg:items-center lg:gap-5">
+              {/* Mobile top row: Switcher + Copy on left, RiskBadge pinned right */}
+              <div className="flex items-center justify-between gap-2.5 lg:justify-start">
+                <div className="flex items-center gap-1.5">
+                  <TokenSwitcher current={activePool} onPick={pick} />
+                  <button
+                    type="button"
+                    onClick={copyContract}
+                    title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
+                    aria-label="Copy token contract address"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-black/[0.08] bg-[#fafafa] text-black/50 transition-colors duration-150 hover:border-black/30 hover:bg-white hover:text-ink"
+                  >
+                    {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+
+                {/* Risk badge visible on mobile top-right */}
+                <div className="shrink-0 lg:hidden">
                   <RiskBadge pool={activePool} />
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] leading-none text-mute">
+
+                {/* Desktop token name + risk + dex meta */}
+                <div className="hidden min-w-0 flex-col justify-center gap-1 pl-1.5 lg:flex">
+                  <div className="flex items-center gap-2 leading-none">
+                    <span className="max-w-[190px] truncate text-[14.5px] font-semibold tracking-tight text-ink">
+                      {activePool.name}
+                    </span>
+                    <RiskBadge pool={activePool} />
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11.5px] leading-none text-black/50">
+                    <a
+                      href={getDexTradeUrl(activePool)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
+                      className="inline-flex items-center gap-0.5 rounded-md bg-black/[0.045] px-1.5 py-[3px] font-medium text-ink transition-colors duration-150 hover:bg-black/[0.09]"
+                    >
+                      <span>{activePool.dex}</span>
+                      <ArrowUpRight className="h-3 w-3 text-black/45" />
+                    </a>
+                    <span aria-hidden="true" className="text-black/25">·</span>
+                    <span className="tabular">{activePool.age} old</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Vertical hairline divider on desktop */}
+              <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-black/[0.08] lg:block" />
+
+              {/* Live Price Anchor (hero price + 24h change, plus mobile token name/dex subline) */}
+              <div className="flex flex-col gap-1.5 lg:gap-0.5">
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] text-ink tabular lg:text-[23px]">
+                    {fmtPrice(activePool.price)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11.5px] leading-none font-semibold tabular ${
+                      up ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
+                    }`}
+                  >
+                    {fmtChange(activePool.change)}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-black/40">24h</span>
+                </div>
+
+                {/* Mobile-only clean token metadata subline */}
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] leading-none text-black/50 lg:hidden">
+                  <span className="max-w-[150px] truncate font-medium text-ink/80">{activePool.name}</span>
+                  <span aria-hidden="true" className="text-black/25">·</span>
                   <a
                     href={getDexTradeUrl(activePool)}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                    className="inline-flex items-center gap-0.5 rounded bg-wash px-1.5 py-[2px] font-medium text-ink transition-colors duration-150 hover:bg-line/70"
+                    className="inline-flex items-center gap-0.5 rounded bg-black/[0.045] px-1.5 py-[2px] font-medium text-ink"
                   >
                     <span>{activePool.dex}</span>
-                    <ArrowUpRight className="h-3 w-3 text-mute" />
+                    <ArrowUpRight className="h-3 w-3 text-black/45" />
                   </a>
-                  <span aria-hidden="true">·</span>
-                  <span>{activePool.age} old</span>
+                  <span aria-hidden="true" className="text-black/25">·</span>
+                  <span className="tabular">{activePool.age} old</span>
                 </div>
               </div>
             </div>
 
-            <span className="hidden h-7 w-px bg-line sm:block" />
-
-            <div className="flex items-center gap-2.5">
-              <span className="font-mono text-xl leading-none font-semibold tracking-tight tabular">
-                {fmtPrice(activePool.price)}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-tight font-medium tabular ${
-                  up ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
-                }`}
-              >
-                {fmtChange(activePool.change)}
-              </span>
-            </div>
+            {/* Desktop Key Stats (evenly spaced with crisp hairline dividers) */}
+            <dl className="hidden shrink-0 items-center divide-x divide-black/[0.07] lg:flex">
+              {[
+                ['Liquidity', activePool.liq],
+                ['Market cap', activePool.mcap],
+                ['24h volume', activePool.vol],
+              ].map(([k, v], idx) => (
+                <div key={k} className={idx === 0 ? 'pr-5' : idx === 2 ? 'pl-5' : 'px-5'}>
+                  <dt className="text-[10.5px] font-medium text-black/45">{k}</dt>
+                  <dd className="mt-0.5 font-mono text-[13.5px] font-semibold tracking-tight text-ink tabular">
+                    {v}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <dl className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {/* Mobile 3-column structured stats bar (zero ragged wrapping) */}
+          <dl className="grid grid-cols-3 divide-x divide-black/[0.06] rounded-b-2xl border-t border-black/[0.06] bg-[#fafafa]/80 lg:hidden">
             {[
               ['Liquidity', activePool.liq],
               ['Market cap', activePool.mcap],
               ['24h vol', activePool.vol],
             ].map(([k, v]) => (
-              <div key={k}>
-                <dt className="font-mono text-[10px] text-mute uppercase">{k}</dt>
-                <dd className="mt-0.5 font-mono text-[13px] font-medium tabular">{v}</dd>
+              <div key={k} className="px-3.5 py-2.5">
+                <dt className="text-[10px] font-medium text-black/45">{k}</dt>
+                <dd className="mt-0.5 truncate font-mono text-[13px] font-semibold tracking-tight text-ink tabular">
+                  {v}
+                </dd>
               </div>
             ))}
           </dl>

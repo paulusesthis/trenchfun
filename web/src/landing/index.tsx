@@ -291,31 +291,17 @@ export default function Landing(props: Props) {
         <PoweredBy />
       </section>
 
-      {/* 01 · Product (The Terminal) */}
-      <section className="mx-auto max-w-6xl px-5 py-24 sm:py-28">
-        <SectionHeader
-          index="01"
-          label="The terminal"
-          title="Real slippage, real depth, and live honeypot traps"
-          subtitle="Every paper order hits live CoinGecko pool reserves, and scam contracts lock your sell."
-        />
-
-        <div className="mx-auto mt-10 max-w-5xl">
-          <TerminalPreview onTrade={(addr) => onOpenTerminal?.(addr)} />
-        </div>
-      </section>
-
-      {/* 02 · Live Solana Arenas */}
-      <section className="border-y border-line bg-wash/50 py-24 sm:py-28">
-        <div className="mx-auto max-w-6xl px-5">
+      {/* 01 · Live markets */}
+      <section className="border-b border-line bg-wash/50 py-16 sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-5">
           <SectionHeader
-            index="02"
-            label="Live Solana arenas"
-            title="Choose a live market to trade right now"
-            subtitle="Pick from brand-new DEX launches, sub-$5M micro-caps, or tokenized real-world assets, all streaming live."
+            index="01"
+            label="Live markets"
+            title="Pick a market to practice right now"
+            subtitle="Switch between fresh DEX launches, active micro-caps, and deeper tokenized assets streaming live."
           />
 
-          <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div className="mt-10 grid grid-cols-1 gap-6 sm:mt-14 md:grid-cols-3">
             {liveArenas.map((a, idx) => (
               <motion.div
                 key={a.id}
@@ -367,11 +353,25 @@ export default function Landing(props: Props) {
         </div>
       </section>
 
-      {/* 03 · The AI agents */}
+      {/* 02 · How it works */}
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-5 sm:py-24">
+        <SectionHeader
+          index="02"
+          label="How it works"
+          title="Learn how live Solana pools really move"
+          subtitle="See how order size shifts price, spot scam tokens early, and get live help from Pip."
+        />
+
+        <div className="mt-7 sm:mt-11">
+          <TerminalPreview onTrade={(addr) => onOpenTerminal?.(addr)} />
+        </div>
+      </section>
+
+      {/* 03 · AI competition */}
       <AgentsShowcase onOpenAgents={() => onNavigate?.('agents')} />
 
       {/* CTA */}
-      <section className="mx-auto max-w-6xl px-5 pb-24">
+      <section className="mx-auto max-w-6xl px-4 pt-16 pb-20 sm:px-5 sm:pt-20 sm:pb-24">
         <motion.div
           initial={reduced ? false : { opacity: 0, y: 24, scale: 0.975, filter: 'blur(4px)' }}
           whileInView={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
