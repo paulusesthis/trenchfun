@@ -74,6 +74,178 @@ button:not(:disabled) {
   animation: draw-path 0.72s cubic-bezier(0.16, 1, 0.36, 1) both;
 }
 
+/* Authentic VHS / CRT horizontal-tear + chromatic aberration glitch for TrenchFun logo */
+@keyframes tf-slice-top {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-4px, 0, 0); }
+  16% { transform: translate3d(0, 0, 0); }
+  34% { transform: translate3d(3px, 0, 0) skewX(-3deg); }
+  38% { transform: translate3d(-2px, 0, 0); }
+  42% { transform: translate3d(0, 0, 0); }
+  66% { transform: translate3d(-5px, 0, 0) skewX(2deg); }
+  70% { transform: translate3d(2px, 0, 0); }
+  74% { transform: translate3d(0, 0, 0); }
+  88% { transform: translate3d(4px, 0, 0); }
+  92% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tf-slice-mid {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  8% { transform: translate3d(6px, 0, 0); }
+  14% { transform: translate3d(-5px, 0, 0); }
+  18% { transform: translate3d(0, 0, 0); }
+  32% { transform: translate3d(-7px, 0, 0); }
+  38% { transform: translate3d(4px, 0, 0); }
+  44% { transform: translate3d(0, 0, 0); }
+  62% { transform: translate3d(7px, 0, 0); }
+  68% { transform: translate3d(-4px, 0, 0); }
+  73% { transform: translate3d(0, 0, 0); }
+  85% { transform: translate3d(-6px, 0, 0); }
+  91% { transform: translate3d(3px, 0, 0); }
+  95% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tf-slice-bot {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  10% { transform: translate3d(3px, 0, 0); }
+  16% { transform: translate3d(0, 0, 0); }
+  36% { transform: translate3d(-4px, 0, 0) skewX(2deg); }
+  41% { transform: translate3d(0, 0, 0); }
+  64% { transform: translate3d(4px, 0, 0); }
+  69% { transform: translate3d(-3px, 0, 0); }
+  73% { transform: translate3d(0, 0, 0); }
+  89% { transform: translate3d(-3px, 0, 0); }
+  94% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tf-chroma-red {
+  0%, 100% {
+    transform: translate3d(-1.8px, -0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  12% {
+    transform: translate3d(-6px, 0.5px, 0);
+    clip-path: inset(10% 0 46% 0);
+  }
+  18% {
+    transform: translate3d(-2px, 0, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  34% {
+    transform: translate3d(5px, -1px, 0);
+    clip-path: inset(44% 0 18% 0);
+  }
+  42% {
+    transform: translate3d(-1.8px, 0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  65% {
+    transform: translate3d(-7px, 0, 0);
+    clip-path: inset(36% 0 32% 0);
+  }
+  73% {
+    transform: translate3d(-1.8px, -0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  88% {
+    transform: translate3d(5px, 1px, 0);
+    clip-path: inset(56% 0 8% 0);
+  }
+  94% {
+    transform: translate3d(-1.8px, 0, 0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes tf-chroma-green {
+  0%, 100% {
+    transform: translate3d(1.8px, 0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  10% {
+    transform: translate3d(6px, -0.5px, 0);
+    clip-path: inset(42% 0 22% 0);
+  }
+  17% {
+    transform: translate3d(2px, 0, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  35% {
+    transform: translate3d(-5px, 1px, 0);
+    clip-path: inset(16% 0 52% 0);
+  }
+  43% {
+    transform: translate3d(1.8px, -0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  64% {
+    transform: translate3d(7px, 0, 0);
+    clip-path: inset(46% 0 18% 0);
+  }
+  72% {
+    transform: translate3d(1.8px, 0.5px, 0);
+    clip-path: inset(0 0 0 0);
+  }
+  87% {
+    transform: translate3d(-6px, -0.5px, 0);
+    clip-path: inset(24% 0 46% 0);
+  }
+  93% {
+    transform: translate3d(1.8px, 0, 0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes tf-tear-line {
+  0%, 100% { opacity: 0; top: 48%; transform: translate3d(0, 0, 0) scaleX(0.6); }
+  10% { opacity: 0.95; top: 46%; transform: translate3d(-4px, 0, 0) scaleX(1.06); }
+  15% { opacity: 0; top: 46%; }
+  33% { opacity: 0.9; top: 54%; transform: translate3d(5px, 0, 0) scaleX(1.08); }
+  38% { opacity: 0; top: 54%; }
+  63% { opacity: 0.95; top: 49%; transform: translate3d(-6px, 0, 0) scaleX(1.1); }
+  69% { opacity: 0; top: 49%; }
+  86% { opacity: 0.85; top: 38%; transform: translate3d(4px, 0, 0) scaleX(1.04); }
+  91% { opacity: 0; top: 38%; }
+}
+
+.tf-slice-top {
+  clip-path: inset(0 0 54% 0);
+  animation: tf-slice-top 2.3s steps(1, end) infinite;
+  will-change: transform;
+}
+.tf-slice-mid {
+  clip-path: inset(46% 0 36% 0);
+  animation: tf-slice-mid 2.3s steps(1, end) infinite;
+  will-change: transform;
+}
+.tf-slice-bot {
+  clip-path: inset(64% 0 0 0);
+  animation: tf-slice-bot 2.3s steps(1, end) infinite;
+  will-change: transform;
+}
+.tf-chroma-red {
+  animation: tf-chroma-red 2.3s steps(1, end) infinite;
+  will-change: transform, clip-path;
+}
+.tf-chroma-green {
+  animation: tf-chroma-green 2.3s steps(1, end) infinite;
+  will-change: transform, clip-path;
+}
+.tf-tear-line {
+  animation: tf-tear-line 2.3s steps(1, end) infinite;
+  will-change: transform, opacity, top;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-ticker, .animate-blink, .animate-draw-path { animation: none; }
+  .animate-ticker,
+  .animate-blink,
+  .animate-draw-path,
+  .tf-slice-top,
+  .tf-slice-mid,
+  .tf-slice-bot,
+  .tf-chroma-red,
+  .tf-chroma-green,
+  .tf-tear-line {
+    animation: none;
+  }
 }

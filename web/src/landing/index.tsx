@@ -6,6 +6,7 @@ import { LiveCandles } from '../shared/components/LiveCandles'
 import { LogoLockup } from '../shared/components/Logos'
 import { Pill } from '../shared/components/Pill'
 import { Sparkline } from '../shared/components/Sparkline'
+import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { AgentsShowcase } from './components/AgentsShowcase'
 import { PipLetterO } from './components/PipHeroTease'
 import { PoweredBy } from './components/PoweredBy'
@@ -281,8 +282,11 @@ export default function Landing(props: Props) {
               data={heroCandles}
             />
           ) : (
-            <div className="flex h-[280px] items-center justify-center rounded-xl border border-line bg-wash/40 font-mono text-xs text-mute">
-              {loading ? 'Streaming live Solana chart from CoinGecko…' : 'Live CoinGecko chart ready when API server is running'}
+            <div className="flex h-[280px] items-center justify-center rounded-xl border border-line bg-wash/40">
+              <TrenchLoader
+                size="md"
+                label={loading ? 'Streaming live Solana chart' : 'Connecting to live market feed'}
+              />
             </div>
           )}
         </motion.div>
