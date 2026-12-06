@@ -121,21 +121,34 @@ export function TokenSwitcher({
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex h-9 items-center gap-2 rounded-xl border border-black/[0.08] bg-[#fafafa] px-2.5 transition-colors duration-150 hover:border-black/30 hover:bg-white"
+        className="-ml-1.5 flex items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-black/[0.035]"
         aria-expanded={open}
       >
         {current.imageUrl ? (
-          <img src={current.imageUrl} alt={current.symbol} className="h-5 w-5 rounded-full border border-black/10 object-cover" />
+          <img
+            src={current.imageUrl}
+            alt={current.symbol}
+            className="h-7 w-7 shrink-0 rounded-full border border-black/[0.08] object-cover"
+          />
         ) : (
-          <span className="grid h-5 w-5 place-items-center rounded-full bg-ink font-mono text-[9px] font-semibold text-paper">
-            {current.symbol.slice(0, 2)}
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-[10px] font-semibold text-paper">
+            {current.symbol.slice(0, 2).toUpperCase()}
           </span>
         )}
-        <span className="text-[13.5px] font-semibold tracking-tight whitespace-nowrap text-ink">
-          {current.symbol}
-          <span className="font-normal text-black/40">/SOL</span>
+        <span className="flex min-w-0 flex-col justify-center">
+          <span className="text-[16.5px] leading-tight font-semibold tracking-[-0.02em] whitespace-nowrap text-ink lg:text-[17.5px]">
+            {current.symbol}
+            <span className="font-medium text-ink/75">/SOL</span>
+          </span>
+          <span className="max-w-[140px] truncate text-[11.5px] leading-tight text-black/45">
+            {current.name}
+          </span>
         </span>
-        <ChevronDown className={`h-3.5 w-3.5 text-black/45 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown
+          className={`ml-0.5 h-3.5 w-3.5 shrink-0 text-ink/70 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
       </button>
 
       <AnimatePresence>

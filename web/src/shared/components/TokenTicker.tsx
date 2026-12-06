@@ -87,14 +87,16 @@ function TokenTickerInner({ onSelect }: { onSelect?: (poolAddress: string) => vo
   const universeRef = useRef<LivePool[]>(universe)
   universeRef.current = universe
 
-  const [slots, setSlots] = useState<LivePool[]>([])
+  const [slots, setSlots] = useState<LivePool[]>(() =>
+    universe.slice(0, Math.min(SLOT_COUNT, universe.length)),
+  )
   const slotsRef = useRef<LivePool[]>(slots)
   slotsRef.current = slots
 
   const [wsPrices, setWsPrices] = useState<Record<string, number>>({})
   const [flashes, setFlashes] = useState<Record<string, 'up' | 'down'>>({})
   const prevPricesRef = useRef<Record<string, number>>({})
-  const cursorRef = useRef(SLOT_COUNT)
+  const cursorRef = useRef(slots.length)
 
   const getCurrentPosPx = () => {
     const anim = animRef.current
@@ -349,7 +351,24 @@ function TokenTickerInner({ onSelect }: { onSelect?: (poolAddress: string) => vo
     return () => window.clearTimeout(timer)
   }, [items])
 
-  if (items.length === 0) return null
+  if (items.length === 0) {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-[45px] items-center overflow-hidden border-t border-line bg-paper px-4"
+      >
+        <div className="flex items-center gap-6">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="flex shrink-0 items-center gap-2">
+              <span className="h-5 w-5 rounded-full bg-wash" />
+              <span className="h-3 w-12 rounded bg-wash" />
+              <span className="h-3 w-14 rounded bg-wash/80" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   const loop = [...items, ...items]
 
@@ -362,7 +381,7 @@ function TokenTickerInner({ onSelect }: { onSelect?: (poolAddress: string) => vo
       onMouseLeave={() => {
         if (!reduced) easePlaybackRate(1)
       }}
-      className="overflow-hidden border-t border-line bg-paper py-2.5"
+      className="flex h-[45px] items-center overflow-hidden border-t border-line bg-paper"
     >
       <div
         ref={trackRef}

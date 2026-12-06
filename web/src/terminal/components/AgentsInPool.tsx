@@ -6,7 +6,15 @@ import { trenchApi, type AgentsResponse, type LivePool } from '../../shared/api/
 import { fmtPrice } from '../../shared/data/tokens'
 
 /** Live autonomous bots currently holding or monitoring this exact Solana pool. */
-export function AgentsInPool({ pool, onOpenAgents }: { pool: LivePool; onOpenAgents?: () => void }) {
+export function AgentsInPool({
+  pool,
+  onOpenAgents,
+  embedded = false,
+}: {
+  pool: LivePool
+  onOpenAgents?: () => void
+  embedded?: boolean
+}) {
   const [snap, setSnap] = useState<AgentsResponse | null>(null)
 
   useEffect(() => {
@@ -39,24 +47,43 @@ export function AgentsInPool({ pool, onOpenAgents }: { pool: LivePool; onOpenAge
   )
 
   return (
-    <div className="rounded-2xl border border-line bg-paper text-ink shadow-[0_2px_10px_-6px_rgba(0,0,0,0.06)]">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <span className="text-[13px] font-semibold">Bots in {pool.symbol}</span>
-        <button
-          onClick={onOpenAgents}
-          className="inline-flex items-center gap-0.5 text-[11px] text-mute transition-colors duration-150 hover:text-ink"
-        >
-          All agents <ArrowUpRight className="h-3 w-3" />
-        </button>
-      </div>
+    <div
+      className={
+        embedded
+          ? 'bg-paper text-ink'
+          : 'rounded-2xl border border-line bg-paper text-ink shadow-[0_2px_10px_-6px_rgba(0,0,0,0.06)]'
+      }
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <span className="text-[13px] font-semibold">Bots in {pool.symbol}</span>
+          <button
+            onClick={onOpenAgents}
+            className="inline-flex items-center gap-0.5 text-[11px] text-mute transition-colors duration-150 hover:text-ink"
+          >
+            All agents <ArrowUpRight className="h-3 w-3" />
+          </button>
+        </div>
+      )}
       {holders.length === 0 ? (
-        <div className="px-4 py-3.5 text-[11px] leading-relaxed text-mute">
-          {recentNote ? (
-            <>
-              <span className="font-semibold text-ink">{recentNote.action}:</span> {recentNote.why}
-            </>
-          ) : (
-            <>No autonomous bot holds {pool.symbol} yet. Quant, Degen &amp; Whale are scanning live flow.</>
+        <div className="flex items-center justify-between gap-3 px-4 py-4 text-[11.5px] leading-relaxed text-mute">
+          <span>
+            {recentNote ? (
+              <>
+                <span className="font-semibold text-ink">{recentNote.action}:</span> {recentNote.why}
+              </>
+            ) : (
+              <>No autonomous bot holds {pool.symbol} yet. Quant, Degen &amp; Whale are scanning live flow.</>
+            )}
+          </span>
+          {embedded && onOpenAgents && (
+            <button
+              type="button"
+              onClick={onOpenAgents}
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-black/[0.1] px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-ink"
+            >
+              All agents <ArrowUpRight className="h-3 w-3" />
+            </button>
           )}
         </div>
       ) : (

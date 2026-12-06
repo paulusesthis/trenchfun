@@ -17,6 +17,8 @@ const TOPICS: {
   iconClass: string
   title: string
   body: string
+  captionLeft: string
+  captionRight?: string
 }[] = [
   {
     id: 'slippage',
@@ -27,6 +29,8 @@ const TOPICS: {
     iconClass: 'text-[#0a9a58]',
     title: 'Big orders move the price',
     body: 'Fills run on live CoinGecko reserves, so thin pools shift your entry price just like mainnet.',
+    captionLeft: '0.5 SOL · tiny ripple',
+    captionRight: '15 SOL · big price splash',
   },
   {
     id: 'traps',
@@ -37,6 +41,8 @@ const TOPICS: {
     iconClass: 'text-[#e02d46]',
     title: 'Spot traps before you get stuck',
     body: 'Scam pools let you buy, then block sells. Learn the red flags safely without losing real SOL.',
+    captionLeft: 'Easy to buy in',
+    captionRight: 'Locked on the way out',
   },
   {
     id: 'pip',
@@ -47,13 +53,13 @@ const TOPICS: {
     iconClass: 'text-[#0a9a58]',
     title: 'Live trade checks with Pip',
     body: 'Pip reads liquidity and order size in real time, warns before bad fills, and mutes anytime.',
+    captionLeft: 'Live check right beside your desk',
   },
 ]
 
 /**
- * Single clean, chart-free interactive explainer for Section 01 ("The terminal").
- * Top toolbar pairs 3 topic pills with the live terminal icon CTA; inside, plain-English
- * copy pairs with continuously animated minimalist vector infographics.
+ * Interactive 3-tab explainer for Section 02 ("How it works").
+ * Pairs concise 1-sentence copy with hand-drawn editorial ink illustrations.
  */
 export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) => void }) {
   const reduced = useReducedMotion()
@@ -121,26 +127,25 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
         </div>
       </div>
 
-      {/* Single calm editorial card with subtle cursor-following sheen & crisp border hover */}
+      {/* Editorial split card */}
       <div
         onPointerMove={handleCardPointerMove}
         onPointerLeave={() => setSpot((s) => (s.visible ? { ...s, visible: false } : s))}
         className="relative mt-3.5 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_14px_40px_-28px_rgba(0,0,0,0.12)] transition-colors duration-300 hover:border-ink/30 sm:mt-5 sm:rounded-3xl"
       >
-        {/* Subtle neutral spotlight sheen */}
         {!reduced && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
             style={{
               opacity: spot.visible ? 1 : 0,
-              background: `radial-gradient(420px circle at ${spot.x}px ${spot.y}px, rgba(10, 10, 10, 0.032), transparent 68%)`,
+              background: `radial-gradient(420px circle at ${spot.x}px ${spot.y}px, rgba(10, 10, 10, 0.028), transparent 68%)`,
             }}
           />
         )}
 
-        <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[1fr_1.18fr]">
-          {/* Left (top on mobile): crisp white pill with colored micro-icon + terminal shortcut arrow */}
+        <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[0.95fr_1.22fr]">
+          {/* Left: eyebrow pill + shortcut arrow + concise headline & 1-sentence copy */}
           <div className="p-4 sm:p-8 lg:p-10">
             <div className="flex items-center justify-between gap-3">
               <AnimatePresence mode="wait" initial={false}>
@@ -187,8 +192,8 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
             </AnimatePresence>
           </div>
 
-          {/* Right (bottom on mobile): clean neutral frame with crisp signal-colored vector accents */}
-          <div className="border-t border-line bg-[#fafaf9] p-3 sm:p-5 lg:border-t-0 lg:border-l lg:p-6">
+          {/* Right: pure white editorial illustration canvas (no boxy UI frames or dot grids) */}
+          <div className="border-t border-line bg-paper px-3 pt-2 pb-4 sm:px-6 sm:pt-4 sm:pb-5 lg:border-t-0 lg:border-l">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={topic.id}
@@ -196,11 +201,36 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
                 transition={{ duration: 0.26, ease: EASE }}
-                className="overflow-hidden rounded-xl border border-black/[0.06] bg-paper sm:rounded-2xl"
               >
-                {topic.id === 'slippage' && <SlippageDrawing reduced={Boolean(reduced)} />}
-                {topic.id === 'traps' && <HoneypotDrawing reduced={Boolean(reduced)} />}
-                {topic.id === 'pip' && <PipDrawing reduced={Boolean(reduced)} />}
+                {topic.id === 'slippage' && (
+                  <img
+                    src="/illustrations/slippage.jpg"
+                    alt="Hand-drawn sketch comparing a small order making a tiny ripple versus a big order making a large splash"
+                    loading="eager"
+                    decoding="async"
+                    className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                  />
+                )}
+                {topic.id === 'traps' && (
+                  <img
+                    src="/illustrations/traps.jpg"
+                    alt="Hand-drawn sketch showing easy entry into a honey pot trap and a locked barred exit"
+                    loading="eager"
+                    decoding="async"
+                    className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                  />
+                )}
+                {topic.id === 'pip' && <PipSketchIllustration />}
+
+                {/* Subtle editorial sketch caption */}
+                <div
+                  className={`mt-1 flex items-center px-2 font-mono text-[10.5px] text-black/45 sm:text-[11px] ${
+                    topic.captionRight ? 'justify-around' : 'justify-center'
+                  }`}
+                >
+                  <span>{topic.captionLeft}</span>
+                  {topic.captionRight && <span>{topic.captionRight}</span>}
+                </div>
               </motion.div>
             </AnimatePresence>
           </div>
@@ -211,406 +241,61 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Drawing 1: Animated Small Order vs Big Order slippage infographic         */
+/*  Tab 3: Matching Hand-Drawn Editorial Ink Sketch of Trader + Live Pip      */
 /* -------------------------------------------------------------------------- */
-function SlippageDrawing({ reduced }: { reduced: boolean }) {
-  return (
-    <svg viewBox="0 0 460 270" fill="none" className="block aspect-[460/270] h-auto w-full" role="img" aria-label="Small order vs big order price impact diagram">
-      <defs>
-        <pattern id="simple-dots-1" width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r="0.9" fill="#0a0a0a" fillOpacity="0.08" />
-        </pattern>
-      </defs>
-      <rect width="460" height="270" fill="url(#simple-dots-1)" />
-
-      <text x="34" y="34" fill="#6b6b6b" fontSize="10.5" fontWeight="600" fontFamily="Inter, sans-serif">
-        SAME THIN POOL ($35K LIQUIDITY)
-      </text>
-
-      {/* Row 1: Small Order -> Clean Fill */}
-      <g transform="translate(34, 56)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.42, ease: EASE }}
-        >
-          <rect width="392" height="76" rx="18" fill="#ffffff" stroke="#e7e7e5" strokeWidth="1.2" />
-          <rect x="16" y="20" width="84" height="36" rx="18" fill="#f6f6f5" />
-          <text x="58" y="42" textAnchor="middle" fill="#0a0a0a" fontSize="12" fontWeight="600" fontFamily="Inter, sans-serif">
-            0.5 SOL
-          </text>
-
-          {/* Clean emerald path */}
-          <path
-            d="M114 38 H234"
-            stroke="#0ecb81"
-            strokeWidth="2"
-            strokeLinecap="round"
-            pathLength={1}
-            strokeDasharray={reduced ? undefined : 1}
-            style={reduced ? undefined : { animationDelay: '0.1s', animationDuration: '0.65s' }}
-            className={reduced ? '' : 'animate-draw-path'}
-          />
-          <path d="M228 32.5 L235 38 L228 43.5" stroke="#0ecb81" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-
-          {/* Gliding emerald signal dot */}
-          {!reduced && (
-            <motion.circle
-              cy="38"
-              r="3.4"
-              fill="#14f195"
-              stroke="#0a0a0a"
-              strokeWidth="1.1"
-              animate={{ cx: [114, 232], opacity: [0, 1, 1, 0] }}
-              transition={{ duration: 2.1, repeat: Infinity, repeatDelay: 0.8, ease: 'easeInOut' }}
-            />
-          )}
-
-          {/* Crisp white result card with emerald metric */}
-          <motion.g
-            initial={reduced ? false : { opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.35, delay: 0.25, ease: EASE }}
-            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
-          >
-            <rect x="248" y="18" width="128" height="40" rx="12" fill="#fafaf9" stroke="#e5e5e3" />
-            <circle cx="271" cy="31" r="2.8" fill="#0ecb81" />
-            <text x="279" y="34.5" fill="#0a9a58" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
-              0.4% impact
-            </text>
-            <text x="312" y="49" textAnchor="middle" fill="#6b6b6b" fontSize="9.5" fontFamily="Inter, sans-serif">
-              Clean entry price
-            </text>
-          </motion.g>
-        </motion.g>
-      </g>
-
-      {/* Row 2: Big Order -> Coral Rising Slippage */}
-      <g transform="translate(34, 152)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.46, delay: 0.14, ease: EASE }}
-        >
-          <rect width="392" height="86" rx="18" fill="#ffffff" stroke="#e7e7e5" strokeWidth="1.2" />
-          <rect x="16" y="25" width="84" height="36" rx="18" fill="#0a0a0a" />
-          <text x="58" y="47" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="600" fontFamily="Inter, sans-serif">
-            15 SOL
-          </text>
-
-          <path d="M114 54 H232" stroke="#0a0a0a" strokeOpacity="0.14" strokeDasharray="3 3" strokeWidth="1.2" />
-
-          {/* Coral rising slippage curve */}
-          <path
-            d="M114 54 C 158 54, 188 46, 232 24"
-            stroke="#e5383b"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            pathLength={1}
-            strokeDasharray={reduced ? undefined : 1}
-            style={reduced ? undefined : { animationDelay: '0.22s', animationDuration: '0.8s' }}
-            className={reduced ? '' : 'animate-draw-path'}
-          />
-          <path d="M223 22 L233 23 L228 32" stroke="#e5383b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-
-          {/* Gliding coral pulse climbing up the slippage curve */}
-          {!reduced && (
-            <motion.circle
-              r="3.6"
-              fill="#f6465d"
-              stroke="#ffffff"
-              strokeWidth="1.2"
-              animate={{
-                cx: [114, 154, 194, 230],
-                cy: [54, 52, 42, 25],
-                opacity: [0, 1, 1, 0],
-              }}
-              transition={{ duration: 2.1, delay: 0.6, repeat: Infinity, repeatDelay: 0.8, ease: 'easeInOut' }}
-            />
-          )}
-
-          {/* Crisp obsidian result card with coral metric */}
-          <motion.g
-            initial={reduced ? false : { opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.35, delay: 0.38, ease: EASE }}
-            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
-          >
-            <rect x="248" y="23" width="128" height="40" rx="12" fill="#0a0a0a" />
-            <circle cx="272" cy="36" r="2.8" fill="#f6465d" />
-            <text x="280" y="39.5" fill="#ff7a8a" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
-              +12.4% slip
-            </text>
-            <text x="312" y="54" textAnchor="middle" fill="#a3a3a3" fontSize="9.5" fontFamily="Inter, sans-serif">
-              You pushed price up
-            </text>
-          </motion.g>
-        </motion.g>
-      </g>
-    </svg>
-  )
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Drawing 2: Animated One-Way Honeypot Lock Infographic (Monochrome)        */
-/* -------------------------------------------------------------------------- */
-function HoneypotDrawing({ reduced }: { reduced: boolean }) {
-  return (
-    <svg viewBox="0 0 460 270" fill="none" className="block aspect-[460/270] h-auto w-full" role="img" aria-label="Honeypot buy allowed, sell locked diagram">
-      <defs>
-        <pattern id="simple-dots-2" width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r="0.9" fill="#0a0a0a" fillOpacity="0.08" />
-        </pattern>
-      </defs>
-      <rect width="460" height="270" fill="url(#simple-dots-2)" />
-
-      {/* Left box: You */}
-      <g transform="translate(34, 96)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, x: -10 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.4, ease: EASE }}
-        >
-          <rect width="96" height="68" rx="18" fill="#ffffff" stroke="#e7e7e5" strokeWidth="1.4" />
-          <text x="48" y="30" textAnchor="middle" fill="#0a0a0a" fontSize="12" fontWeight="600" fontFamily="Inter, sans-serif">
-            You
-          </text>
-          <text x="48" y="48" textAnchor="middle" fill="#6b6b6b" fontSize="10" fontFamily="Inter, sans-serif">
-            Paper SOL
-          </text>
-        </motion.g>
-      </g>
-
-      {/* Right box: Trap Coin */}
-      <g transform="translate(330, 96)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, x: 10 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.4, delay: 0.08, ease: EASE }}
-        >
-          <rect width="96" height="68" rx="18" fill="#0a0a0a" />
-          <text x="48" y="30" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="600" fontFamily="Inter, sans-serif">
-            Trap Coin
-          </text>
-          <text x="48" y="48" textAnchor="middle" fill="#ff7a8a" fontSize="10" fontWeight="500" fontFamily="Inter, sans-serif">
-            Honeypot
-          </text>
-        </motion.g>
-      </g>
-
-      {/* Top curved arrow: BUY passes smoothly (emerald line) */}
-      <path
-        d="M130 112 C 185 62, 275 62, 326 110"
-        stroke="#0ecb81"
-        strokeWidth="2"
-        strokeLinecap="round"
-        pathLength={1}
-        strokeDasharray={reduced ? undefined : 1}
-        style={reduced ? undefined : { animationDuration: '0.75s' }}
-        className={reduced ? '' : 'animate-draw-path'}
-      />
-      <path d="M317 109 L327 111 L324 101" stroke="#0ecb81" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-
-      {/* Emerald dot gliding into Trap Coin */}
-      {!reduced && (
-        <motion.circle
-          r="3.5"
-          fill="#14f195"
-          stroke="#0a0a0a"
-          strokeWidth="1.1"
-          animate={{
-            cx: [132, 185, 230, 278, 324],
-            cy: [110, 82, 74, 82, 108],
-            opacity: [0, 1, 1, 1, 0],
-          }}
-          transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 1.2, ease: 'easeInOut' }}
-        />
-      )}
-
-      {/* Clean white Buy pill with emerald dot */}
-      <g transform="translate(174, 40)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.2, ease: EASE }}
-        >
-          <rect width="112" height="28" rx="14" fill="#ffffff" stroke="#e5e5e3" />
-          <circle cx="17" cy="14" r="3" fill="#0ecb81" />
-          <text x="27" y="18" fill="#0a0a0a" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">
-            Buy goes in
-          </text>
-        </motion.g>
-      </g>
-
-      {/* Bottom curved path: SELL stops at padlock (coral dashed line) */}
-      <motion.g
-        initial={reduced ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.5, delay: 0.24, ease: EASE }}
-      >
-        <path
-          d="M330 148 C 296 174, 266 184, 250 185"
-          stroke="#e5383b"
-          strokeWidth="2"
-          strokeDasharray="5 4"
-          strokeLinecap="round"
-        />
-      </motion.g>
-      <path
-        d="M210 185 C 180 183, 152 170, 132 150"
-        stroke="#0a0a0a"
-        strokeOpacity="0.14"
-        strokeWidth="1.5"
-        strokeDasharray="4 4"
-        strokeLinecap="round"
-      />
-
-      {/* Coral sell attempt dot hitting the padlock */}
-      {!reduced && (
-        <motion.circle
-          r="3.6"
-          fill="#f6465d"
-          stroke="#ffffff"
-          strokeWidth="1.2"
-          animate={{
-            cx: [328, 294, 256, 252],
-            cy: [149, 173, 184, 185],
-            opacity: [0, 1, 1, 0],
-          }}
-          transition={{ duration: 1.1, delay: 1.2, repeat: Infinity, repeatDelay: 2.3, ease: 'easeIn' }}
-        />
-      )}
-
-      {/* Sleek obsidian padlock with subtle coral keyhole */}
-      <g transform="translate(210, 162)">
-        <motion.g
-          animate={reduced ? undefined : { rotate: [0, 0, -7, 7, -4, 4, 0, 0] }}
-          transition={{
-            duration: 3.4,
-            repeat: Infinity,
-            times: [0, 0.62, 0.66, 0.7, 0.74, 0.78, 0.82, 1],
-            ease: 'easeInOut',
-          }}
-          style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
-        >
-          <rect width="40" height="44" rx="13" fill="#0a0a0a" />
-          <path
-            d="M14 21V16.8C14 13.5 16.7 11 20 11C23.3 11 26 13.5 26 16.8V21"
-            stroke="#ffffff"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-          />
-          <rect x="12" y="20.5" width="16" height="12.5" rx="3" fill="#ffffff" />
-          <circle cx="20" cy="26.5" r="1.9" fill="#e5383b" />
-        </motion.g>
-      </g>
-
-      {/* Clean white bottom pill with coral dot */}
-      <g transform="translate(142, 220)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.35, ease: EASE }}
-        >
-          <rect width="176" height="26" rx="13" fill="#ffffff" stroke="#e5e5e3" />
-          <circle cx="15" cy="13" r="2.8" fill="#e5383b" />
-          <text x="24" y="16.5" fill="#0a0a0a" fontSize="10.5" fontWeight="600" fontFamily="Inter, sans-serif">
-            Sell blocked · Real SOL saved
-          </text>
-        </motion.g>
-      </g>
-    </svg>
-  )
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Drawing 3: Animated Pip Co-Pilot Dialogue Infographic (native 60fps Pip)  */
-/* -------------------------------------------------------------------------- */
-const PIP_CARD_GAZE: Array<{ x: number; y: number; holdMs: number }> = [
-  { x: 5.5, y: -2.8, holdMs: 1300 }, // look up-right at user's question
-  { x: 6.2, y: 0.4, holdMs: 1400 },  // look right at Pip's reply card
-  { x: 5.2, y: 3.0, holdMs: 1200 },  // glance down-right at "Apply 1.2 SOL"
-  { x: 0, y: 0, holdMs: 1100 },      // look straight at visitor
-  { x: -3.5, y: -1.5, holdMs: 950 }, // curious glance left
-  { x: 5.8, y: -0.2, holdMs: 1300 }, // back to chat
+const PIP_SKETCH_GAZE: Array<{ x: number; y: number; holdMs: number }> = [
+  { x: -3.2, y: 1.5, holdMs: 1400 }, // look down-left at laptop chart
+  { x: -3.8, y: -0.8, holdMs: 1200 }, // look at trader's face
+  { x: -2.5, y: 2.0, holdMs: 1300 }, // back to chart spark
+  { x: 0, y: 0, holdMs: 1100 }, // glance at visitor
+  { x: -3.4, y: 1.2, holdMs: 1350 }, // check chart again
 ]
 
-function PipDrawing({ reduced }: { reduced: boolean }) {
-  const helmetRef = useRef<SVGGElement>(null)
+function PipSketchIllustration() {
+  const pipGroupRef = useRef<SVGGElement>(null)
   const eyesRef = useRef<SVGGElement>(null)
   const blinkRef = useRef<SVGGElement>(null)
-  const antennaRef = useRef<SVGGElement>(null)
-  const glowRef = useRef<SVGEllipseElement>(null)
 
   useEffect(() => {
     let raf = 0
     const startNow = performance.now()
     let stepIdx = 0
     let nextGazeAt = startNow + 450
-    let target = PIP_CARD_GAZE[0]
-
-    let curX = 0
-    let curY = 0
-    let curTilt = 0
-
+    let target = PIP_SKETCH_GAZE[0]
+    let curX = -2
+    let curY = 1
     let blinkCount = 0
-    let blinkStartAt = startNow + 650
-    let isDouble = false
-    const BLINK_MS = 230
-    const GAP_MS = 120
+    let blinkStartAt = startNow + 700
+    const BLINK_MS = 220
 
     const getBlinkScale = (now: number): number => {
       const elapsed = now - blinkStartAt
       if (elapsed < 0) return 1
       if (elapsed <= BLINK_MS) {
         const p = elapsed / BLINK_MS
-        if (p < 0.42) {
-          const t = p / 0.42
-          return 1 - 0.88 * (t * t)
-        }
+        if (p < 0.42) return 1 - 0.88 * Math.pow(p / 0.42, 2)
         if (p < 0.58) return 0.12
         const t = (p - 0.58) / 0.42
         return 0.12 + 0.88 * (1 - (1 - t) * (1 - t))
       }
-      if (isDouble) {
-        const e2 = elapsed - (BLINK_MS + GAP_MS)
-        if (e2 >= 0 && e2 <= BLINK_MS) {
-          const p = e2 / BLINK_MS
-          if (p < 0.42) {
-            const t = p / 0.42
-            return 1 - 0.88 * (t * t)
-          }
-          if (p < 0.58) return 0.12
-          const t = (p - 0.58) / 0.42
-          return 0.12 + 0.88 * (1 - (1 - t) * (1 - t))
-        }
-        if (e2 < 0) return 1
-      }
       blinkCount += 1
-      isDouble = blinkCount % 3 === 0
-      blinkStartAt = now + 1850 + ((blinkCount * 521) % 1150)
+      blinkStartAt = now + 1900 + ((blinkCount * 547) % 1100)
       return 1
     }
 
     const tick = (now: number) => {
       if (now >= nextGazeAt) {
-        target = PIP_CARD_GAZE[stepIdx % PIP_CARD_GAZE.length]
+        target = PIP_SKETCH_GAZE[stepIdx % PIP_SKETCH_GAZE.length]
         stepIdx += 1
         nextGazeAt = now + target.holdMs
       }
-
-      curX += (target.x - curX) * 0.14
-      curY += (target.y - curY) * 0.14
-      const targetTilt = curX * 0.9
-      curTilt += (targetTilt - curTilt) * 0.1
-      const floatY = Math.sin((now - startNow) / 520) * 3.2
+      curX += (target.x - curX) * 0.12
+      curY += (target.y - curY) * 0.12
+      const floatY = Math.sin((now - startNow) / 560) * 3.2
       const eyeScaleY = getBlinkScale(now)
 
-      if (helmetRef.current) {
-        helmetRef.current.setAttribute(
-          'transform',
-          `translate(0, ${floatY.toFixed(2)}) rotate(${curTilt.toFixed(2)} 35 35)`,
-        )
+      if (pipGroupRef.current) {
+        pipGroupRef.current.setAttribute('transform', `translate(318, ${(84 + floatY).toFixed(2)})`)
       }
       if (eyesRef.current) {
         eyesRef.current.setAttribute('transform', `translate(${curX.toFixed(2)}, ${curY.toFixed(2)})`)
@@ -618,17 +303,8 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
       if (blinkRef.current) {
         blinkRef.current.setAttribute(
           'transform',
-          `translate(35, 31.75) scale(1, ${eyeScaleY.toFixed(3)}) translate(-35, -31.75)`,
+          `translate(35, 31) scale(1, ${eyeScaleY.toFixed(3)}) translate(-35, -31)`,
         )
-      }
-      if (glowRef.current) {
-        glowRef.current.setAttribute(
-          'transform',
-          `translate(${(curX * 0.8).toFixed(2)}, ${(curY * 0.8).toFixed(2)})`,
-        )
-      }
-      if (antennaRef.current) {
-        antennaRef.current.setAttribute('transform', `rotate(${(curTilt * 0.8).toFixed(2)} 35 2)`)
       }
 
       raf = window.requestAnimationFrame(tick)
@@ -639,153 +315,137 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
   }, [])
 
   return (
-    <svg viewBox="0 0 460 270" fill="none" className="block aspect-[460/270] h-auto w-full" role="img" aria-label="Pip AI co-pilot live advice diagram">
-      <defs>
-        <pattern id="simple-dots-3" width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r="0.9" fill="#0a0a0a" fillOpacity="0.08" />
-        </pattern>
-        <radialGradient id="pip-card-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#14f195" stopOpacity="0.48" />
-          <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="pip-aura-bg" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#14f195" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
-        </radialGradient>
-        <clipPath id="pip-card-visor-clip">
-          <rect x="11" y="18" width="48" height="32" rx="15" />
-        </clipPath>
-      </defs>
-      <rect width="460" height="270" fill="url(#simple-dots-3)" />
-      <circle cx="77" cy="122" r="56" fill="url(#pip-aura-bg)" />
+    <svg
+      viewBox="0 0 480 270"
+      fill="none"
+      className="block aspect-[16/9] w-full bg-paper"
+      role="img"
+      aria-label="Hand-drawn sketch of a trader at a desk with Pip co-pilot warning about a risky chart spike"
+    >
+      <rect width="480" height="270" fill="#ffffff" />
 
-      {/* Pip animated at 60fps: looking at the chat, blinking both eyes, tilting & floating */}
-      <g transform="translate(42, 86)">
-        <g ref={helmetRef}>
-          <g ref={antennaRef}>
-            <rect x="33" y="-7" width="4" height="9" rx="2" fill="#181a1f" />
-            <motion.circle
-              cx="35"
-              cy="-7"
-              r="3.4"
-              stroke="#14f195"
-              strokeWidth="1.3"
-              fill="none"
-              animate={{ r: [3.4, 10], opacity: [0.85, 0] }}
-              transition={{ duration: 2.1, repeat: Infinity, ease: 'easeOut' }}
-            />
-            <circle cx="35" cy="-7" r="3.4" fill="#14f195" />
-          </g>
+      {/* Ground / desk sketchy baseline */}
+      <path d="M56 226 C 145 224, 290 227, 412 225" stroke="#0a0a0a" strokeWidth="1.9" strokeLinecap="round" />
 
-          {/* Side ear-pods */}
-          <rect x="-1" y="25" width="4.5" height="16" rx="2.25" fill="#14161b" stroke="#14f195" strokeOpacity="0.7" strokeWidth="1" />
-          <rect x="66.5" y="25" width="4.5" height="16" rx="2.25" fill="#14161b" stroke="#14f195" strokeOpacity="0.7" strokeWidth="1" />
+      {/* Simple sketched stool / chair */}
+      <path d="M122 194 L164 193" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M130 195 L125 225" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M156 194 L160 225" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M128 210 L158 210" stroke="#0a0a0a" strokeWidth="1.5" strokeLinecap="round" />
 
-          {/* Glossy pilot helmet */}
-          <rect x="2" y="2" width="66" height="66" rx="24" fill="#0a0a0a" stroke="#2c2f36" strokeWidth="1.6" />
-          <path d="M16 11C23 7.5 47 7.5 54 11" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="2.4" strokeLinecap="round" />
+      {/* Simple sketched desk */}
+      <path d="M188 176 L326 175" stroke="#0a0a0a" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M202 177 L200 225" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M312 176 L314 225" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" />
 
-          {/* Visor window */}
-          <rect x="11" y="18" width="48" height="32" rx="15" fill="#131c18" stroke="#2b3530" strokeWidth="1.2" />
+      {/* Minimalist bald editorial human trader (matching the exact style of the Slippage & Traps sketches) */}
+      <g stroke="#0a0a0a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        {/* Legs & shoes */}
+        <path d="M148 188 C 165 186, 184 188, 190 198 L 194 221 L 207 222" fill="none" />
+        <path d="M138 190 C 154 196, 174 198, 179 208 L 182 223 L 193 224" fill="none" />
 
-          <g clipPath="url(#pip-card-visor-clip)">
-            <ellipse ref={glowRef} cx="35" cy="34" rx="19" ry="12" fill="url(#pip-card-glow)" />
-            <g ref={eyesRef}>
-              <g ref={blinkRef}>
-                <rect x="20.5" y="26.5" width="7.8" height="10.5" rx="3.9" fill="#14f195" />
-                <rect x="41.5" y="26.5" width="7.8" height="10.5" rx="3.9" fill="#14f195" />
-                <circle cx="23" cy="29.2" r="1.4" fill="#e6fff4" />
-                <circle cx="44" cy="29.2" r="1.4" fill="#e6fff4" />
-              </g>
-              <path d="M30.5 42 Q35 45 39.5 42" stroke="#14f195" strokeOpacity="0.8" strokeWidth="1.8" strokeLinecap="round" />
-            </g>
-          </g>
-        </g>
-        <text x="35" y="88" textAnchor="middle" fill="#0a0a0a" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">
-          Pip
-        </text>
-      </g>
-
-      {/* Dotted subtle connector */}
-      <motion.g
-        initial={reduced ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.45, delay: 0.12, ease: EASE }}
-      >
+        {/* Torso / sweater */}
         <path
-          d="M116 118 H148"
-          stroke="#0ecb81"
-          strokeOpacity="0.45"
-          strokeDasharray="4 4"
-          strokeWidth="1.5"
+          d="M134 140 C 130 156, 129 175, 134 190 L 164 189 C 168 174, 169 156, 163 141 C 155 137, 142 137, 134 140 Z"
+          fill="#ffffff"
         />
-      </motion.g>
 
-      {/* Step 1: User question pill pops in */}
-      <g transform="translate(226, 42)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 8, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.36, delay: 0.06, ease: EASE }}
-        >
-          <rect width="194" height="36" rx="18" fill="#0a0a0a" />
-          <text x="97" y="22" textAnchor="middle" fill="#ffffff" fontSize="11.5" fontWeight="500" fontFamily="Inter, sans-serif">
-            Should I buy 10 SOL here?
-          </text>
-        </motion.g>
+        {/* Head (expressive bald minimalist head looking toward laptop & Pip) */}
+        <path
+          d="M143 102 C 154 98, 168 104, 169 118 C 170 130, 161 138, 151 138 C 141 138, 134 130, 135 117 C 136 108, 139 104, 143 102 Z"
+          fill="#ffffff"
+        />
+        {/* Ear */}
+        <path d="M135 118 C 131 118, 131 125, 136 125" fill="none" strokeWidth="1.9" />
+        {/* Eyes & thoughtful relieved smile */}
+        <circle cx="155" cy="116" r="1.4" fill="#0a0a0a" stroke="none" />
+        <circle cx="163" cy="116" r="1.4" fill="#0a0a0a" stroke="none" />
+        <path d="M153 126 C 157 129, 162 128, 164 125" fill="none" strokeWidth="1.7" />
+
+        {/* Arms reaching thoughtfully toward laptop */}
+        <path d="M158 147 C 174 156, 190 164, 208 168" fill="none" />
+        <path d="M142 150 C 158 162, 178 168, 198 171" fill="none" />
       </g>
 
-      {/* Step 2: Pip reply card pops in right after */}
-      <g transform="translate(150, 94)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 10, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.4, delay: 0.24, ease: EASE }}
-        >
-          <rect width="270" height="84" rx="20" fill="#ffffff" stroke="#e7e7e5" strokeWidth="1.3" />
-          <circle cx="18" cy="22" r="3.4" fill="#0ecb81" />
-          <text x="28" y="25.5" fill="#6b6b6b" fontSize="9.5" fontWeight="600" fontFamily="Inter, sans-serif">
-            PIP · LIVE CHECK
-          </text>
-          <text x="18" y="47" fill="#0a0a0a" fontSize="12" fontWeight="500" fontFamily="Inter, sans-serif">
-            Liquidity is thin ($22K). 10 SOL costs
-          </text>
-          <text x="18" y="65" fill="#0a0a0a" fontSize="12" fontWeight="500" fontFamily="Inter, sans-serif">
-            <tspan fill="#e5383b" fontWeight="600">7.6% impact</tspan>. Try <tspan fill="#0a9a58" fontWeight="600">1.2 SOL</tspan> instead.
-          </text>
-        </motion.g>
+      {/* Open sketched laptop on desk */}
+      <g stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        {/* Laptop base */}
+        <path d="M206 174 L268 174" />
+        {/* Laptop angled screen */}
+        <path d="M262 174 L278 122 L222 124 L208 173" fill="#ffffff" />
+        {/* Sketchy candlestick / price spike inside laptop screen */}
+        <path d="M222 159 L232 152 L240 156 L252 138 L262 142" stroke="#0a0a0a" strokeWidth="1.8" fill="none" />
+        {/* Coral-red warning highlight on the spike */}
+        <path d="M248 143 L254 134 L264 140" stroke="#f6465d" strokeWidth="2.4" fill="none" />
       </g>
 
-      {/* Step 3: Action pills stagger in underneath */}
-      <g transform="translate(150, 192)">
-        <motion.g
-          initial={reduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.36, delay: 0.42, ease: EASE }}
-        >
-          <rect width="118" height="30" rx="15" fill="#0a0a0a" />
-          <motion.circle
-            cx="16"
-            cy="15"
-            r="3.2"
-            fill="#14f195"
-            animate={reduced ? undefined : { opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <text x="27" y="19" fill="#ffffff" fontSize="10.5" fontWeight="600" fontFamily="Inter, sans-serif">
-            Apply 1.2 SOL
-          </text>
+      {/* Coral-red warning spark floating above the laptop screen */}
+      <g stroke="#f6465d" strokeWidth="2.2" strokeLinecap="round">
+        <path d="M264 96 L263 110" />
+        <circle cx="263" cy="115.5" r="1.6" fill="#f6465d" stroke="none" />
+        <path d="M250 101 L255 106" strokeWidth="1.7" />
+        <path d="M277 101 L272 106" strokeWidth="1.7" />
+      </g>
 
-          <rect x="128" y="0" width="76" height="30" rx="15" fill="#ffffff" stroke="#e7e7e5" />
-          <text x="166" y="19" textAnchor="middle" fill="#6b6b6b" fontSize="10.5" fontWeight="500" fontFamily="Inter, sans-serif">
-            Rug check
-          </text>
+      {/* Hand-drawn Pip floating warmly beside the desk, looking at the chart with live mint eyes */}
+      <g ref={pipGroupRef} transform="translate(318, 84)">
+        {/* Subtle mint aura behind Pip */}
+        <circle cx="35" cy="34" r="38" fill="#14f195" fillOpacity="0.14" />
 
-          <rect x="214" y="0" width="56" height="30" rx="15" fill="#ffffff" stroke="#e7e7e5" />
-          <text x="242" y="19" textAnchor="middle" fill="#6b6b6b" fontSize="10.5" fontWeight="500" fontFamily="Inter, sans-serif">
-            Mute
-          </text>
-        </motion.g>
+        {/* Sketchy antenna with mint tip */}
+        <path d="M35 6 L35 -5" stroke="#0a0a0a" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="35" cy="-7" r="4" fill="#14f195" stroke="#0a0a0a" strokeWidth="1.8" />
+
+        {/* Side ear pods */}
+        <rect x="0" y="25" width="6" height="14" rx="3" fill="#ffffff" stroke="#0a0a0a" strokeWidth="2" />
+        <rect x="64" y="25" width="6" height="14" rx="3" fill="#ffffff" stroke="#0a0a0a" strokeWidth="2" />
+
+        {/* Hand-sketched round pilot helmet */}
+        <path
+          d="M14 10 C 24 4, 46 4, 56 10 C 65 16, 65 46, 56 56 C 46 64, 24 64, 14 56 C 5 46, 5 16, 14 10 Z"
+          fill="#ffffff"
+          stroke="#0a0a0a"
+          strokeWidth="2.3"
+          strokeLinejoin="round"
+        />
+
+        {/* Dark curved visor */}
+        <rect x="13" y="18" width="44" height="27" rx="13" fill="#0a0a0a" />
+
+        {/* Animated mint-green LED eyes inside visor */}
+        <g ref={eyesRef}>
+          <g ref={blinkRef}>
+            <rect x="23" y="26" width="6.5" height="9.5" rx="3.2" fill="#14f195" />
+            <rect x="40.5" y="26" width="6.5" height="9.5" rx="3.2" fill="#14f195" />
+          </g>
+          <path d="M31 39 Q35 42 39 39" stroke="#14f195" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+        </g>
+
+        {/* Little sketched helpful hand pointing left toward the chart warning */}
+        <path
+          d="M6 46 C -8 50, -18 52, -28 48"
+          stroke="#0a0a0a"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M-22 43 L-29 48 L-23 53"
+          stroke="#0a0a0a"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Tiny mint sparkle / lightbulb intuition marks next to Pip */}
+        <g stroke="#14f195" strokeWidth="2" strokeLinecap="round">
+          <path d="M78 8 L78 16" />
+          <path d="M74 12 L82 12" />
+          <circle cx="84" cy="28" r="2.2" fill="#14f195" stroke="none" />
+        </g>
+
+        {/* Comic motion arcs under Pip showing gentle hover */}
+        <path d="M24 72 C 30 75, 40 75, 46 72" stroke="#0a0a0a" strokeOpacity="0.45" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M28 78 C 32 80, 38 80, 42 78" stroke="#0a0a0a" strokeOpacity="0.3" strokeWidth="1.4" strokeLinecap="round" />
       </g>
     </svg>
   )
