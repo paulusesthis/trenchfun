@@ -306,11 +306,31 @@ function withSessionHeaders(headers?: HeadersInit): Headers {
   return merged
 }
 
-async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(apiUrl(path), {
-    ...init,
-    headers: withSessionHeaders(init?.headers),
-  })
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, {
+      ...init,
+      headers: withSessionHeaders(init?.headers),
+      signal: init?.signal ?? controller.signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out. The server may still be waking up, please retry.')
+    }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+async function apiJson<T>(path: string, init?: RequestInit, timeoutMs = 22_000): Promise<T> {
+  const res = await fetchWithTimeout(apiUrl(path), init, timeoutMs)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error((data as { error?: string }).error || `Request failed (${res.status})`)
@@ -327,7 +347,7 @@ export const trenchApi = {
       nvidiaModel?: string
       timestamp?: number
     }>('/api/health'),
-  getArenas: () => apiJson<ArenasResponse>('/api/arenas'),
+  getArenas: () => apiJson<ArenasResponse>('/api/arenas', undefined, 35_000),
   searchPools: (q: string) =>
     apiJson<{ pools: LivePool[] }>(`/api/pools/search?q=${encodeURIComponent(q)}`),
   resolvePool: (q: string) =>
@@ -367,11 +387,15 @@ export const trenchApi = {
     } | null
     recentHistory?: Array<{ role: 'user' | 'assistant'; content: string }>
   }) =>
-    apiJson<CoachChatResponse>('/api/coach/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+    apiJson<CoachChatResponse>(
+      '/api/coach/chat',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      35_000,
+    ),
   reactCoach: (body: {
     poolAddress: string
     symbol: string
@@ -402,11 +426,15 @@ export const trenchApi = {
     amountSol: number
     slippagePct: number
   }): Promise<TradeResult> => {
-    const res = await fetch(apiUrl('/api/trade'), {
-      method: 'POST',
-      headers: withSessionHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body),
-    })
+    const res = await fetchWithTimeout(
+      apiUrl('/api/trade'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      25_000,
+    )
     return (await res.json()) as TradeResult
   },
   restorePortfolio: (snapshot: {

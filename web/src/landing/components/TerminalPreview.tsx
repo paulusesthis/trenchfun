@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Activity, ArrowUpRight, ShieldAlert, Sparkles } from 'lucide-react'
 
-import { Pill } from '../../shared/components/Pill'
 import { useMarket } from '../../shared/context/MarketContext'
 
 const EASE = [0.16, 1, 0.36, 1] as const
@@ -15,7 +14,7 @@ const TOPICS: {
   shortTab: string
   pill: string
   icon: React.ComponentType<{ className?: string }>
-  iconColor: string
+  iconClass: string
   title: string
   body: string
 }[] = [
@@ -25,7 +24,7 @@ const TOPICS: {
     shortTab: 'Slippage',
     pill: 'Pool depth',
     icon: Activity,
-    iconColor: 'text-ink',
+    iconClass: 'text-[#0a9a58]',
     title: 'Big orders move the price',
     body: 'Fills run on live CoinGecko reserves, so thin pools shift your entry price just like mainnet.',
   },
@@ -35,7 +34,7 @@ const TOPICS: {
     shortTab: 'Traps',
     pill: 'Scam detection',
     icon: ShieldAlert,
-    iconColor: 'text-ink',
+    iconClass: 'text-[#e02d46]',
     title: 'Spot traps before you get stuck',
     body: 'Scam pools let you buy, then block sells. Learn the red flags safely without losing real SOL.',
   },
@@ -45,7 +44,7 @@ const TOPICS: {
     shortTab: 'Pip AI',
     pill: 'AI co-pilot',
     icon: Sparkles,
-    iconColor: 'text-ink',
+    iconClass: 'text-[#0a9a58]',
     title: 'Live trade checks with Pip',
     body: 'Pip reads liquidity and order size in real time, warns before bad fills, and mutes anytime.',
   },
@@ -122,13 +121,13 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
         </div>
       </div>
 
-      {/* Single calm editorial card with subtle cursor-following light sheen & crisp border hover */}
+      {/* Single calm editorial card with subtle cursor-following sheen & crisp border hover */}
       <div
         onPointerMove={handleCardPointerMove}
         onPointerLeave={() => setSpot((s) => (s.visible ? { ...s, visible: false } : s))}
         className="relative mt-3.5 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_14px_40px_-28px_rgba(0,0,0,0.12)] transition-colors duration-300 hover:border-ink/30 sm:mt-5 sm:rounded-3xl"
       >
-        {/* Subtle cursor-tracking spotlight sheen (no vertical jump or heavy shadow) */}
+        {/* Subtle neutral spotlight sheen */}
         {!reduced && (
           <div
             aria-hidden="true"
@@ -141,7 +140,7 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
         )}
 
         <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[1fr_1.18fr]">
-          {/* Left (top on mobile): compact eyebrow pill + terminal shortcut arrow, concise 1-sentence copy */}
+          {/* Left (top on mobile): crisp white pill with colored micro-icon + terminal shortcut arrow */}
           <div className="p-4 sm:p-8 lg:p-10">
             <div className="flex items-center justify-between gap-3">
               <AnimatePresence mode="wait" initial={false}>
@@ -152,12 +151,10 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
                   exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                   transition={{ duration: 0.2, ease: EASE }}
                 >
-                  <Pill>
-                    <span className="inline-flex items-center gap-1.5">
-                      <PillIcon className={`h-3 w-3 ${topic.iconColor}`} />
-                      <span>{topic.pill}</span>
-                    </span>
-                  </Pill>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-mute">
+                    <PillIcon className={`h-3 w-3 ${topic.iconClass}`} />
+                    <span>{topic.pill}</span>
+                  </span>
                 </motion.div>
               </AnimatePresence>
 
@@ -190,7 +187,7 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
             </AnimatePresence>
           </div>
 
-          {/* Right (bottom on mobile): clean proportional drawing infographic */}
+          {/* Right (bottom on mobile): clean neutral frame with crisp signal-colored vector accents */}
           <div className="border-t border-line bg-[#fafaf9] p-3 sm:p-5 lg:border-t-0 lg:border-l lg:p-6">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -243,24 +240,24 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
             0.5 SOL
           </text>
 
-          {/* Clean neutral architectural path */}
-          <motion.path
+          {/* Clean emerald path */}
+          <path
             d="M114 38 H234"
-            stroke="#0a0a0a"
-            strokeOpacity="0.65"
-            strokeWidth="1.8"
+            stroke="#0ecb81"
+            strokeWidth="2"
             strokeLinecap="round"
-            initial={reduced ? false : { pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.65, delay: 0.1, ease: EASE }}
+            pathLength={1}
+            strokeDasharray={reduced ? undefined : 1}
+            style={reduced ? undefined : { animationDelay: '0.1s', animationDuration: '0.65s' }}
+            className={reduced ? '' : 'animate-draw-path'}
           />
-          <path d="M228 32.5 L235 38 L228 43.5" stroke="#0a0a0a" strokeOpacity="0.65" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M228 32.5 L235 38 L228 43.5" stroke="#0ecb81" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 
-          {/* Subtle gliding signal dot */}
+          {/* Gliding emerald signal dot */}
           {!reduced && (
             <motion.circle
               cy="38"
-              r="3.2"
+              r="3.4"
               fill="#14f195"
               stroke="#0a0a0a"
               strokeWidth="1.1"
@@ -269,7 +266,7 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
             />
           )}
 
-          {/* Crisp neutral result card with tiny status dot */}
+          {/* Crisp white result card with emerald metric */}
           <motion.g
             initial={reduced ? false : { opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -277,8 +274,8 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
             style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
           >
             <rect x="248" y="18" width="128" height="40" rx="12" fill="#fafaf9" stroke="#e5e5e3" />
-            <circle cx="271" cy="31" r="2.8" fill="#14f195" />
-            <text x="279" y="34.5" fill="#0a0a0a" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
+            <circle cx="271" cy="31" r="2.8" fill="#0ecb81" />
+            <text x="279" y="34.5" fill="#0a9a58" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
               0.4% impact
             </text>
             <text x="312" y="49" textAnchor="middle" fill="#6b6b6b" fontSize="9.5" fontFamily="Inter, sans-serif">
@@ -288,7 +285,7 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
         </motion.g>
       </g>
 
-      {/* Row 2: Big Order -> Heavy Slippage */}
+      {/* Row 2: Big Order -> Coral Rising Slippage */}
       <g transform="translate(34, 152)">
         <motion.g
           initial={reduced ? false : { opacity: 0, y: 12 }}
@@ -303,23 +300,24 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
 
           <path d="M114 54 H232" stroke="#0a0a0a" strokeOpacity="0.14" strokeDasharray="3 3" strokeWidth="1.2" />
 
-          {/* Crisp ink rising curve */}
-          <motion.path
+          {/* Coral rising slippage curve */}
+          <path
             d="M114 54 C 158 54, 188 46, 232 24"
-            stroke="#0a0a0a"
-            strokeWidth="2.1"
+            stroke="#e5383b"
+            strokeWidth="2.2"
             strokeLinecap="round"
-            initial={reduced ? false : { pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.8, delay: 0.22, ease: EASE }}
+            pathLength={1}
+            strokeDasharray={reduced ? undefined : 1}
+            style={reduced ? undefined : { animationDelay: '0.22s', animationDuration: '0.8s' }}
+            className={reduced ? '' : 'animate-draw-path'}
           />
-          <path d="M223 22 L233 23 L228 32" stroke="#0a0a0a" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M223 22 L233 23 L228 32" stroke="#e5383b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 
-          {/* Subtle gliding dark pulse climbing up the slippage curve */}
+          {/* Gliding coral pulse climbing up the slippage curve */}
           {!reduced && (
             <motion.circle
               r="3.6"
-              fill="#0a0a0a"
+              fill="#f6465d"
               stroke="#ffffff"
               strokeWidth="1.2"
               animate={{
@@ -331,7 +329,7 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
             />
           )}
 
-          {/* Sleek obsidian result card with tiny muted coral dot */}
+          {/* Crisp obsidian result card with coral metric */}
           <motion.g
             initial={reduced ? false : { opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -339,8 +337,8 @@ function SlippageDrawing({ reduced }: { reduced: boolean }) {
             style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
           >
             <rect x="248" y="23" width="128" height="40" rx="12" fill="#0a0a0a" />
-            <circle cx="272" cy="36" r="2.8" fill="#ff5a5f" />
-            <text x="280" y="39.5" fill="#ffffff" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
+            <circle cx="272" cy="36" r="2.8" fill="#f6465d" />
+            <text x="280" y="39.5" fill="#ff7a8a" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
               +12.4% slip
             </text>
             <text x="312" y="54" textAnchor="middle" fill="#a3a3a3" fontSize="9.5" fontFamily="Inter, sans-serif">
@@ -394,26 +392,26 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
           <text x="48" y="30" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="600" fontFamily="Inter, sans-serif">
             Trap Coin
           </text>
-          <text x="48" y="48" textAnchor="middle" fill="#a3a3a3" fontSize="10" fontFamily="Inter, sans-serif">
+          <text x="48" y="48" textAnchor="middle" fill="#ff7a8a" fontSize="10" fontWeight="500" fontFamily="Inter, sans-serif">
             Honeypot
           </text>
         </motion.g>
       </g>
 
-      {/* Top curved arrow: BUY passes smoothly (crisp ink line) */}
-      <motion.path
+      {/* Top curved arrow: BUY passes smoothly (emerald line) */}
+      <path
         d="M130 112 C 185 62, 275 62, 326 110"
-        stroke="#0a0a0a"
-        strokeOpacity="0.72"
+        stroke="#0ecb81"
         strokeWidth="2"
         strokeLinecap="round"
-        initial={reduced ? false : { pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 0.75, ease: EASE }}
+        pathLength={1}
+        strokeDasharray={reduced ? undefined : 1}
+        style={reduced ? undefined : { animationDuration: '0.75s' }}
+        className={reduced ? '' : 'animate-draw-path'}
       />
-      <path d="M317 109 L327 111 L324 101" stroke="#0a0a0a" strokeOpacity="0.72" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M317 109 L327 111 L324 101" stroke="#0ecb81" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
 
-      {/* Subtle mint dot gliding into Trap Coin */}
+      {/* Emerald dot gliding into Trap Coin */}
       {!reduced && (
         <motion.circle
           r="3.5"
@@ -429,7 +427,7 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
         />
       )}
 
-      {/* Minimal white Buy pill */}
+      {/* Clean white Buy pill with emerald dot */}
       <g transform="translate(174, 40)">
         <motion.g
           initial={reduced ? false : { opacity: 0, y: -6 }}
@@ -437,25 +435,27 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
           transition={{ duration: 0.35, delay: 0.2, ease: EASE }}
         >
           <rect width="112" height="28" rx="14" fill="#ffffff" stroke="#e5e5e3" />
-          <circle cx="17" cy="14" r="3" fill="#14f195" />
+          <circle cx="17" cy="14" r="3" fill="#0ecb81" />
           <text x="27" y="18" fill="#0a0a0a" fontSize="11" fontWeight="600" fontFamily="Inter, sans-serif">
             Buy goes in
           </text>
         </motion.g>
       </g>
 
-      {/* Bottom curved path: SELL stops at obsidian padlock */}
-      <motion.path
-        d="M330 148 C 296 174, 266 184, 250 185"
-        stroke="#0a0a0a"
-        strokeOpacity="0.55"
-        strokeWidth="1.9"
-        strokeDasharray="5 4"
-        strokeLinecap="round"
-        initial={reduced ? false : { pathLength: 0 }}
-        animate={{ pathLength: 1 }}
-        transition={{ duration: 0.6, delay: 0.28, ease: EASE }}
-      />
+      {/* Bottom curved path: SELL stops at padlock (coral dashed line) */}
+      <motion.g
+        initial={reduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.5, delay: 0.24, ease: EASE }}
+      >
+        <path
+          d="M330 148 C 296 174, 266 184, 250 185"
+          stroke="#e5383b"
+          strokeWidth="2"
+          strokeDasharray="5 4"
+          strokeLinecap="round"
+        />
+      </motion.g>
       <path
         d="M210 185 C 180 183, 152 170, 132 150"
         stroke="#0a0a0a"
@@ -465,13 +465,13 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
         strokeLinecap="round"
       />
 
-      {/* Sell attempt dot hitting the padlock */}
+      {/* Coral sell attempt dot hitting the padlock */}
       {!reduced && (
         <motion.circle
-          r="3.5"
-          fill="#0a0a0a"
+          r="3.6"
+          fill="#f6465d"
           stroke="#ffffff"
-          strokeWidth="1.1"
+          strokeWidth="1.2"
           animate={{
             cx: [328, 294, 256, 252],
             cy: [149, 173, 184, 185],
@@ -481,7 +481,7 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
         />
       )}
 
-      {/* Sleek obsidian padlock that jiggles when sell pulse hits it */}
+      {/* Sleek obsidian padlock with subtle coral keyhole */}
       <g transform="translate(210, 162)">
         <motion.g
           animate={reduced ? undefined : { rotate: [0, 0, -7, 7, -4, 4, 0, 0] }}
@@ -501,11 +501,11 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
             strokeLinecap="round"
           />
           <rect x="12" y="20.5" width="16" height="12.5" rx="3" fill="#ffffff" />
-          <circle cx="20" cy="26.5" r="1.7" fill="#0a0a0a" />
+          <circle cx="20" cy="26.5" r="1.9" fill="#e5383b" />
         </motion.g>
       </g>
 
-      {/* Clean neutral bottom pill with surgical status dot */}
+      {/* Clean white bottom pill with coral dot */}
       <g transform="translate(142, 220)">
         <motion.g
           initial={reduced ? false : { opacity: 0, y: 6 }}
@@ -513,7 +513,7 @@ function HoneypotDrawing({ reduced }: { reduced: boolean }) {
           transition={{ duration: 0.35, delay: 0.35, ease: EASE }}
         >
           <rect width="176" height="26" rx="13" fill="#ffffff" stroke="#e5e5e3" />
-          <circle cx="15" cy="13" r="2.8" fill="#ff5a5f" />
+          <circle cx="15" cy="13" r="2.8" fill="#e5383b" />
           <text x="24" y="16.5" fill="#0a0a0a" fontSize="10.5" fontWeight="600" fontFamily="Inter, sans-serif">
             Sell blocked · Real SOL saved
           </text>
@@ -645,7 +645,11 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
           <circle cx="1.5" cy="1.5" r="0.9" fill="#0a0a0a" fillOpacity="0.08" />
         </pattern>
         <radialGradient id="pip-card-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#14f195" stopOpacity="0.42" />
+          <stop offset="0%" stopColor="#14f195" stopOpacity="0.48" />
+          <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="pip-aura-bg" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#14f195" stopOpacity="0.12" />
           <stop offset="100%" stopColor="#14f195" stopOpacity="0" />
         </radialGradient>
         <clipPath id="pip-card-visor-clip">
@@ -653,6 +657,7 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
         </clipPath>
       </defs>
       <rect width="460" height="270" fill="url(#simple-dots-3)" />
+      <circle cx="77" cy="122" r="56" fill="url(#pip-aura-bg)" />
 
       {/* Pip animated at 60fps: looking at the chat, blinking both eyes, tilting & floating */}
       <g transform="translate(42, 86)">
@@ -701,17 +706,20 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
         </text>
       </g>
 
-      {/* Dotted connector */}
-      <motion.path
-        d="M116 118 H148"
-        stroke="#0a0a0a"
-        strokeOpacity="0.22"
-        strokeDasharray="4 4"
-        strokeWidth="1.4"
-        initial={reduced ? false : { pathLength: 0 }}
-        animate={{ pathLength: 1 }}
+      {/* Dotted subtle connector */}
+      <motion.g
+        initial={reduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
         transition={{ duration: 0.45, delay: 0.12, ease: EASE }}
-      />
+      >
+        <path
+          d="M116 118 H148"
+          stroke="#0ecb81"
+          strokeOpacity="0.45"
+          strokeDasharray="4 4"
+          strokeWidth="1.5"
+        />
+      </motion.g>
 
       {/* Step 1: User question pill pops in */}
       <g transform="translate(226, 42)">
@@ -735,7 +743,7 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
           transition={{ duration: 0.4, delay: 0.24, ease: EASE }}
         >
           <rect width="270" height="84" rx="20" fill="#ffffff" stroke="#e7e7e5" strokeWidth="1.3" />
-          <circle cx="18" cy="22" r="3.5" fill="#0ecb81" />
+          <circle cx="18" cy="22" r="3.4" fill="#0ecb81" />
           <text x="28" y="25.5" fill="#6b6b6b" fontSize="9.5" fontWeight="600" fontFamily="Inter, sans-serif">
             PIP · LIVE CHECK
           </text>
@@ -743,7 +751,7 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
             Liquidity is thin ($22K). 10 SOL costs
           </text>
           <text x="18" y="65" fill="#0a0a0a" fontSize="12" fontWeight="500" fontFamily="Inter, sans-serif">
-            7.6% impact. Try 1.2 SOL instead.
+            <tspan fill="#e5383b" fontWeight="600">7.6% impact</tspan>. Try <tspan fill="#0a9a58" fontWeight="600">1.2 SOL</tspan> instead.
           </text>
         </motion.g>
       </g>
@@ -761,7 +769,7 @@ function PipDrawing({ reduced }: { reduced: boolean }) {
             cy="15"
             r="3.2"
             fill="#14f195"
-            animate={reduced ? undefined : { opacity: [0.45, 1, 0.45] }}
+            animate={reduced ? undefined : { opacity: [0.5, 1, 0.5] }}
             transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
           />
           <text x="27" y="19" fill="#ffffff" fontSize="10.5" fontWeight="600" fontFamily="Inter, sans-serif">

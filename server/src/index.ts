@@ -1,4 +1,5 @@
 import http from 'node:http'
+import zlib from 'node:zlib'
 import express from 'express'
 import cors from 'cors'
 
@@ -39,13 +40,90 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .map((s) => s.trim())
   .filter(Boolean)
 
+app.set('trust proxy', 1)
+
 app.use(
   cors({
     origin: allowedOrigins.length > 0 ? allowedOrigins : true,
     allowedHeaders: ['Content-Type', 'X-Trench-Session'],
   }),
 )
-app.use(express.json())
+app.use(express.json({ limit: '128kb' }))
+
+// Native zero-dependency gzip compression for JSON payloads >= 1 KB
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '')
+  if (!acceptEncoding.includes('gzip')) {
+    next()
+    return
+  }
+
+  const originalJson = res.json.bind(res)
+  res.json = ((body: unknown) => {
+    const raw = JSON.stringify(body)
+    if (raw.length < 1024) {
+      return originalJson(body)
+    }
+    try {
+      const zipped = zlib.gzipSync(Buffer.from(raw, 'utf8'))
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('Content-Length', String(zipped.length))
+      return res.end(zipped)
+    } catch {
+      return originalJson(body)
+    }
+  }) as typeof res.json
+
+  next()
+})
+
+// Lightweight per-client sliding-window rate limiter to protect NVIDIA NIM & trade routes
+function createRateLimiter(opts: { windowMs: number; maxRequests: number; message: string }) {
+  const buckets = new Map<string, number[]>()
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now()
+    const cutoff = now - opts.windowMs
+    const sessionKey = getSessionId(req) || 'anon'
+    const key = `${req.ip || 'unknown'}:${sessionKey}`
+
+    const timestamps = (buckets.get(key) ?? []).filter((ts) => ts > cutoff)
+    if (timestamps.length >= opts.maxRequests) {
+      const retrySec = Math.max(1, Math.ceil((timestamps[0] + opts.windowMs - now) / 1000))
+      res.setHeader('Retry-After', String(retrySec))
+      res.status(429).json({ ok: false, error: opts.message })
+      return
+    }
+
+    timestamps.push(now)
+    buckets.set(key, timestamps)
+
+    // Periodically prune stale buckets to keep memory bounded
+    if (buckets.size > 500) {
+      for (const [k, list] of buckets) {
+        const fresh = list.filter((ts) => ts > cutoff)
+        if (fresh.length === 0) buckets.delete(k)
+        else buckets.set(k, fresh)
+      }
+    }
+
+    next()
+  }
+}
+
+const coachRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 25,
+  message: 'Pip is catching its breath. Please wait a few seconds before sending another request.',
+})
+
+const tradeRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 40,
+  message: 'Too many paper trades in a minute. Please pause briefly and try again.',
+})
 
 function getSessionId(req: express.Request): string | undefined {
   const header = req.header('x-trench-session')
@@ -88,6 +166,7 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/sol-price', async (_req, res) => {
   try {
     const sol = await getSolPrice()
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=20')
     res.json(sol)
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch SOL price' })
@@ -97,6 +176,7 @@ app.get('/api/sol-price', async (_req, res) => {
 app.get('/api/arenas', async (_req, res) => {
   try {
     const [arenas, sol] = await Promise.all([getArenas(), getSolPrice()])
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=20')
     res.json({ ...arenas, solPriceUsd: sol.usd, solChange24h: sol.change24h })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch Solana arenas' })
@@ -141,6 +221,7 @@ app.get('/api/pools/:poolAddress/ohlcv', async (req, res) => {
     const limit = req.query.limit ? Number(req.query.limit) : undefined
     const beforeTimestamp = req.query.before ? Number(req.query.before) : undefined
     const candles = await getPoolOhlcv(req.params.poolAddress, tf, { limit, beforeTimestamp })
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=20')
     res.json({ candles })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch OHLCV' })
@@ -151,6 +232,7 @@ app.get('/api/pools/:poolAddress/trades', async (req, res) => {
   try {
     const sol = await getSolPrice()
     const trades = await getPoolTrades(req.params.poolAddress, sol.usd)
+    res.setHeader('Cache-Control', 'public, max-age=8, stale-while-revalidate=15')
     res.json({ trades })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch pool trades' })
@@ -164,6 +246,7 @@ app.get('/api/tokens/:tokenAddress/health', async (req, res) => {
       | 'caution'
       | 'trap'
     const health = await getTokenHealth(req.params.tokenAddress, fallback)
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
     res.json(health)
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch token health' })
@@ -174,6 +257,7 @@ app.get('/api/tokens/:tokenAddress/holders', async (req, res) => {
   try {
     const count = req.query.holders ? Number(req.query.holders) : 10
     const data = await getTokenTopHolders(req.params.tokenAddress, count)
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
     res.json(data)
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to fetch top token holders' })
@@ -264,6 +348,7 @@ async function buildEnrichedPortfolio(sessionId?: string) {
 app.get('/api/portfolio', async (req, res) => {
   try {
     const data = await buildEnrichedPortfolio(getSessionId(req))
+    res.setHeader('Cache-Control', 'no-store')
     res.json(data)
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load portfolio' })
@@ -375,7 +460,7 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
   return { solUsd: sol.usd, recentCandles, recentTrades, walletSummary }
 }
 
-app.post('/api/coach/chat', async (req, res) => {
+app.post('/api/coach/chat', coachRateLimit, async (req, res) => {
   try {
     const {
       poolAddress,
@@ -433,7 +518,7 @@ app.post('/api/coach/chat', async (req, res) => {
   }
 })
 
-app.post('/api/coach/react', async (req, res) => {
+app.post('/api/coach/react', coachRateLimit, async (req, res) => {
   try {
     const { poolAddress, symbol, event, top10Pct = null, position = null } = req.body ?? {}
     if (!event?.kind) {
@@ -462,7 +547,7 @@ app.post('/api/coach/react', async (req, res) => {
   }
 })
 
-app.post('/api/trade', async (req, res) => {
+app.post('/api/trade', tradeRateLimit, async (req, res) => {
   try {
     const { poolAddress, symbol, side, amountSol, slippagePct = 5 } = req.body ?? {}
     const pool = await findPool(String(poolAddress || symbol || ''))
