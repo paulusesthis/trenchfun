@@ -116,7 +116,7 @@ export function PoolHealth({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-paper text-ink shadow-[0_2px_10px_-6px_rgba(0,0,0,0.06)]">
+    <div className="overflow-hidden rounded-[6px] border border-black/[0.07] bg-paper text-ink">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <span className="text-[13px] font-semibold">Pool health</span>
         <span className={`font-mono text-[11px] font-medium tabular ${tone}`}>
@@ -192,7 +192,7 @@ export function PoolHealth({
                     Holder list unavailable for this token right now.
                   </div>
                 ) : (
-                  <div className="max-h-64 overflow-y-auto divide-y divide-line/60">
+                  <div className="subtle-scroll max-h-64 overflow-y-auto divide-y divide-line/60">
                     {holders.map((h) => (
                       <div key={h.address} className="flex items-center justify-between gap-2 px-4 py-2 text-[11px]">
                         <div className="flex min-w-0 items-center gap-2">

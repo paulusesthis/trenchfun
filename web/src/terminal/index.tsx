@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronDown, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
@@ -12,7 +12,8 @@ import { fmtPrice, fmtChange } from '../shared/data/tokens'
 import { getDexTradeUrl } from '../shared/utils/dexLinks'
 import { DepthChart } from './components/DepthChart'
 import { ProChart, type ChartMetric, type ProChartMarker } from './components/ProChart'
-import { AgentsInPool } from './components/AgentsInPool'
+import { MarketTradesPanel } from './components/MarketTradesPanel'
+import { TokenInfoPanel } from './components/TokenInfoPanel'
 import { TokenSwitcher } from './components/TokenSwitcher'
 import { TradePanel, type TradePanelCommand } from './components/TradePanel'
 import { ActivityTabs } from './components/ActivityTabs'
@@ -54,6 +55,20 @@ function clearLastTerminalPool() {
   } catch {
     // Ignore storage failures
   }
+}
+
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches)
+    setIsDesktop(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return isDesktop
 }
 
 export default function Terminal({ poolQuery, walkthroughActive = false, onNavigate, onSelectPool }: Props) {
@@ -101,8 +116,10 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
     }
   }, [pool?.poolAddress])
 
+  const isDesktop = useIsDesktop()
   const [tf, setTf] = useState('5m')
-  const [view, setView] = useState<'chart' | 'depth'>('chart')
+  const [view, setView] = useState<'chart' | 'trades' | 'info' | 'depth'>('chart')
+  const [mobileTradeSheet, setMobileTradeSheet] = useState<'buy' | 'sell' | null>(null)
   const [metric, setMetric] = useState<ChartMetric>('price')
   const [showPnlOverlay, setShowPnlOverlay] = useState(true)
   const [candles, setCandles] = useState<OhlcvCandle[]>([])
@@ -117,7 +134,6 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   const [tradeCommand, setTradeCommand] = useState<TradePanelCommand | null>(null)
   const [lastTradeEvent, setLastTradeEvent] = useState<CoachTradeEvent | null>(null)
   const [copiedCa, setCopiedCa] = useState(false)
-  const [mobileInfoOpen, setMobileInfoOpen] = useState(false)
   const [top10Pct, setTop10Pct] = useState<number | null>(null)
   const [honeypotEvent, setHoneypotEvent] = useState<HoneypotEvent | null>(null)
   const [autopsyTrade, setAutopsyTrade] = useState<ClosedTrade | null>(null)
@@ -125,6 +141,29 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   const oldestTsRef = useRef<number>(0)
   const loadingMoreRef = useRef(false)
   const restReadyRef = useRef(false)
+
+  // Close mobile sheet & normalize desktop left-column tab when resizing to desktop
+  useEffect(() => {
+    if (isDesktop) {
+      setMobileTradeSheet(null)
+      if (view === 'trades') setView('chart')
+    }
+  }, [isDesktop, view])
+
+  // Escape dismisses mobile trade sheet cleanly & lock background scroll while open
+  useEffect(() => {
+    if (!mobileTradeSheet) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileTradeSheet(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [mobileTradeSheet])
 
   // Keep oldest loaded timestamp in ref for left-edge scrollback pagination
   useEffect(() => {
@@ -145,7 +184,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
     setLiveFlow(null)
     setLatestTrade(null)
     setCopiedCa(false)
-    setMobileInfoOpen(false)
+    setMobileTradeSheet(null)
     setTop10Pct(null)
   }, [pool?.poolAddress])
 
@@ -346,9 +385,11 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
   const handleCoachAction = (action: CoachAction) => {
     if (action.kind === 'set_size') {
-      setTradeCommand({ seq: Date.now(), kind: 'set_size', value: action.sol })
+      setTradeCommand({ seq: Date.now(), kind: 'set_size', side: 'buy', value: action.sol })
+      if (!isDesktop) setMobileTradeSheet('buy')
     } else if (action.kind === 'quick_sell') {
       setTradeCommand({ seq: Date.now(), kind: 'quick_sell', value: action.pct })
+      if (!isDesktop) setMobileTradeSheet('sell')
     } else if (action.kind === 'open_agents') {
       onNavigate?.('agents')
     }
@@ -365,334 +406,316 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
     setTimeout(() => setCopiedCa(false), 1600)
   }
 
+  const solPx = solPriceUsd > 0 ? solPriceUsd : 100
+  const priceInSol = activePool.price / solPx
+  const priceInSolLabel =
+    priceInSol >= 1
+      ? `${priceInSol.toFixed(3)} SOL`
+      : priceInSol >= 0.001
+        ? `${priceInSol.toFixed(5)} SOL`
+        : `${priceInSol.toFixed(7)} SOL`
+
+  const leftTabs = isDesktop
+    ? ([
+        { id: 'chart', label: 'Chart' },
+        { id: 'info', label: 'Info' },
+        { id: 'depth', label: 'Depth' },
+      ] as const)
+    : ([
+        { id: 'chart', label: 'Chart' },
+        { id: 'trades', label: 'Trades' },
+        { id: 'info', label: 'Info' },
+        { id: 'depth', label: 'Depth' },
+      ] as const)
+
+  const handleTradeFill = (
+    text: string,
+    f: { side: 'buy' | 'sell'; sol: number; market: boolean; impactPct: number; pnlSol?: number; pnlPct?: number },
+  ) => {
+    setToast({ kind: 'fill', text })
+    setLastTradeEvent({
+      seq: Date.now(),
+      side: f.side,
+      sol: f.sol,
+      symbol: activePool.symbol,
+      impactPct: f.impactPct,
+      pnlSol: f.pnlSol,
+      pnlPct: f.pnlPct,
+    })
+    setMobileTradeSheet(null)
+    if (f.market && view !== 'chart') {
+      setView('chart')
+    }
+  }
+
   return (
-    <div className="min-h-full bg-wash/50 font-sans text-ink">
-      <div className="[&>div]:border-t-0 border-b border-line">
+    <div className="min-h-full bg-[#eff1f4] font-sans text-ink">
+      <div className="[&>div]:border-t-0 border-b border-black/[0.07]">
         <TokenTicker onSelect={pick} />
       </div>
 
-      <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 pb-14">
-        {/* Framed Pair Header (compact 2-row card + collapsible details dropdown on mobile, sleek horizontal ribbon on desktop) */}
-        <div className="rounded-2xl border border-black/[0.08] bg-paper shadow-[0_2px_12px_-8px_rgba(0,0,0,0.08)]">
-          {/* Top / Main Row */}
-          <div className="flex flex-col gap-2.5 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5 lg:py-3.5">
-            {/* Left cluster: Token switcher + identity + price */}
-            <div className="flex flex-col gap-2.5 lg:min-w-0 lg:flex-row lg:items-center lg:gap-5">
-              {/* Row 1: Switcher (plus desktop copy button & metadata) and mobile RiskBadge pinned right */}
+      <main className="mx-auto max-w-[1640px] space-y-[5px] p-[5px] pb-24 lg:pb-14">
+        {/* Top Pair Header Panel (MEXC mobile split + desktop left-aligned flow) */}
+        <div className="rounded-[6px] border border-black/[0.04] bg-paper">
+          <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5 lg:py-2.5">
+            {/* Left-aligned MEXC flow: Pair Switcher | Divider | Price + % | Open Stats */}
+            <div className="flex flex-col gap-3 lg:min-w-0 lg:flex-row lg:items-center lg:gap-6 xl:gap-7">
               <div className="flex items-center justify-between gap-2.5 lg:justify-start">
-                <div className="flex items-center gap-1.5">
-                  <TokenSwitcher current={activePool} onPick={pick} />
+                <TokenSwitcher current={activePool} onPick={pick} />
+
+                {/* Risk badge & Copy CA on mobile top-right */}
+                <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+                  <RiskBadge pool={activePool} />
                   <button
                     type="button"
                     onClick={copyContract}
                     title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
                     aria-label="Copy token contract address"
-                    className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl border border-black/[0.08] bg-[#fafafa] text-black/50 transition-colors duration-150 hover:border-black/30 hover:bg-white hover:text-ink lg:grid"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-black/45 transition-colors hover:bg-black/[0.05] hover:text-ink"
                   >
                     {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-
-                {/* Risk badge visible on mobile top-right */}
-                <div className="shrink-0 lg:hidden">
-                  <RiskBadge pool={activePool} />
-                </div>
-
-                {/* Desktop token name + risk + dex meta */}
-                <div className="hidden min-w-0 flex-col justify-center gap-1 pl-1.5 lg:flex">
-                  <div className="flex items-center gap-2 leading-none">
-                    <span className="max-w-[190px] truncate text-[14.5px] font-semibold tracking-tight text-ink">
-                      {activePool.name}
-                    </span>
-                    <RiskBadge pool={activePool} />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11.5px] leading-none text-black/50">
-                    <a
-                      href={getDexTradeUrl(activePool)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                      className="inline-flex items-center gap-0.5 rounded-md bg-black/[0.045] px-1.5 py-[3px] font-medium text-ink transition-colors duration-150 hover:bg-black/[0.09]"
-                    >
-                      <span>{activePool.dex}</span>
-                      <ArrowUpRight className="h-3 w-3 text-black/45" />
-                    </a>
-                    <span aria-hidden="true" className="text-black/25">·</span>
-                    <span className="tabular">{activePool.age} old</span>
-                  </div>
-                </div>
               </div>
 
-              {/* Vertical hairline divider on desktop */}
-              <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-black/[0.08] lg:block" />
+              {/* Single crisp MEXC vertical hairline separating pair identity from market data */}
+              <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-black/[0.09] lg:block" />
 
-              {/* Row 2 (mobile): Hero price + 24h change on left, clean Details dropdown toggle on right */}
-              <div className="flex items-center justify-between gap-2 lg:block">
+              {/* Mobile MEXC 2-column split: colored Price/% on left, 2x2 stats on right */}
+              <div className="flex items-start justify-between gap-4 lg:hidden">
+                <div className="min-w-0">
+                  <div
+                    className={`font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] tabular ${
+                      up ? 'text-up' : 'text-down'
+                    }`}
+                  >
+                    {fmtPrice(activePool.price)}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2 font-mono text-[11.5px] leading-tight tabular">
+                    <span className="text-black/45">{priceInSolLabel}</span>
+                    <span className={`font-medium ${up ? 'text-up' : 'text-down'}`}>
+                      {fmtChange(activePool.change)}
+                    </span>
+                  </div>
+                </div>
+
+                <dl className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 text-left">
+                  {[
+                    ['Liquidity', activePool.liq],
+                    ['Market Cap', activePool.mcap],
+                    ['24H Vol', activePool.vol],
+                    ['Pool Age', activePool.age],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-[10px] leading-tight text-black/45">{k}</dt>
+                      <dd className="mt-0.5 font-mono text-[11.5px] leading-tight font-medium text-ink tabular">
+                        {v}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              {/* Desktop Hero price + bare inline 24h change + SOL sub-value */}
+              <div className="hidden lg:block lg:shrink-0">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-[22px] leading-none font-semibold tracking-[-0.03em] text-ink tabular lg:text-[23px]">
+                  <span className="font-mono text-[21px] leading-tight font-semibold tracking-[-0.025em] text-ink tabular">
                     {fmtPrice(activePool.price)}
                   </span>
                   <span
-                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular ${
-                      up ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
+                    className={`font-mono text-[13px] leading-tight font-medium tabular ${
+                      up ? 'text-up' : 'text-down'
                     }`}
                   >
                     {fmtChange(activePool.change)}
                   </span>
-                  <span className="hidden font-mono text-[10.5px] text-black/40 lg:inline">24h</span>
                 </div>
+                <div className="mt-0.5 font-mono text-[11.5px] leading-tight text-black/45 tabular">
+                  {priceInSolLabel}
+                </div>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={() => setMobileInfoOpen((v) => !v)}
-                  aria-expanded={mobileInfoOpen}
-                  aria-label={mobileInfoOpen ? 'Hide token details' : 'Show token details'}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors lg:hidden ${
-                    mobileInfoOpen
-                      ? 'border-ink/25 bg-ink/[0.05] text-ink'
-                      : 'border-black/[0.08] bg-[#fafafa] text-black/60 hover:text-ink'
+              {/* Desktop Key Stats (airy MEXC horizontal spacing, zero overlap with FlowBar) */}
+              <dl className="hidden items-center gap-6 lg:flex xl:gap-8">
+                {[
+                  { k: 'Liquidity', v: activePool.liq, cls: '' },
+                  { k: 'Market Cap', v: activePool.mcap, cls: '' },
+                  { k: '24H Volume', v: activePool.vol, cls: '' },
+                  { k: 'Pool Age', v: activePool.age, cls: 'hidden xl:block' },
+                ].map((stat) => (
+                  <div key={stat.k} className={stat.cls}>
+                    <dt className="text-[11.5px] leading-tight font-normal text-black/45 whitespace-nowrap">
+                      {stat.k}
+                    </dt>
+                    <dd className="mt-1 font-mono text-[13px] leading-tight font-medium text-ink whitespace-nowrap tabular">
+                      {stat.v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            {/* Quiet right-side actions: Risk badge, DEX link, Copy CA */}
+            <div className="hidden shrink-0 items-center gap-2 lg:flex">
+              <RiskBadge pool={activePool} />
+              <a
+                href={getDexTradeUrl(activePool)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
+                className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-black/55 transition-colors hover:bg-black/[0.04] hover:text-ink"
+              >
+                <span>{activePool.dex}</span>
+                <ArrowUpRight className="h-3 w-3 text-black/40" />
+              </a>
+              <button
+                type="button"
+                onClick={copyContract}
+                title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
+                aria-label="Copy token contract address"
+                className="grid h-7 w-7 place-items-center rounded-lg text-black/45 transition-colors hover:bg-black/[0.05] hover:text-ink"
+              >
+                {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-Column MEXC Side-by-Side Workspace on Desktop, Unified Tabbed Panel on Mobile */}
+        <div className="grid grid-cols-1 gap-[5px] lg:grid-cols-[minmax(0,1fr)_272px_308px] xl:grid-cols-[minmax(0,1fr)_294px_328px] 2xl:grid-cols-[minmax(0,1fr)_312px_342px]">
+          {/* Left Column: Chart, Info, Depth (plus Market Trades & AMM Book tabs on mobile) */}
+          <section
+            data-tour="terminal-chart"
+            className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
+          >
+            {/* Primary MEXC underline tab bar */}
+            <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-line px-3.5">
+              <div className="flex h-full items-stretch gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {leftTabs.map((tabItem) => {
+                  const active = view === tabItem.id
+                  return (
+                    <button
+                      key={tabItem.id}
+                      type="button"
+                      onClick={() => setView(tabItem.id)}
+                      className={`relative flex shrink-0 items-center text-[12.5px] whitespace-nowrap transition-colors duration-150 ${
+                        active ? 'font-semibold text-ink' : 'font-medium text-black/45 hover:text-ink'
+                      }`}
+                    >
+                      {tabItem.label}
+                      {active && (
+                        <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink" />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2.5">
+                {view === 'chart' && (
+                  <span className="hidden font-mono text-[10px] text-black/40 2xl:inline">
+                    Drag to pan · Scroll to zoom
+                  </span>
+                )}
+                <span
+                  className={`hidden items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium sm:inline-flex ${
+                    wsConnected ? 'bg-up/10 text-up' : 'bg-wash text-mute'
                   }`}
                 >
-                  <span>Details</span>
-                  <ChevronDown
-                    className={`h-3 w-3 transition-transform duration-200 ${mobileInfoOpen ? 'rotate-180' : ''}`}
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'animate-blink bg-up' : 'bg-faint'}`}
                   />
-                </button>
+                  {wsConnected ? 'WS LIVE' : 'CONNECTING'}
+                </span>
               </div>
             </div>
 
-            {/* Desktop Key Stats (evenly spaced with crisp hairline dividers) */}
-            <dl className="hidden shrink-0 items-center divide-x divide-black/[0.07] lg:flex">
-              {[
-                ['Liquidity', activePool.liq],
-                ['Market cap', activePool.mcap],
-                ['24h volume', activePool.vol],
-              ].map(([k, v], idx) => (
-                <div key={k} className={idx === 0 ? 'pr-5' : idx === 2 ? 'pl-5' : 'px-5'}>
-                  <dt className="text-[10.5px] font-medium text-black/45">{k}</dt>
-                  <dd className="mt-0.5 font-mono text-[13.5px] font-semibold tracking-tight text-ink tabular">
-                    {v}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+              {/* Chart Sub-Toolbar: Timeframes, Price/MCap, P&L Overlay */}
+              {view === 'chart' && (
+                <div className="flex min-h-[38px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line/80 px-3.5 py-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-0.5">
+                      {['1s', '1m', '5m', '15m', '1h', '4h', '1d'].map((t) => {
+                        const activeTf = tf === t
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setTf(t)}
+                            className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition-colors duration-150 ${
+                              activeTf
+                                ? 'bg-black/[0.07] font-semibold text-ink'
+                                : 'text-black/45 hover:bg-black/[0.03] hover:text-ink'
+                            }`}
+                          >
+                            {t}
+                          </button>
+                        )
+                      })}
+                    </div>
 
-          {/* Mobile always-visible 3-column key stats strip */}
-          <dl
-            className={`grid grid-cols-3 divide-x divide-black/[0.06] border-t border-black/[0.06] bg-[#fafafa]/80 lg:hidden ${
-              mobileInfoOpen ? '' : 'rounded-b-2xl'
-            }`}
-          >
-            {[
-              ['Liquidity', activePool.liq],
-              ['Market cap', activePool.mcap],
-              ['24h vol', activePool.vol],
-            ].map(([k, v]) => (
-              <div key={k} className="px-3.5 py-2">
-                <dt className="text-[10px] font-medium text-black/45">{k}</dt>
-                <dd className="mt-0.5 truncate font-mono text-[12.5px] font-semibold tracking-tight text-ink tabular">
-                  {v}
-                </dd>
-              </div>
-            ))}
-          </dl>
+                    <span aria-hidden="true" className="hidden h-3.5 w-px bg-black/[0.1] sm:block" />
 
-          {/* Mobile collapsible details dropdown (secondary token info + Copy CA) */}
-          <AnimatePresence initial={false}>
-            {mobileInfoOpen && (
-              <motion.div
-                key="mobile-pair-details"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden lg:hidden"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-black/[0.06] bg-[#fafafa]/80 px-3.5 py-2.5 text-[11.5px] text-black/55">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                    <span className="max-w-[140px] truncate font-medium text-ink">{activePool.name}</span>
-                    <span aria-hidden="true" className="text-black/25">·</span>
-                    <a
-                      href={getDexTradeUrl(activePool)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                      className="inline-flex items-center gap-0.5 rounded bg-black/[0.05] px-1.5 py-[2px] font-medium text-ink"
-                    >
-                      <span>{activePool.dex}</span>
-                      <ArrowUpRight className="h-3 w-3 text-black/45" />
-                    </a>
-                    <span aria-hidden="true" className="text-black/25">·</span>
-                    <span className="tabular">{activePool.age} old</span>
+                    <div className="flex rounded-lg border border-black/[0.08] bg-[#fafafa] p-0.5">
+                      {(
+                        [
+                          { id: 'price', label: 'Price', disabled: false },
+                          { id: 'mcap', label: 'MCap', disabled: !canShowMcap },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={m.disabled}
+                          title={m.disabled ? 'Market cap unavailable for this pool' : `Chart by ${m.label}`}
+                          onClick={() => setMetric(m.id)}
+                          className={`rounded-[6px] px-2 py-0.5 text-[10.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
+                            effectiveMetric === m.id
+                              ? 'bg-white font-semibold text-ink shadow-xs'
+                              : 'text-black/45 hover:text-ink'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <button
                     type="button"
-                    onClick={copyContract}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/[0.09] bg-paper px-2.5 py-1 font-mono text-[10.5px] font-medium text-ink transition-colors hover:border-black/30"
+                    onClick={() => setShowPnlOverlay((v) => !v)}
+                    aria-pressed={showPnlOverlay}
+                    aria-label={showPnlOverlay ? 'Hide P&L overlay on chart' : 'Show P&L overlay on chart'}
+                    title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
+                    className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
+                      showPnlOverlay
+                        ? 'border-black/[0.12] bg-white text-ink hover:border-black/30'
+                        : 'border-transparent bg-black/[0.04] text-black/45 hover:text-ink'
+                    }`}
                   >
-                    {copiedCa ? (
-                      <>
-                        <Check className="h-3 w-3 text-up" />
-                        <span className="text-up">Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3 text-black/50" />
-                        <span>Copy CA</span>
-                      </>
+                    {showPnlOverlay ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                    <span>P&amp;L</span>
+                    {livePosition && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          livePosition.pnlSol >= 0 ? 'bg-up' : 'bg-down'
+                        }`}
+                      />
                     )}
                   </button>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+              )}
 
-        {/* Main 2-column workspace (mobile: Chart -> Trade Ticket -> Live Trades; desktop: Chart+Activity left, Trade Ticket right) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[auto_1fr] lg:items-start">
-          {/* Chart */}
-          <section
-            data-tour="terminal-chart"
-            className="min-w-0 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_10px_-6px_rgba(0,0,0,0.06)] lg:col-start-1 lg:row-start-1"
-          >
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line px-4 py-2.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Primary View Switcher: Chart vs Depth */}
-                  <div className="flex rounded-lg bg-[#f3f3f4] p-0.5">
-                    {(['chart', 'depth'] as const).map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setView(v)}
-                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors duration-150 ${
-                          view === v ? 'bg-ink text-paper shadow-xs' : 'text-black/50 hover:text-ink'
-                        }`}
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Metric Switcher: Price vs MCap */}
-                  {view === 'chart' && (
-                    <>
-                      <span aria-hidden="true" className="hidden h-4 w-px bg-black/[0.1] sm:block" />
-                      <div className="flex rounded-lg border border-black/[0.09] bg-white p-0.5">
-                        {(
-                          [
-                            { id: 'price', label: 'Price', disabled: false },
-                            { id: 'mcap', label: 'MCap', disabled: !canShowMcap },
-                          ] as const
-                        ).map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            disabled={m.disabled}
-                            title={m.disabled ? 'Market cap unavailable for this pool' : `Chart by ${m.label}`}
-                            onClick={() => setMetric(m.id)}
-                            className={`rounded-[6px] px-2 py-0.5 text-[11px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
-                              effectiveMetric === m.id
-                                ? 'bg-black/[0.07] font-semibold text-ink'
-                                : 'text-black/45 hover:text-ink'
-                            }`}
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-
-                  {/* TradingView-style bare inline timeframes */}
-                  {view === 'chart' && (
-                    <>
-                      <span aria-hidden="true" className="hidden h-4 w-px bg-black/[0.1] sm:block" />
-                      <div className="flex items-center gap-0.5">
-                        {['1s', '1m', '5m', '15m', '1h', '4h', '1d'].map((t) => {
-                          const activeTf = tf === t
-                          return (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setTf(t)}
-                              className={`relative rounded-md px-2 py-1 font-mono text-[11px] transition-colors duration-150 ${
-                                activeTf
-                                  ? 'bg-black/[0.06] font-semibold text-ink'
-                                  : 'text-black/45 hover:bg-black/[0.03] hover:text-ink'
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </>
-                  )}
-
-                  {/* P&L chart overlay toggle icon */}
-                  {view === 'chart' && (
-                    <>
-                      <span aria-hidden="true" className="hidden h-4 w-px bg-black/[0.1] sm:block" />
-                      <button
-                        type="button"
-                        onClick={() => setShowPnlOverlay((v) => !v)}
-                        aria-pressed={showPnlOverlay}
-                        aria-label={showPnlOverlay ? 'Hide P&L overlay on chart' : 'Show P&L overlay on chart'}
-                        title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
-                        className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
-                          showPnlOverlay
-                            ? 'border-black/[0.12] bg-white text-ink hover:border-black/30'
-                            : 'border-transparent bg-black/[0.04] text-black/45 hover:text-ink'
-                        }`}
-                      >
-                        {showPnlOverlay ? (
-                          <Eye className="h-3.5 w-3.5" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        )}
-                        <span>P&amp;L</span>
-                        {livePosition && (
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              livePosition.pnlSol >= 0 ? 'bg-up' : 'bg-down'
-                            }`}
-                          />
-                        )}
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                      wsConnected ? 'bg-up/10 text-up' : 'bg-wash text-mute'
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'animate-blink bg-up' : 'bg-faint'}`}
-                    />
-                    {wsConnected ? 'WS LIVE' : 'CONNECTING'}
-                  </span>
-                  {view === 'chart' && (
-                    <span className="hidden font-mono text-[10px] text-black/40 xl:inline">
-                      Drag to pan · Scroll to zoom
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className={view === 'chart' ? 'relative' : 'px-3 pt-3'}>
-                {view === 'chart' ? (
-                  <>
+              {/* Active Left View Body */}
+              {view === 'chart' ? (
+                <>
+                  <div className="relative flex-1">
                     <ProChart
                       candles={candles}
                       tf={tf}
                       metric={effectiveMetric}
                       supplyMultiplier={supplyMultiplier}
-                      height={420}
+                      height={430}
                       loadingMore={loadingMoreHistory}
                       hasMoreHistory={hasMoreHistory}
                       onLoadMoreHistory={loadMoreHistory}
@@ -720,62 +743,155 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                         <TrenchLoader size="md" label="Loading chart history" />
                       </div>
                     )}
-                  </>
-                ) : (
-                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={408} />
-                )}
-              </div>
-
-              <FlowBar buysH1={buysH1} sellsH1={sellsH1} />
+                  </div>
+                  <FlowBar buysH1={buysH1} sellsH1={sellsH1} />
+                </>
+              ) : view === 'trades' ? (
+                <MarketTradesPanel pool={activePool} hideHeader />
+              ) : view === 'info' ? (
+                <TokenInfoPanel
+                  pool={activePool}
+                  solPriceUsd={solPriceUsd}
+                  buysH1={buysH1}
+                  sellsH1={sellsH1}
+                />
+              ) : (
+                <div className="flex-1 p-3">
+                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={496} />
+                </div>
+              )}
             </section>
 
-          {/* Trade Ticket (directly below Chart on mobile, clean sticky right column on desktop) */}
-          <aside
-            data-tour="terminal-trade"
-            className="flex flex-col gap-4 lg:sticky lg:top-[72px] lg:col-start-2 lg:row-span-2 lg:row-start-1"
-          >
-            <TradePanel
-              key={activePool.poolAddress}
-              pool={activePool}
-              livePosition={livePosition}
-              externalCommand={tradeCommand}
-              onOrderChange={setOrderPreview}
-              onFill={(text, f) => {
-                setToast({ kind: 'fill', text })
-                setLastTradeEvent({
-                  seq: Date.now(),
-                  side: f.side,
-                  sol: f.sol,
-                  symbol: activePool.symbol,
-                  impactPct: f.impactPct,
-                  pnlSol: f.pnlSol,
-                  pnlPct: f.pnlPct,
-                })
-                if (f.market) {
-                  setView('chart')
-                }
-              }}
-              onTrap={(text) => setToast({ kind: 'trap', text })}
-              onHoneypot={(ev) => setHoneypotEvent(ev)}
-            />
-          </aside>
+            {/* Desktop Middle Column: Live Trades */}
+            {isDesktop && (
+              <section className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper">
+                <MarketTradesPanel pool={activePool} />
+              </section>
+            )}
 
-          {/* Live Trades / Positions / History + side-by-side Pool Health & Bots */}
-          <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
+            {/* Desktop Right Column: Buy & Sell Trade Ticket */}
+            {isDesktop && (
+              <aside
+                data-tour="terminal-trade"
+                className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
+              >
+                <TradePanel
+                  key={activePool.poolAddress}
+                  pool={activePool}
+                  livePosition={livePosition}
+                  externalCommand={tradeCommand}
+                  embedded
+                  onOrderChange={setOrderPreview}
+                  onFill={handleTradeFill}
+                  onTrap={(text) => setToast({ kind: 'trap', text })}
+                  onHoneypot={(ev) => setHoneypotEvent(ev)}
+                  onAutopsy={(trade) => setAutopsyTrade(trade)}
+                />
+              </aside>
+            )}
+        </div>
+
+        {/* Bottom Dock: Open Positions / Trade History / Bots on Left, Pool Health on Right */}
+        <div className="grid grid-cols-1 items-start gap-[5px] lg:grid-cols-[minmax(0,1fr)_308px] xl:grid-cols-[minmax(0,1fr)_328px] 2xl:grid-cols-[minmax(0,1fr)_342px]">
+          <div className="min-w-0">
             <ActivityTabs
               pool={activePool}
               onPick={pick}
+              onOpenAgents={() => onNavigate?.('agents')}
+              onInspectAutopsy={(trade) => setAutopsyTrade(trade)}
               onPositionClosed={(kind, text) => setToast({ kind, text })}
             />
-            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-              <div data-tour="terminal-health">
-                <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
-              </div>
-              <AgentsInPool pool={activePool} onOpenAgents={() => onNavigate?.('agents')} />
-            </div>
+          </div>
+          <div data-tour="terminal-health" className="min-w-0">
+            <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
           </div>
         </div>
       </main>
+
+      {/* MEXC-style Mobile Floating Bottom Buy / Sell Action Bar */}
+      {!isDesktop && (
+        <div
+          data-tour="terminal-trade"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-paper/95 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileTradeSheet('buy')}
+              className="flex h-11 items-center justify-center rounded-full bg-up text-[14px] font-semibold text-white shadow-xs transition-transform active:scale-[0.98]"
+            >
+              Buy
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTradeSheet('sell')}
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-down text-[14px] font-semibold text-white shadow-xs transition-transform active:scale-[0.98]"
+            >
+              <span>Sell</span>
+              {livePosition && (
+                <span className="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium tabular">
+                  {livePosition.valueSol.toFixed(1)}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MEXC-style Mobile Slide-Up Trade Bottom Sheet Dialog */}
+      <AnimatePresence>
+        {!isDesktop && mobileTradeSheet && (
+          <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden" role="dialog" aria-modal="true" aria-label={`Trade ${activePool.symbol}`}>
+            <motion.button
+              type="button"
+              aria-label="Close trade sheet"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileTradeSheet(null)}
+              className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-18px_48px_rgba(0,0,0,0.24)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {/* Centered drag handle + quiet close button */}
+              <div className="relative flex items-center justify-center pt-2.5 pb-1">
+                <span aria-hidden="true" className="h-1 w-10 rounded-full bg-black/15" />
+                <button
+                  type="button"
+                  onClick={() => setMobileTradeSheet(null)}
+                  aria-label="Close trade dialog"
+                  className="absolute top-2 right-3 grid h-7 w-7 place-items-center rounded-full text-black/40 transition-colors hover:bg-black/[0.06] hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <TradePanel
+                key={`${activePool.poolAddress}:${mobileTradeSheet}`}
+                pool={activePool}
+                livePosition={livePosition}
+                externalCommand={tradeCommand}
+                sheetMode
+                initialSide={mobileTradeSheet}
+                onOrderChange={setOrderPreview}
+                onFill={handleTradeFill}
+                onTrap={(text) => setToast({ kind: 'trap', text })}
+                onHoneypot={(ev) => {
+                  setMobileTradeSheet(null)
+                  setHoneypotEvent(ev)
+                }}
+                onAutopsy={(trade) => setAutopsyTrade(trade)}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Peeping Animated AI Coach docked to right screen edge + clickable chat */}
       <CoachConsole
@@ -787,7 +903,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
         position={livePosition}
         latestTrade={latestTrade}
         lastTradeEvent={lastTradeEvent}
-        suppressed={walkthroughActive}
+        suppressed={walkthroughActive || Boolean(mobileTradeSheet)}
         onAction={handleCoachAction}
       />
 
@@ -797,7 +913,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
       {/* 4-Axis AI Trade Autopsy & Shareable Trader DNA Card Modal */}
       <TradeAutopsyModal trade={autopsyTrade} onClose={() => setAutopsyTrade(null)} />
 
-      {/* Toast (docked bottom-left so it never collides with the peeping Coach on right) */}
+      {/* Toast (elevated above mobile floating Buy/Sell dock, docked bottom-left on desktop) */}
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -805,7 +921,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed bottom-4 left-4 z-40 flex max-w-sm items-start gap-3 rounded-xl p-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.28)] ${
+            className={`fixed right-3 bottom-20 left-3 z-40 flex max-w-sm items-start gap-3 rounded-xl p-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.28)] sm:right-auto lg:bottom-4 lg:left-4 ${
               toast.kind === 'trap' ? 'bg-down text-paper' : 'bg-ink text-paper'
             }`}
           >

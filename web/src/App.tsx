@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -48,7 +48,7 @@ function pageFromPath(pathname: string): Page {
 
 function ScrollToTop() {
   const { pathname, search } = useLocation()
-  useEffect(() => {
+  useLayoutEffect(() => {
     // When jumping directly to a selected arena from the landing page, Arenas handles scrolling to #arena-pools
     if (pathname.startsWith('/arenas') && new URLSearchParams(search).has('arena')) return
     window.scrollTo(0, 0)
