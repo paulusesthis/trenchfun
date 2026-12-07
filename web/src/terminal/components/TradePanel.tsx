@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Loader2, ShieldAlert, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronDown, Loader2, Pencil, ShieldAlert, SlidersHorizontal, Wallet } from 'lucide-react'
 
 import { useMarket } from '../../shared/context/MarketContext'
 import type { ClosedTrade, EnrichedPosition, LivePool } from '../../shared/api/trenchApi'
@@ -15,9 +15,39 @@ export type TradePanelCommand = {
 }
 
 const EASE = [0.22, 1, 0.36, 1] as const
+const DEFAULT_BUY_PRESETS: [number, number, number, number] = [0.1, 0.5, 1, 5]
+const BUY_PRESETS_KEY = 'trenchfun:buy_presets_v1'
+const SELL_PCT_PRESETS = [25, 50, 75, 100] as const
+
+function loadBuyPresets(): [number, number, number, number] {
+  try {
+    const raw = window.localStorage.getItem(BUY_PRESETS_KEY)
+    if (!raw) return DEFAULT_BUY_PRESETS
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.length === 4) {
+      const nums = parsed.map((v, idx) => {
+        const n = Number(v)
+        return Number.isFinite(n) && n > 0 && n <= 1000 ? Number(n.toFixed(3)) : DEFAULT_BUY_PRESETS[idx]
+      })
+      return [nums[0], nums[1], nums[2], nums[3]]
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_BUY_PRESETS
+}
+
+function saveBuyPresets(presets: [number, number, number, number]) {
+  try {
+    window.localStorage.setItem(BUY_PRESETS_KEY, JSON.stringify(presets))
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 /**
- * Light-native trade ticket wired to the live paper-trading engine and AI Coach actions.
+ * Axiom-inspired quick-swap panel wired to the live paper-trading engine and AI Coach.
+ * Buy is denominated in SOL with quick SOL presets; Sell is denominated in token quantity with % presets.
  */
 export function TradePanel({
   pool,
@@ -51,42 +81,78 @@ export function TradePanel({
   const position = livePosition ?? portfolio?.positions.find((p) => p.poolAddress === pool.poolAddress)
   const [side, setSide] = useState<'buy' | 'sell'>(initialSide)
   const [amount, setAmount] = useState(() =>
-    initialSide === 'sell' ? (position ? position.valueSol.toFixed(2) : '0') : '1',
+    initialSide === 'sell' ? (position ? fmtTokenInput(position.tokens) : '0') : '1',
   )
   const [slip, setSlip] = useState(5)
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [buyPresets, setBuyPresets] = useState<[number, number, number, number]>(() => loadBuyPresets())
+  const [editingPresets, setEditingPresets] = useState(false)
+  const [presetDrafts, setPresetDrafts] = useState<[string, string, string, string]>(() => [
+    String(DEFAULT_BUY_PRESETS[0]),
+    String(DEFAULT_BUY_PRESETS[1]),
+    String(DEFAULT_BUY_PRESETS[2]),
+    String(DEFAULT_BUY_PRESETS[3]),
+  ])
 
+  const openPresetEditor = () => {
+    setPresetDrafts([
+      String(buyPresets[0]),
+      String(buyPresets[1]),
+      String(buyPresets[2]),
+      String(buyPresets[3]),
+    ])
+    setEditingPresets(true)
+  }
+
+  const commitPresetEditor = () => {
+    const next = presetDrafts.map((raw, idx) => {
+      const n = parseFloat(raw)
+      if (!Number.isFinite(n) || n <= 0) return buyPresets[idx]
+      const clamped = Math.min(1000, Math.max(0.001, n))
+      return Number(clamped.toFixed(3))
+    }) as [number, number, number, number]
+    setBuyPresets(next)
+    saveBuyPresets(next)
+    setEditingPresets(false)
+  }
+
+  const isBuy = side === 'buy'
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
-  const sol = Math.max(0, parseFloat(amount) || 0)
+  const priceInSol = pool.price / solPx
+  const inputVal = Math.max(0, parseFloat(amount) || 0)
+  // Buy input is denominated in SOL; Sell input is denominated in token quantity
+  const sellTokens = isBuy ? 0 : inputVal
+  const sol = isBuy ? inputVal : sellTokens * priceInSol
   const reserveSol = Math.max(1, pool.reserveUsd / 2 / solPx)
   const impact = sol > 0 ? (sol / (reserveSol + sol)) * 100 : 0
-  const priceInSol = pool.price / solPx
-  const avg = pool.price * (1 + impact / 100)
-  const tokens = sol > 0 && priceInSol > 0 ? (sol / priceInSol) * (1 - impact / 100) : 0
+  const avg = isBuy ? pool.price * (1 + impact / 100) : pool.price * (1 - impact / 100)
+  const tokensOut = sol > 0 && priceInSol > 0 ? (sol / priceInSol) * (1 - impact / 100) * (1 - 0.0025) : 0
   const solOut = sol * (1 - impact / 100) * (1 - 0.0025)
   const blocked = impact > slip
   const impactTone =
     impact > 10
-      ? { text: 'text-down', bar: 'bg-down', dot: 'bg-down' }
+      ? { text: 'text-down', dot: 'bg-down' }
       : impact > 2
-        ? { text: 'text-caution', bar: 'bg-warn', dot: 'bg-warn' }
-        : { text: 'text-up', bar: 'bg-up', dot: 'bg-up' }
-  const isBuy = side === 'buy'
-  const maxSol = isBuy ? (portfolio?.balanceSol ?? 100) : (position?.valueSol ?? 0)
-  const sliderPct = maxSol > 0 ? Math.min(100, Math.max(0, Math.round((sol / maxSol) * 100))) : 0
+        ? { text: 'text-caution', dot: 'bg-warn' }
+        : { text: 'text-up', dot: 'bg-up' }
+  const maxBuySol = portfolio?.balanceSol ?? 100
+  const maxSellTokens = position?.tokens ?? 0
+  const overBalance = isBuy ? sol > maxBuySol + 0.0001 : position ? sellTokens > position.tokens * 1.0005 : false
 
-  const applyPct = useCallback(
+  const applyBuyPreset = useCallback((val: number) => {
+    setAmount(String(val))
+  }, [])
+
+  const applySellPct = useCallback(
     (pct: number) => {
-      if (maxSol <= 0 || pct <= 0) {
+      if (maxSellTokens <= 0 || pct <= 0) {
         setAmount('0')
         return
       }
-      const raw = (maxSol * pct) / 100
-      const decimals = raw < 1 ? 3 : 2
-      setAmount(String(Number(raw.toFixed(decimals))))
+      setAmount(fmtTokenInput((maxSellTokens * pct) / 100))
     },
-    [maxSol],
+    [maxSellTokens],
   )
 
   useEffect(() => {
@@ -95,7 +161,8 @@ export function TradePanel({
 
   const pickSide = (s: 'buy' | 'sell') => {
     setSide(s)
-    setAmount(s === 'buy' ? '1' : position ? position.valueSol.toFixed(2) : '0')
+    setEditingPresets(false)
+    setAmount(s === 'buy' ? String(buyPresets[2] ?? 1) : position ? fmtTokenInput(position.tokens) : '0')
   }
 
   useEffect(() => {
@@ -105,10 +172,10 @@ export function TradePanel({
       const k = e.key.toLowerCase()
       if (k === 'b') pickSide('buy')
       else if (k === 's') pickSide('sell')
-      else if (k === '1') applyPct(25)
-      else if (k === '2') applyPct(50)
-      else if (k === '3') applyPct(75)
-      else if (k === '4') applyPct(100)
+      else if (k === '1') (isBuy ? applyBuyPreset(buyPresets[0]) : applySellPct(SELL_PCT_PRESETS[0]))
+      else if (k === '2') (isBuy ? applyBuyPreset(buyPresets[1]) : applySellPct(SELL_PCT_PRESETS[1]))
+      else if (k === '3') (isBuy ? applyBuyPreset(buyPresets[2]) : applySellPct(SELL_PCT_PRESETS[2]))
+      else if (k === '4') (isBuy ? applyBuyPreset(buyPresets[3]) : applySellPct(SELL_PCT_PRESETS[3]))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -133,7 +200,7 @@ export function TradePanel({
               message: res.error || 'Honeypot triggered.',
             })
           } else {
-            onTrap?.(res.error || 'Order reverted.')
+            onTrap?.(res.error || 'Swap reverted.')
           }
         } else {
           onFill?.(res.message || `${execSide === 'buy' ? 'Bought' : 'Sold'} ${pool.symbol}.`, {
@@ -144,432 +211,382 @@ export function TradePanel({
             pnlSol: res.pnlSol,
             pnlPct: res.pnlPct,
           })
-          if (execSide === 'sell' && res.closedTrade?.autopsy) {
-            onAutopsy?.(res.closedTrade)
+          if (execSide === 'sell') {
+            setAmount('0')
+            if (res.closedTrade?.autopsy) {
+              onAutopsy?.(res.closedTrade)
+            }
           }
         }
       } catch (err) {
-        onTrap?.(err instanceof Error ? err.message : 'Trade execution failed.')
+        onTrap?.(err instanceof Error ? err.message : 'Swap execution failed.')
       } finally {
         setBusy(false)
       }
     },
-    [busy, executeTrade, onAutopsy, onFill, onHoneypot, onTrap, pool, position?.costSol, slip, solPx],
+    [busy, executeTrade, impact, onAutopsy, onFill, onHoneypot, onTrap, pool, position?.costSol, slip, solPx],
   )
 
   const submit = () => {
-    if (blocked || sol === 0) return
-    void runOrder(side, sol)
+    if (blocked || inputVal <= 0 || overBalance) return
+    if (isBuy) {
+      void runOrder('buy', sol)
+    } else if (position && position.tokens > 0) {
+      const sellRatio = Math.min(1, sellTokens / position.tokens)
+      // When selling >= 99.9% of holdings, pad slightly so live price ticks never leave dust
+      const execSol = sellRatio >= 0.999 ? Math.max(sol, position.valueSol * 1.005) : sol
+      void runOrder('sell', execSol)
+    }
   }
 
   const quickSellPct = useCallback(
     (pct: number) => {
       if (!position) return
-      const sellVal = Math.max(0.01, Number(((position.valueSol * pct) / 100).toFixed(3)))
+      const sellVal =
+        pct >= 100
+          ? Math.max(0.01, Number((position.valueSol * 1.005).toFixed(4)))
+          : Math.max(0.01, Number(((position.valueSol * pct) / 100).toFixed(4)))
       void runOrder('sell', sellVal, Math.max(slip, 15))
     },
     [position, runOrder, slip],
   )
 
-  // Execute one-click AI Coach or AMM Book commands (apply size/side or instant profit/stop exit)
+  // Execute one-click AI Coach commands (apply size/side or instant profit/stop exit)
   useEffect(() => {
     if (!externalCommand) return
     if (externalCommand.kind === 'set_size') {
-      setSide(externalCommand.side ?? 'buy')
-      setAmount(String(externalCommand.value))
+      const nextSide = externalCommand.side ?? 'buy'
+      setSide(nextSide)
+      if (nextSide === 'sell' && priceInSol > 0) {
+        setAmount(fmtTokenInput(externalCommand.value / priceInSol))
+      } else {
+        setAmount(String(externalCommand.value))
+      }
     } else if (externalCommand.kind === 'quick_sell') {
       quickSellPct(externalCommand.value)
     }
   }, [externalCommand?.seq])
 
   const solGradId = useId()
-  const usdEquivalent = sol * solPx
+  const usdEquivalent = isBuy ? sol * solPx : sellTokens * pool.price
+
+  const activeSellPct =
+    !isBuy && maxSellTokens > 0
+      ? SELL_PCT_PRESETS.find((pct) => Math.abs((sellTokens / maxSellTokens) * 100 - pct) < 1.2) ?? null
+      : null
 
   return (
     <div
       className={
         embedded || sheetMode
           ? 'flex h-full flex-col bg-paper text-ink'
-          : 'overflow-hidden rounded-2xl border border-black/[0.08] bg-paper text-ink shadow-[0_6px_24px_-14px_rgba(0,0,0,0.09)]'
+          : 'overflow-hidden rounded-[10px] border border-black/[0.08] bg-paper text-ink'
       }
     >
-      {/* Header: omitted in mobile bottom sheet, DEX Trade tab bar when embedded, or standalone coin header */}
-      {sheetMode ? null : embedded ? (
-        <div className="flex h-[42px] shrink-0 items-center justify-between gap-2 border-b border-line px-3.5">
-          <div className="flex h-full items-stretch gap-4">
-            <span className="relative flex items-center text-[12.5px] font-semibold text-ink">
-              Trade
-              <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink" />
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-md bg-black/[0.045] px-2 py-0.5 font-mono text-[10px] font-medium text-black/55 uppercase">
-              Market
-            </span>
-            <button
-              type="button"
-              onClick={() => setDetails((d) => !d)}
-              title="Adjust max slippage and fill settings"
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium transition-colors ${
-                blocked
-                  ? 'border-amber-400/60 bg-amber-50 text-amber-700'
-                  : details
-                    ? 'border-black/20 bg-black/[0.06] text-ink'
-                    : 'border-black/[0.08] bg-white text-black/55 hover:border-black/25 hover:text-ink'
-              }`}
-            >
-              <SlidersHorizontal className="h-2.5 w-2.5" />
-              {slip}%
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            {pool.imageUrl ? (
-              <img
-                src={pool.imageUrl}
-                alt={pool.symbol}
-                className="h-5 w-5 shrink-0 rounded-full border border-black/10 object-cover"
-              />
-            ) : (
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-[9px] font-bold text-paper">
-                {pool.symbol.slice(0, 2).toUpperCase()}
-              </span>
-            )}
-            <span className="truncate text-[13.5px] font-semibold tracking-tight">Trade {pool.symbol}</span>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-md bg-black/[0.045] px-2 py-0.5 font-mono text-[10px] font-medium text-black/55 uppercase">
-              Market
-            </span>
-            <button
-              type="button"
-              onClick={() => setDetails((d) => !d)}
-              title="Adjust max slippage and fill settings"
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium transition-colors ${
-                blocked
-                  ? 'border-amber-400/60 bg-amber-50 text-amber-700'
-                  : details
-                    ? 'border-black/20 bg-black/[0.06] text-ink'
-                    : 'border-black/[0.07] bg-white text-black/55 hover:border-black/20 hover:text-ink'
-              }`}
-            >
-              <SlidersHorizontal className="h-2.5 w-2.5" />
-              {slip}%
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-1 flex-col justify-between p-3.5 lg:p-4">
-        <div>
-          {/* MEXC-inspired emerald/coral segmented Buy / Sell pill */}
-          <div
-            role="tablist"
-            aria-label="Order side"
-            className="relative grid grid-cols-2 rounded-full bg-[#f3f3f4] p-1 text-[13px] font-semibold"
-          >
-            {(['buy', 'sell'] as const).map((s) => {
-              const active = side === s
-              const activeBg = s === 'buy' ? 'bg-up' : 'bg-down'
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => pickSide(s)}
-                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full py-2 capitalize transition-colors duration-150 ${
-                    active ? 'text-white' : 'text-black/50 hover:text-ink'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="trade-side-pill"
-                      transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                      className={`absolute inset-0 -z-10 rounded-full shadow-xs ${activeBg}`}
-                    />
-                  )}
-                  <span>{s}</span>
-                  <kbd
-                    className={`hidden rounded border px-1 font-sans text-[9px] leading-tight font-medium lg:inline ${
-                      active ? 'border-white/25 text-white/75' : 'border-current/15 opacity-50'
-                    }`}
-                  >
-                    {s === 'buy' ? 'B' : 'S'}
-                  </kbd>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Sheet mode compact Market + Slippage row right below the Buy/Sell pill */}
-          {sheetMode && (
-            <div className="mt-3 flex items-center justify-between gap-2 border-b border-line/70 pb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="relative pb-0.5 text-[12.5px] font-semibold text-ink">
-                  Market
-                  <span className="absolute inset-x-0 -bottom-[11px] h-[2px] rounded-full bg-ink" />
-                </span>
-                <span className="font-mono text-[11px] text-black/45">
-                  {pool.symbol}/SOL
-                </span>
-              </div>
+      <div className="flex flex-1 flex-col p-4">
+        {/* Axiom-style Buy / Sell segmented box */}
+        <div
+          role="tablist"
+          aria-label="Swap side"
+          className="grid grid-cols-2 rounded-[10px] border border-black/[0.11] bg-[#f1f3f6] p-[3px] text-[14px] font-semibold"
+        >
+          {(['buy', 'sell'] as const).map((s) => {
+            const active = side === s
+            const activeStyle =
+              s === 'buy'
+                ? 'bg-[#2fe3a0] text-[#0a0a0a] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                : 'bg-[#f24957] text-white shadow-[0_1px_2px_rgba(0,0,0,0.1)]'
+            return (
               <button
+                key={s}
                 type="button"
-                onClick={() => setDetails((d) => !d)}
-                title="Adjust max slippage and fill settings"
-                className={`flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
-                  blocked
-                    ? 'border-amber-400/60 bg-amber-50 text-amber-700'
-                    : details
-                      ? 'border-black/20 bg-black/[0.06] text-ink'
-                      : 'border-black/[0.08] bg-white text-black/55 hover:border-black/25 hover:text-ink'
+                role="tab"
+                aria-selected={active}
+                onClick={() => pickSide(s)}
+                className={`flex h-10 items-center justify-center rounded-[7px] capitalize tracking-[-0.01em] transition-colors duration-150 ${
+                  active ? activeStyle : 'font-medium text-ink/65 hover:text-ink'
                 }`}
               >
-                <SlidersHorizontal className="h-2.5 w-2.5" />
-                {slip}% slip
+                {s}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Balance pill strip (matching Axiom's crisp balance pill on the right) */}
+        <div className="mt-3.5 flex items-center justify-between gap-2">
+          <span className="font-mono text-[12px] font-normal text-black/50 tabular">
+            {usdEquivalent > 0
+              ? `≈ $${usdEquivalent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : '$0.00'}
+          </span>
+
+          <button
+            type="button"
+            disabled={isBuy ? maxBuySol <= 0 : maxSellTokens <= 0}
+            onClick={() => (isBuy ? applyBuyPreset(Number(maxBuySol.toFixed(2))) : applySellPct(100))}
+            title={isBuy ? 'Use max available SOL' : `Use max ${pool.symbol} balance`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.12] bg-[#fafafa] px-2.5 py-1 font-mono text-[12px] font-medium text-ink transition-colors hover:border-black/30 hover:bg-white disabled:opacity-40 tabular"
+          >
+            <Wallet className="h-3.5 w-3.5 text-black/50" />
+            {isBuy ? (
+              <>
+                <SolanaOfficialIcon gradId={`${solGradId}-bal`} size="xs" />
+                <span>{maxBuySol.toFixed(2)}</span>
+              </>
+            ) : (
+              <span className="max-w-[120px] truncate">
+                {position ? fmtQty(position.tokens) : '0'} {pool.symbol}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Axiom unified AMOUNT input box + attached 4-button quick preset row */}
+        <div className="mt-3 overflow-hidden rounded-[8px] border border-black/[0.12] bg-[#f7f8fa] transition-colors focus-within:border-ink/40 focus-within:bg-white">
+          <div className="flex items-center gap-3 px-3.5 py-2.5">
+            <label
+              htmlFor="trade-amount-input"
+              className="shrink-0 font-mono text-[11.5px] font-medium tracking-wider text-black/45 uppercase"
+            >
+              Amount
+            </label>
+            <input
+              id="trade-amount-input"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+              inputMode="decimal"
+              placeholder="0.0"
+              className="min-w-0 flex-1 bg-transparent font-mono text-[16px] leading-tight font-medium tracking-[-0.01em] text-ink tabular outline-none placeholder:text-black/30"
+            />
+            {isBuy ? (
+              <span className="flex shrink-0 items-center" title="SOL">
+                <SolanaOfficialIcon gradId={solGradId} size="sm" />
+              </span>
+            ) : (
+              <span className="flex shrink-0 items-center gap-1.5" title={pool.symbol}>
+                {pool.imageUrl ? (
+                  <img
+                    src={pool.imageUrl}
+                    alt={pool.symbol}
+                    className="h-4 w-4 shrink-0 rounded-full border border-black/15 object-cover"
+                  />
+                ) : (
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-[8px] font-semibold text-paper">
+                    {pool.symbol.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+                <span className="max-w-[64px] truncate font-mono text-[12px] font-medium text-ink">
+                  {pool.symbol}
+                </span>
+              </span>
+            )}
+          </div>
+
+          {/* Attached quick-buy (with inline pencil editor) / quick-sell preset buttons */}
+          {isBuy ? (
+            <div className="grid grid-cols-[1fr_1fr_1fr_1fr_36px] divide-x divide-black/[0.09] border-t border-black/[0.09] bg-white">
+              {editingPresets
+                ? presetDrafts.map((draft, idx) => (
+                    <input
+                      key={idx}
+                      value={draft}
+                      inputMode="decimal"
+                      aria-label={`Quick buy preset ${idx + 1}`}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/[^0-9.]/g, '')
+                        setPresetDrafts((prev) => {
+                          const next = [...prev] as [string, string, string, string]
+                          next[idx] = clean
+                          return next
+                        })
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          commitPresetEditor()
+                        } else if (e.key === 'Escape') {
+                          setEditingPresets(false)
+                        }
+                      }}
+                      className="min-w-0 bg-[#f7f8fa] py-2.5 text-center font-mono text-[12.5px] font-medium text-ink tabular outline-none focus:bg-[#2fe3a0]/15"
+                    />
+                  ))
+                : buyPresets.map((preset, idx) => {
+                    const active = Math.abs(inputVal - preset) < 0.0001
+                    return (
+                      <button
+                        key={`${idx}-${preset}`}
+                        type="button"
+                        onClick={() => applyBuyPreset(preset)}
+                        className={`py-2.5 font-mono text-[12.5px] font-medium transition-colors tabular ${
+                          active
+                            ? 'bg-[#2fe3a0]/22 text-ink'
+                            : 'text-ink/85 hover:bg-black/[0.035] hover:text-ink'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    )
+                  })}
+              <button
+                type="button"
+                onClick={() => (editingPresets ? commitPresetEditor() : openPresetEditor())}
+                title={editingPresets ? 'Save quick-buy presets' : 'Edit quick-buy presets'}
+                aria-label={editingPresets ? 'Save quick-buy presets' : 'Edit quick-buy presets'}
+                className={`grid place-items-center transition-colors ${
+                  editingPresets
+                    ? 'bg-[#2fe3a0]/25 text-ink hover:bg-[#2fe3a0]/40'
+                    : 'text-black/45 hover:bg-black/[0.04] hover:text-ink'
+                }`}
+              >
+                {editingPresets ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
               </button>
             </div>
-          )}
-
-          {/* Amount input well with live USD readout + Max button + Solana badge */}
-          <div className="mt-3.5">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <label htmlFor="trade-amount-input" className="font-medium text-black/50">
-                {isBuy ? 'Amount (SOL)' : 'Sell value (SOL)'}
-              </label>
-              <div className="flex items-center gap-1.5 font-mono text-black/50 tabular">
-                <span>
-                  {isBuy
-                    ? `Avail ${(portfolio?.balanceSol ?? 100).toFixed(2)} SOL`
-                    : `Hold ${position ? `${position.valueSol.toFixed(2)} SOL` : '0 SOL'}`}
-                </span>
-                <button
-                  type="button"
-                  disabled={maxSol <= 0}
-                  onClick={() => applyPct(100)}
-                  className="rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-ink transition-colors hover:bg-black/10 disabled:opacity-35"
-                >
-                  Max
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-1.5 flex items-center gap-2.5 rounded-xl border border-black/[0.08] bg-[#fafafa] px-3 py-2 transition-all focus-within:border-[#0a0a0a]/35 focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(10,10,10,0.04)]">
-              <div className="min-w-0 flex-1">
-                <input
-                  id="trade-amount-input"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                  inputMode="decimal"
-                  placeholder="0"
-                  className="w-full bg-transparent font-mono text-[20px] leading-tight font-semibold tracking-tight text-ink tabular outline-none placeholder:text-black/25"
-                />
-                <div className="mt-0.5 font-mono text-[10.5px] text-black/45 tabular">
-                  {sol > 0
-                    ? `≈ $${usdEquivalent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    : '$0.00'}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-black/[0.07] bg-white py-1 pr-2.5 pl-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                <SolanaBadgeIcon gradId={solGradId} />
-                <span className="font-mono text-[11.5px] font-semibold text-ink">SOL</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive 0% - 100% sizing slider */}
-          <div className="mt-3 px-0.5">
-            <div className="relative flex h-5 items-center">
-              <div className="h-1 w-full rounded-full bg-black/[0.08]" />
-              <div
-                className="pointer-events-none absolute left-0 h-1 rounded-full bg-ink transition-[width] duration-75"
-                style={{ width: `${sliderPct}%` }}
-              />
-              {[0, 25, 50, 75, 100].map((stop) => (
-                <span
-                  key={stop}
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border transition-colors ${
-                    sliderPct >= stop ? 'border-ink bg-ink' : 'border-black/15 bg-white'
-                  }`}
-                  style={{ left: `${stop}%` }}
-                />
-              ))}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow-[0_1px_4px_rgba(0,0,0,0.28)] transition-[left] duration-75"
-                style={{ left: `${sliderPct}%` }}
-              />
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={sliderPct}
-                disabled={maxSol <= 0}
-                onChange={(e) => applyPct(Number(e.target.value))}
-                aria-label={`${isBuy ? 'Buy' : 'Sell'} percentage of balance`}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-              />
-            </div>
-            <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular">
-              {[0, 25, 50, 75, 100].map((stop) => (
-                <button
-                  key={stop}
-                  type="button"
-                  disabled={maxSol <= 0}
-                  onClick={() => applyPct(stop)}
-                  className={`transition-colors disabled:opacity-40 ${
-                    sliderPct === stop ? 'font-semibold text-ink' : 'text-black/45 hover:text-ink'
-                  }`}
-                >
-                  {stop}%
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Clean output estimate row */}
-          <div className="mt-3.5 flex items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#fafafa] px-3 py-2.5">
-            <span className="text-[11px] font-medium text-black/50">Est. receive</span>
-            <span className="font-mono text-[13.5px] font-semibold text-ink tabular">
-              {isBuy ? `${fmtQty(tokens)} ${pool.symbol}` : `${solOut.toFixed(3)} SOL`}
-            </span>
-          </div>
-
-          {pool.risk === 'trap' && (
-            <p className="mt-2.5 flex gap-2 rounded-xl border border-down/25 bg-down/[0.07] px-3 py-2 text-[11px] leading-snug text-down">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              High-risk / honeypot signature detected. Buys fill, but sells will lock on chain.
-            </p>
-          )}
-          {blocked && sol > 0 && (
-            <p className="mt-2.5 rounded-xl border border-amber-400/40 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-700">
-              Impact exceeds your {slip}% slippage limit. Trade smaller or raise slippage in Details.
-            </p>
-          )}
-
-          {/* Primary execute CTA: minimalistic obsidian button with subtle emerald/coral touch */}
-          <button
-            type="button"
-            onClick={submit}
-            disabled={busy || sol === 0 || blocked || (!isBuy && !position)}
-            className="group relative mt-3.5 flex h-11 w-full items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#0b0b0d] px-4 text-[13px] font-semibold tracking-tight text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_1px_2px_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-[1px] hover:bg-[#151518] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_8px_18px_-12px_rgba(0,0,0,0.5)] active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:bg-[#0b0b0d] disabled:hover:shadow-none"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.09] to-transparent opacity-0 transition-all duration-500 ease-out group-hover:left-[120%] group-hover:opacity-100 group-disabled:hidden"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 bottom-0 h-px opacity-75"
-              style={{
-                background: isBuy
-                  ? 'linear-gradient(90deg, transparent, rgba(20, 241, 149, 0.75), transparent)'
-                  : 'linear-gradient(90deg, transparent, rgba(229, 56, 59, 0.8), transparent)',
-              }}
-            />
-
-            <span className="relative z-10 flex items-center gap-2">
-              {busy ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-white/80" />
-                  <span>Executing fill...</span>
-                </>
-              ) : !isBuy && !position ? (
-                <span className="text-white/75">No {pool.symbol} to sell</span>
-              ) : sol > 0 ? (
-                <>
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isBuy
-                        ? 'bg-[#14f195] shadow-[0_0_6px_rgba(20,241,149,0.85)]'
-                        : 'bg-[#ff5a5f] shadow-[0_0_6px_rgba(229,56,59,0.85)]'
-                    }`}
-                  />
-                  <span>
-                    {isBuy ? 'Buy' : 'Sell'} {pool.symbol}
-                  </span>
-                  <span
-                    className={`rounded-md bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] font-medium tabular ${
-                      isBuy ? 'text-[#14f195]' : 'text-[#ff7b7e]'
+          ) : (
+            <div className="grid grid-cols-4 divide-x divide-black/[0.09] border-t border-black/[0.09] bg-white">
+              {SELL_PCT_PRESETS.map((pct) => {
+                const active = activeSellPct === pct
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    disabled={maxSellTokens <= 0}
+                    onClick={() => applySellPct(pct)}
+                    className={`py-2.5 font-mono text-[12.5px] font-medium transition-colors tabular disabled:opacity-35 ${
+                      active
+                        ? 'bg-[#f24957]/14 text-down'
+                        : 'text-ink/85 hover:bg-black/[0.035] hover:text-ink'
                     }`}
                   >
-                    {fmtSolShort(sol)} SOL
-                  </span>
-                </>
-              ) : (
-                <span className="text-white/70">Enter amount</span>
-              )}
-            </span>
-          </button>
-
-          {/* Price impact & fill details strip */}
-          <button
-            type="button"
-            onClick={() => setDetails(!details)}
-            className="mt-2.5 flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-[11px] transition-colors duration-150 hover:bg-black/[0.03]"
-            aria-expanded={details}
-          >
-            <span className="flex items-center gap-1.5">
-              <span className={`h-1.5 w-1.5 rounded-full ${impactTone.dot}`} />
-              <span className="text-black/50">Price impact</span>
-              <span className={`font-mono font-semibold tabular ${impactTone.text}`}>{impact.toFixed(2)}%</span>
-            </span>
-            <span className="flex items-center gap-1 font-medium text-black/45">
-              Details
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${details ? 'rotate-180' : ''}`} />
-            </span>
-          </button>
-
-          {(details || impact > 2) && (
-            <div className="mt-1 px-1">
-              <div className="h-1 overflow-hidden rounded-full bg-black/[0.07]">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-200 ease-out ${impactTone.bar}`}
-                  style={{ width: `${Math.max(sol > 0 ? 5 : 0, Math.min(100, impact * 4))}%` }}
-                />
-              </div>
+                    {pct}%
+                  </button>
+                )
+              })}
             </div>
           )}
-
-          <AnimatePresence initial={false}>
-            {details && (
-              <motion.dl
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: EASE }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2 space-y-2 border-t border-black/[0.06] pt-2 text-[11px]">
-                  <Row k="Avg fill price" v={fmtPrice(avg)} />
-                  <Row k="Pool fee" v="0.25%" />
-                  <div className="flex items-center justify-between">
-                    <dt className="text-mute">Max slippage</dt>
-                    <dd className="flex gap-1">
-                      {[1, 5, 15, 30].map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setSlip(s)}
-                          className={`rounded-md px-2 py-0.5 font-mono transition-colors duration-150 ${
-                            slip === s ? 'bg-ink text-paper' : 'text-mute hover:text-ink'
-                          }`}
-                        >
-                          {s}%
-                        </button>
-                      ))}
-                    </dd>
-                  </div>
-                </div>
-              </motion.dl>
-            )}
-          </AnimatePresence>
         </div>
+
+        {/* Compact inline slippage & impact strip (Axiom-style single-line row) */}
+        <div className="mt-3.5 flex items-center justify-between gap-2 font-mono text-[12px] tabular">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDetails((d) => !d)}
+              aria-expanded={details}
+              title="Adjust slippage and swap details"
+              className={`inline-flex items-center gap-1 rounded-md px-1 py-0.5 font-medium transition-colors ${
+                blocked
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'text-ink/75 hover:bg-black/[0.04] hover:text-ink'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{slip}%</span>
+            </button>
+            <span aria-hidden="true" className="text-black/20">|</span>
+            <button
+              type="button"
+              onClick={() => setDetails((d) => !d)}
+              className="inline-flex items-center gap-1.5 font-medium text-ink/75 transition-colors hover:text-ink"
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${impactTone.dot}`} />
+              <span className={impactTone.text}>{impact.toFixed(2)}%</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-black/45 transition-transform duration-150 ${details ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
+
+          <span className="truncate text-black/50">
+            Est.{' '}
+            <span className="font-medium text-ink">
+              {isBuy ? `${fmtQty(tokensOut)} ${pool.symbol}` : `${solOut.toFixed(3)} SOL`}
+            </span>
+          </span>
+        </div>
+
+        {/* Expandable slippage presets & execution details */}
+        <AnimatePresence initial={false}>
+          {details && (
+            <motion.dl
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: EASE }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2.5 space-y-2 rounded-[8px] border border-black/[0.09] bg-[#f7f8fa] px-3 py-2.5 text-[12px]">
+                <Row k="Exec price" v={fmtPrice(avg)} />
+                <Row k="LP fee" v="0.25%" />
+                <div className="flex items-center justify-between">
+                  <dt className="text-black/50">Max slippage</dt>
+                  <dd className="flex gap-1">
+                    {[1, 5, 15, 30].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSlip(s)}
+                        className={`rounded-md px-2 py-0.5 font-mono text-[11.5px] font-medium transition-colors duration-150 ${
+                          slip === s ? 'bg-ink text-paper' : 'text-black/55 hover:text-ink'
+                        }`}
+                      >
+                        {s}%
+                      </button>
+                    ))}
+                  </dd>
+                </div>
+              </div>
+            </motion.dl>
+          )}
+        </AnimatePresence>
+
+        {/* Safety / validation callouts */}
+        {pool.risk === 'trap' && (
+          <p className="mt-3 flex gap-2 rounded-[8px] border border-down/25 bg-down/[0.07] px-3 py-2 text-[11.5px] leading-snug text-down">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            High-risk / honeypot signature detected. Buys fill, but sells will lock on chain.
+          </p>
+        )}
+        {overBalance && (
+          <p className="mt-3 rounded-[8px] border border-down/25 bg-down/[0.07] px-3 py-2 text-[11.5px] leading-snug text-down">
+            {isBuy
+              ? `Amount exceeds your ${maxBuySol.toFixed(2)} SOL balance.`
+              : `Amount exceeds your ${position ? fmtQty(position.tokens) : '0'} ${pool.symbol} balance.`}
+          </p>
+        )}
+        {blocked && sol > 0 && (
+          <p className="mt-3 rounded-[8px] border border-amber-400/45 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-800">
+            Impact exceeds your {slip}% slippage limit. Swap smaller or raise slippage.
+          </p>
+        )}
+
+        {/* Axiom-style full-pill primary CTA */}
+        <button
+          type="button"
+          onClick={submit}
+          disabled={busy || inputVal <= 0 || blocked || overBalance || (!isBuy && !position)}
+          className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold tracking-[-0.01em] transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 ${
+            isBuy
+              ? 'bg-[#2fe3a0] text-[#0a0a0a] hover:bg-[#22d693]'
+              : 'bg-[#f24957] text-white hover:bg-[#e13847]'
+          }`}
+        >
+          {busy ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Confirming swap...</span>
+            </>
+          ) : !isBuy && !position ? (
+            <span>No {pool.symbol} to sell</span>
+          ) : inputVal > 0 ? (
+            <span>
+              {isBuy ? 'Buy' : 'Sell'} {pool.symbol}
+            </span>
+          ) : (
+            <span>Enter amount</span>
+          )}
+        </button>
       </div>
     </div>
   )
@@ -578,33 +595,40 @@ export function TradePanel({
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-center justify-between">
-      <dt className="text-mute">{k}</dt>
-      <dd className="font-mono text-ink tabular">{v}</dd>
+      <dt className="text-black/50">{k}</dt>
+      <dd className="font-mono font-medium text-ink tabular">{v}</dd>
     </div>
   )
 }
 
 function fmtQty(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return '0'
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
   if (n >= 1_000) return Math.round(n).toLocaleString('en-US')
   return n.toFixed(n >= 1 ? 2 : 4)
 }
 
-function fmtSolShort(n: number) {
-  if (n >= 100) return n.toFixed(1)
+function fmtTokenInput(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return '0'
+  if (n >= 1_000) return String(Math.floor(n))
   if (n >= 1) return String(Number(n.toFixed(2)))
-  return String(Number(n.toFixed(3)))
+  if (n >= 0.001) return String(Number(n.toFixed(4)))
+  return String(Number(n.toFixed(6)))
 }
 
-function SolanaBadgeIcon({ gradId }: { gradId: string }) {
+/** Official Solana 3-bar gradient mark on a sleek black disc (matching WalletDrawer). */
+function SolanaOfficialIcon({ gradId, size = 'sm' }: { gradId: string; size?: 'xs' | 'sm' }) {
+  const outer = size === 'xs' ? 'h-4 w-4' : 'h-5 w-5'
+  const inner = size === 'xs' ? 'h-2 w-2' : 'h-2.5 w-2.5'
   return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a0a0a]">
-      <svg viewBox="0 0 397.7 311.7" className="h-2.5 w-2.5" aria-hidden="true">
+    <span className={`grid ${outer} shrink-0 place-items-center rounded-full bg-[#000000] ring-1 ring-black/10`}>
+      <svg viewBox="0 0 397.7 311.7" className={inner} fill="none" aria-hidden="true">
         <defs>
           <linearGradient id={gradId} x1="360.88" y1="351.46" x2="141.21" y2="-69.29" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#00FFA3" />
-            <stop offset="0.5" stopColor="#03E1FF" />
-            <stop offset="1" stopColor="#DC1FFF" />
+            <stop offset="0%" stopColor="#00FFA3" />
+            <stop offset="48%" stopColor="#03E1FF" />
+            <stop offset="100%" stopColor="#DC1FFF" />
           </linearGradient>
         </defs>
         <path

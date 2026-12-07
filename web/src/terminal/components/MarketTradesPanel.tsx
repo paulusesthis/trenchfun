@@ -1,13 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowUpRight } from 'lucide-react'
 
 import { trenchApi, type LivePool, type PoolTrade } from '../../shared/api/trenchApi'
 import { wsClient } from '../../shared/api/wsClient'
+import { TrenchLoader } from '../../shared/components/TrenchLoader'
 import { fmtPrice } from '../../shared/data/tokens'
 
-type TradeFilter = 'all' | 'buy' | 'sell'
+type TradeFilter = 'all' | 'buy' | 'sell' | 'whale'
+type TimeMode = 'age' | 'clock'
 
 const MAX_TRADES = 50
+const WHALE_SOL_THRESHOLD = 5
+const WHALE_USD_THRESHOLD = 500
+
+function isWhaleTrade(t: PoolTrade): boolean {
+  return t.sol >= WHALE_SOL_THRESHOLD || t.usd >= WHALE_USD_THRESHOLD
+}
 
 function fmtTradeClock(iso?: string): string {
   if (!iso) return '--:--:--'
@@ -18,6 +27,19 @@ function fmtTradeClock(iso?: string): string {
   const mm = String(d.getMinutes()).padStart(2, '0')
   const ss = String(d.getSeconds()).padStart(2, '0')
   return `${hh}:${mm}:${ss}`
+}
+
+function fmtTradeAge(iso: string | undefined, nowMs: number): string {
+  if (!iso) return '--'
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return '--'
+  const sec = Math.max(0, Math.floor((nowMs - ms) / 1000))
+  if (sec < 60) return `${sec}s`
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}m`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr}h`
+  return `${Math.floor(hr / 24)}d`
 }
 
 function fmtCompactUsd(v: number): string {
@@ -36,8 +58,9 @@ function fmtSolCell(v: number): string {
 }
 
 /**
- * Live chronological on-chain Solana swap tape with All / Buys / Sells filters
- * and proportional emerald/coral depth bars.
+ * Wide live on-chain Solana transaction table (Axiom / DexScreener style)
+ * with All / Buys / Sells / Whales filters, toggleable Age / Time column,
+ * whale swap highlights, proportional size bars, wallet & Solscan links.
  */
 export function MarketTradesPanel({
   pool,
@@ -47,8 +70,18 @@ export function MarketTradesPanel({
   hideHeader?: boolean
 }) {
   const [filter, setFilter] = useState<TradeFilter>('all')
+  const [timeMode, setTimeMode] = useState<TimeMode>('age')
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [trades, setTrades] = useState<PoolTrade[]>([])
   const [loading, setLoading] = useState(true)
+
+  // Tick relative ages every second while Age mode is active
+  useEffect(() => {
+    if (timeMode !== 'age') return
+    setNowMs(Date.now())
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000)
+    return () => window.clearInterval(id)
+  }, [timeMode])
 
   useEffect(() => {
     let active = true
@@ -70,6 +103,7 @@ export function MarketTradesPanel({
     const unsubscribe = wsClient.subscribe((event) => {
       if (event.type !== 'trade' || event.poolAddress.toLowerCase() !== target) return
       const incoming = event.trade
+      setNowMs(Date.now())
       setTrades((prev) => {
         if (incoming.txHash && prev.some((t) => t.txHash === incoming.txHash)) return prev
         return [incoming, ...prev].slice(0, MAX_TRADES)
@@ -85,8 +119,11 @@ export function MarketTradesPanel({
 
   const filteredTrades = useMemo(() => {
     if (filter === 'all') return trades
+    if (filter === 'whale') return trades.filter(isWhaleTrade)
     return trades.filter((t) => t.side === filter)
   }, [trades, filter])
+
+  const whaleCount = useMemo(() => trades.filter(isWhaleTrade).length, [trades])
 
   const maxTradeSol = useMemo(
     () => Math.max(...filteredTrades.map((t) => t.sol), 0.01),
@@ -102,28 +139,28 @@ export function MarketTradesPanel({
     [trades],
   )
 
+  const toggleTimeMode = () => setTimeMode((m) => (m === 'age' ? 'clock' : 'age'))
+
   return (
-    <div className="flex h-full min-w-0 flex-col bg-paper text-ink">
-      {/* Top tab header matching the left Chart/Info/Depth bar height (hidden when parent controls tab on mobile) */}
+    <div className="flex min-w-0 flex-col bg-paper text-ink">
       {!hideHeader && (
-        <div className="flex h-[42px] shrink-0 items-center justify-between gap-2 border-b border-line px-3">
-          <div className="flex h-full items-stretch">
-            <span className="relative flex items-center text-[12.5px] font-semibold text-ink">
-              Trades
-              <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink" />
-            </span>
-          </div>
+        <div className="flex h-[42px] shrink-0 items-center justify-between gap-2 border-b border-line px-4">
+          <span className="relative flex h-full items-center text-[12.5px] font-semibold text-ink">
+            Transactions
+            <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink" />
+          </span>
         </div>
       )}
 
-      {/* Filter sub-bar aligned with the Chart timeframe toolbar */}
-      <div className="flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-line/80 px-3">
+      {/* Filter bar + recent buy/sell volume summary */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 px-4 py-2">
         <div className="flex items-center gap-0.5 rounded-lg bg-[#f3f3f4] p-0.5">
           {(
             [
               { id: 'all', label: 'All' },
               { id: 'buy', label: 'Buys' },
               { id: 'sell', label: 'Sells' },
+              { id: 'whale', label: whaleCount > 0 ? `Whales (${whaleCount})` : 'Whales' },
             ] as const
           ).map((f) => {
             const active = filter === f.id
@@ -132,7 +169,7 @@ export function MarketTradesPanel({
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
-                className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                   active
                     ? f.id === 'buy'
                       ? 'bg-white text-up shadow-xs'
@@ -148,54 +185,162 @@ export function MarketTradesPanel({
           })}
         </div>
 
-        <span className="font-mono text-[10px] text-black/45 tabular">
-          {filteredTrades.length} swaps
-        </span>
+        <div className="flex items-center gap-3 font-mono text-[10.5px] tabular">
+          <span className="font-medium text-up">Buys {tapeBuySol.toFixed(1)} SOL</span>
+          <span aria-hidden="true" className="text-black/20">·</span>
+          <span className="font-medium text-down">Sells {tapeSellSol.toFixed(1)} SOL</span>
+          <span aria-hidden="true" className="hidden text-black/20 sm:inline">·</span>
+          <span className="hidden text-black/45 sm:inline">{filteredTrades.length} txns</span>
+        </div>
       </div>
 
-      {/* Column headers */}
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_58px] gap-1.5 border-b border-line/60 px-3 py-1.5 font-mono text-[10px] text-black/45">
+      {/* Desktop column headers */}
+      <div className="hidden shrink-0 grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] gap-2 border-b border-line/60 px-4 py-1.5 font-mono text-[10px] text-black/45 md:grid">
+        <span>Type</span>
         <span>Price (USD)</span>
-        <span className="text-right">Amount</span>
-        <span className="text-right">Time</span>
+        <span className="text-right">SOL</span>
+        <span className="text-right">USD</span>
+        <span className="text-right">Wallet</span>
+        <button
+          type="button"
+          onClick={toggleTimeMode}
+          title="Toggle between relative Age and clock Time"
+          className="text-right transition-colors hover:text-ink"
+        >
+          <span className={timeMode === 'age' ? 'font-semibold text-ink' : ''}>Age</span>
+          <span className="mx-0.5 text-black/25">/</span>
+          <span className={timeMode === 'clock' ? 'font-semibold text-ink' : ''}>Time</span>
+        </button>
       </div>
 
-      {/* Scrollable trade tape (scrollbar hidden) */}
-      <div className="min-h-[260px] flex-1 overflow-y-auto lg:h-[408px] lg:max-h-[408px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Mobile column headers */}
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_64px_62px] gap-1.5 border-b border-line/60 px-3.5 py-1.5 font-mono text-[10px] text-black/45 md:hidden">
+        <span>Price (USD)</span>
+        <span className="text-right">SOL</span>
+        <span className="text-right">USD</span>
+        <button
+          type="button"
+          onClick={toggleTimeMode}
+          className="text-right transition-colors hover:text-ink"
+        >
+          {timeMode === 'age' ? 'Age' : 'Time'}
+        </button>
+      </div>
+
+      {/* Scrollable transaction list (scrollbar hidden) */}
+      <div className="max-h-[360px] min-h-[240px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {loading && filteredTrades.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center px-3 font-mono text-[11px] text-mute">
-            Streaming swaps for {pool.symbol}...
+          <div className="flex min-h-[240px] items-center justify-center px-3">
+            <TrenchLoader size="sm" label="Loading transactions" />
           </div>
         ) : filteredTrades.length === 0 ? (
-          <div className="flex h-full min-h-[240px] items-center justify-center px-3 text-center font-mono text-[11px] text-mute">
-            Waiting for next {filter === 'all' ? 'swap' : filter} on {pool.symbol}...
+          <div className="flex min-h-[240px] items-center justify-center px-3 text-center font-mono text-[11px] text-mute">
+            {filter === 'whale'
+              ? `No whale swaps (>= ${WHALE_SOL_THRESHOLD} SOL) in recent feed yet.`
+              : `Waiting for next ${filter === 'all' ? 'txn' : filter} on ${pool.symbol}...`}
           </div>
         ) : (
-          <ul className="divide-y divide-black/[0.035]">
+          <ul className="divide-y divide-black/[0.04]">
             <AnimatePresence initial={false}>
               {filteredTrades.map((t) => {
                 const isBuy = t.side === 'buy'
-                const barPct = Math.min(100, Math.max(4, (t.sol / maxTradeSol) * 100))
-                const rowContent = (
+                const whale = isWhaleTrade(t)
+                const barPct = Math.min(100, Math.max(3, (t.sol / maxTradeSol) * 100))
+                const timeLabel = timeMode === 'age' ? fmtTradeAge(t.timestamp, nowMs) : fmtTradeClock(t.timestamp)
+
+                const desktopCells = (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-y-0 left-0 ${
+                        whale
+                          ? isBuy
+                            ? 'bg-up/[0.11]'
+                            : 'bg-down/[0.11]'
+                          : isBuy
+                            ? 'bg-up/[0.055]'
+                            : 'bg-down/[0.055]'
+                      }`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                    <span className="relative flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          isBuy ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
+                        }`}
+                      >
+                        {isBuy ? 'Buy' : 'Sell'}
+                      </span>
+                      {whale && (
+                        <span
+                          title={`Whale swap (${t.sol.toFixed(2)} SOL)`}
+                          className="inline-flex rounded bg-ink px-1 py-0.5 text-[8.5px] leading-none font-semibold tracking-wider text-paper uppercase"
+                        >
+                          Whale
+                        </span>
+                      )}
+                    </span>
+                    <span className={`relative truncate font-medium tabular ${isBuy ? 'text-up' : 'text-down'}`}>
+                      {fmtPrice(t.price)}
+                    </span>
+                    <span
+                      className={`relative text-right tabular ${
+                        whale ? 'font-semibold text-ink' : 'font-medium text-ink'
+                      }`}
+                    >
+                      {fmtSolCell(t.sol)}
+                    </span>
+                    <span className={`relative text-right tabular ${whale ? 'font-medium text-ink' : 'text-black/60'}`}>
+                      {fmtCompactUsd(t.usd)}
+                    </span>
+                    <span className="relative truncate text-right text-[10.5px] text-black/45">
+                      {t.wallet}
+                    </span>
+                    <span className="relative flex items-center justify-end gap-1 text-[10.5px] text-black/45 tabular">
+                      <span>{timeLabel}</span>
+                      {t.txHash && <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-70" />}
+                    </span>
+                  </>
+                )
+
+                const mobileCells = (
                   <>
                     <span
                       aria-hidden="true"
                       className={`pointer-events-none absolute inset-y-0 right-0 ${
-                        isBuy ? 'bg-up/[0.08]' : 'bg-down/[0.08]'
+                        whale
+                          ? isBuy
+                            ? 'bg-up/[0.12]'
+                            : 'bg-down/[0.12]'
+                          : isBuy
+                            ? 'bg-up/[0.07]'
+                            : 'bg-down/[0.07]'
                       }`}
                       style={{ width: `${barPct}%` }}
                     />
-                    <span className={`relative truncate font-medium tabular ${isBuy ? 'text-up' : 'text-down'}`}>
-                      {fmtPrice(t.price)}
+                    <span className="relative flex min-w-0 items-center gap-1">
+                      <span className={`truncate font-medium tabular ${isBuy ? 'text-up' : 'text-down'}`}>
+                        {fmtPrice(t.price)}
+                      </span>
+                      {whale && (
+                        <span className="shrink-0 rounded bg-ink px-1 py-[1px] text-[8px] leading-none font-semibold text-paper uppercase">
+                          W
+                        </span>
+                      )}
                     </span>
-                    <span className="relative text-right font-medium text-ink tabular">
+                    <span className={`relative text-right tabular ${whale ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>
                       {fmtSolCell(t.sol)}
                     </span>
+                    <span className="relative text-right text-[10.5px] text-black/55 tabular">
+                      {fmtCompactUsd(t.usd)}
+                    </span>
                     <span className="relative text-right text-[10px] text-black/45 tabular">
-                      {fmtTradeClock(t.timestamp)}
+                      {timeLabel}
                     </span>
                   </>
                 )
+
+                const whaleEdge = whale ? (isBuy ? 'border-l-2 border-l-up' : 'border-l-2 border-l-down') : ''
 
                 return (
                   <motion.li
@@ -203,27 +348,34 @@ export function MarketTradesPanel({
                     layout="position"
                     initial={{
                       opacity: 0,
-                      backgroundColor: isBuy ? 'rgba(20, 241, 149, 0.22)' : 'rgba(229, 56, 59, 0.16)',
+                      backgroundColor: isBuy ? 'rgba(20, 241, 149, 0.20)' : 'rgba(229, 56, 59, 0.15)',
                     }}
                     animate={{ opacity: 1, backgroundColor: 'rgba(0, 0, 0, 0)' }}
                     transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    className={whaleEdge}
                   >
                     {t.txHash ? (
                       <a
                         href={`https://solscan.io/tx/${t.txHash}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={`${isBuy ? 'Buy' : 'Sell'} ${t.sol.toFixed(3)} SOL (${fmtCompactUsd(t.usd)}) by ${t.wallet}`}
-                        className="relative grid grid-cols-[minmax(0,1fr)_64px_58px] items-center gap-1.5 px-3 py-[5px] font-mono text-[11px] transition-colors hover:bg-black/[0.03]"
+                        className="group block transition-colors hover:bg-black/[0.025]"
                       >
-                        {rowContent}
+                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] font-mono text-[11.5px] md:grid">
+                          {desktopCells}
+                        </div>
+                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[6px] font-mono text-[11px] md:hidden">
+                          {mobileCells}
+                        </div>
                       </a>
                     ) : (
-                      <div
-                        title={`${isBuy ? 'Buy' : 'Sell'} ${t.sol.toFixed(3)} SOL (${fmtCompactUsd(t.usd)}) by ${t.wallet}`}
-                        className="relative grid grid-cols-[minmax(0,1fr)_64px_58px] items-center gap-1.5 px-3 py-[5px] font-mono text-[11px]"
-                      >
-                        {rowContent}
+                      <div>
+                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] font-mono text-[11.5px] md:grid">
+                          {desktopCells}
+                        </div>
+                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[6px] font-mono text-[11px] md:hidden">
+                          {mobileCells}
+                        </div>
                       </div>
                     )}
                   </motion.li>
@@ -232,13 +384,6 @@ export function MarketTradesPanel({
             </AnimatePresence>
           </ul>
         )}
-      </div>
-
-      {/* Compact tape footer aligned with FlowBar */}
-      <div className="flex shrink-0 items-center justify-between border-t border-line px-3 py-2.5 font-mono text-[10px] tabular">
-        <span className="font-semibold text-up">B {tapeBuySol.toFixed(1)} SOL</span>
-        <span className="text-black/40">Recent tape</span>
-        <span className="font-semibold text-down">S {tapeSellSol.toFixed(1)} SOL</span>
       </div>
     </div>
   )
