@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CandlestickSeries,
   ColorType,
@@ -108,6 +108,7 @@ export function ProChart({
   metric,
   supplyMultiplier,
   height = 400,
+  dark = false,
   loadingMore = false,
   hasMoreHistory = true,
   onLoadMoreHistory,
@@ -124,6 +125,7 @@ export function ProChart({
   metric: ChartMetric
   supplyMultiplier: number
   height?: number
+  dark?: boolean
   loadingMore?: boolean
   hasMoreHistory?: boolean
   onLoadMoreHistory?: () => void
@@ -155,6 +157,7 @@ export function ProChart({
   const loadingMoreRef = useRef(loadingMore)
   const hasMoreRef = useRef(hasMoreHistory)
   const heightRef = useRef(height)
+  const darkRef = useRef(dark)
   const prevSeriesKeyRef = useRef<string>('')
   const prevScaleKeyRef = useRef<string>('')
   const prevCountRef = useRef<number>(0)
@@ -168,6 +171,7 @@ export function ProChart({
   loadingMoreRef.current = loadingMore
   hasMoreRef.current = hasMoreHistory
   heightRef.current = height
+  darkRef.current = dark
 
   const activeEntryPrice = position?.entryPrice ?? entryPrice ?? null
   const scaledEntryPrice =
@@ -257,41 +261,42 @@ export function ProChart({
     const el = containerRef.current
     if (!el) return
 
+    const isDark = darkRef.current
     const chart = createChart(el, {
       width: el.clientWidth,
       height: heightRef.current,
       layout: {
-        background: { type: ColorType.Solid, color: '#ffffff' },
-        textColor: '#6b6b6b',
+        background: { type: ColorType.Solid, color: isDark ? '#0e1016' : '#ffffff' },
+        textColor: isDark ? '#8a93a6' : '#6b6b6b',
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
         fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: '#f3f3f1' },
-        horzLines: { color: '#f3f3f1' },
+        vertLines: { color: isDark ? '#171b24' : '#f3f3f1' },
+        horzLines: { color: isDark ? '#171b24' : '#f3f3f1' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: 'rgba(10, 10, 10, 0.28)',
+          color: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(10, 10, 10, 0.28)',
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: '#0a0a0a',
+          labelBackgroundColor: isDark ? '#1f2533' : '#0a0a0a',
         },
         horzLine: {
-          color: 'rgba(10, 10, 10, 0.28)',
+          color: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(10, 10, 10, 0.28)',
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: '#0a0a0a',
+          labelBackgroundColor: isDark ? '#1f2533' : '#0a0a0a',
         },
       },
       rightPriceScale: {
-        borderColor: '#e7e7e5',
+        borderColor: isDark ? '#1e2432' : '#e7e7e5',
         scaleMargins: { top: 0.14, bottom: 0.22 },
       },
       timeScale: {
-        borderColor: '#e7e7e5',
+        borderColor: isDark ? '#1e2432' : '#e7e7e5',
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 6,
@@ -312,12 +317,12 @@ export function ProChart({
     })
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: '#14f195',
-      downColor: '#e5383b',
-      borderUpColor: '#0a9a58',
-      borderDownColor: '#c92a2d',
-      wickUpColor: '#0a9a58',
-      wickDownColor: '#c92a2d',
+      upColor: isDark ? '#2fe3a0' : '#14f195',
+      downColor: isDark ? '#f24957' : '#e5383b',
+      borderUpColor: isDark ? '#2fe3a0' : '#0a9a58',
+      borderDownColor: isDark ? '#f24957' : '#c92a2d',
+      wickUpColor: isDark ? '#2fe3a0' : '#0a9a58',
+      wickDownColor: isDark ? '#f24957' : '#c92a2d',
       lastValueVisible: true,
       priceLineVisible: true,
       priceLineStyle: LineStyle.Dashed,
@@ -417,6 +422,47 @@ export function ProChart({
     chart.applyOptions({ height })
     requestAnimationFrame(() => syncEntryOverlayRef.current())
   }, [height])
+
+  // Seamlessly re-theme chart canvas synchronously when toggling light / dark mode
+  useLayoutEffect(() => {
+    const chart = chartRef.current
+    const candleSeries = candleSeriesRef.current
+    if (!chart || !candleSeries) return
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: dark ? '#0e1016' : '#ffffff' },
+        textColor: dark ? '#8a93a6' : '#6b6b6b',
+      },
+      grid: {
+        vertLines: { color: dark ? '#171b24' : '#f3f3f1' },
+        horzLines: { color: dark ? '#171b24' : '#f3f3f1' },
+      },
+      crosshair: {
+        vertLine: {
+          color: dark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(10, 10, 10, 0.28)',
+          labelBackgroundColor: dark ? '#1f2533' : '#0a0a0a',
+        },
+        horzLine: {
+          color: dark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(10, 10, 10, 0.28)',
+          labelBackgroundColor: dark ? '#1f2533' : '#0a0a0a',
+        },
+      },
+      rightPriceScale: { borderColor: dark ? '#1e2432' : '#e7e7e5' },
+      timeScale: { borderColor: dark ? '#1e2432' : '#e7e7e5' },
+    })
+    candleSeries.applyOptions({
+      upColor: dark ? '#2fe3a0' : '#14f195',
+      downColor: dark ? '#f24957' : '#e5383b',
+      borderUpColor: dark ? '#2fe3a0' : '#0a9a58',
+      borderDownColor: dark ? '#f24957' : '#c92a2d',
+      wickUpColor: dark ? '#2fe3a0' : '#0a9a58',
+      wickDownColor: dark ? '#f24957' : '#c92a2d',
+    })
+    const el = containerRef.current
+    if (el && el.clientWidth > 0) {
+      chart.resize(el.clientWidth, el.clientHeight || height, true)
+    }
+  }, [dark])
 
   // Update time scale seconds visibility when timeframe changes
   useEffect(() => {
@@ -729,15 +775,21 @@ export function ProChart({
                 ? `${sign}$${absUsd >= 100 ? absUsd.toFixed(1) : absUsd.toFixed(2)}`
                 : null
             const pctLabel = `${position.pnlPct >= 0 ? '+' : ''}${position.pnlPct.toFixed(1)}%`
-            const toneBg = position.locked ? 'bg-down' : up ? 'bg-up' : 'bg-down'
+            const toneBg = position.locked
+              ? 'bg-down text-white'
+              : up
+                ? dark
+                  ? 'bg-[#2fe3a0] text-[#0a0a0a]'
+                  : 'bg-up text-white'
+                : 'bg-down text-white'
             const toneBorder = position.locked ? 'border-down/70' : up ? 'border-up/70' : 'border-down/70'
 
             return (
               <div
-                className={`inline-flex items-stretch overflow-hidden rounded-md border ${toneBorder} bg-paper font-mono text-[10.5px] leading-none shadow-[0_6px_18px_-8px_rgba(0,0,0,0.28)] tabular`}
+                className={`inline-flex items-stretch overflow-hidden rounded-md border ${toneBorder} bg-paper font-mono text-[10.5px] leading-none shadow-[0_6px_18px_-8px_rgba(0,0,0,0.34)] tabular`}
               >
                 {/* Real-time Gain / Loss segment */}
-                <span className={`flex items-center gap-1.5 px-2.5 py-1.5 font-semibold text-white ${toneBg}`}>
+                <span className={`flex items-center gap-1.5 px-2.5 py-1.5 font-semibold ${toneBg}`}>
                   {entryOverlay.clamped === 'top' && <ArrowUp className="h-2.5 w-2.5 opacity-85" />}
                   {entryOverlay.clamped === 'bottom' && <ArrowDown className="h-2.5 w-2.5 opacity-85" />}
                   {position.locked ? (
@@ -778,7 +830,9 @@ export function ProChart({
           <button
             onClick={jumpToLive}
             title="Jump to latest live candle"
-            className="mr-1 inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-medium text-paper shadow-sm transition-opacity hover:opacity-90"
+            className={`mr-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-medium shadow-sm transition-opacity hover:opacity-90 ${
+              dark ? 'border border-white/15 bg-[#161b26] text-white' : 'bg-ink text-paper'
+            }`}
           >
             <span>Live</span>
             <ArrowRight className="h-3 w-3 text-signal" />

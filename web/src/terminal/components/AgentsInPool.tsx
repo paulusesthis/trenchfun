@@ -80,7 +80,7 @@ export function AgentsInPool({
             <button
               type="button"
               onClick={onOpenAgents}
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-black/[0.1] px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-ink"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--t-border)] px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-ink"
             >
               All agents <ArrowUpRight className="h-3 w-3" />
             </button>

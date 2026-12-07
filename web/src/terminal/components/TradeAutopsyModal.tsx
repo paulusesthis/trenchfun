@@ -297,7 +297,7 @@ export function TradeAutopsyModal({
                       <span className="text-[10px] font-normal text-mute">/100</span>
                     </div>
                   </div>
-                  <span className="grid h-8 w-8 place-items-center rounded-xl bg-ink font-mono text-sm font-bold text-signal">
+                  <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0a0a0a] font-mono text-sm font-bold text-signal ring-1 ring-white/10">
                     {autopsy.grade}
                   </span>
                 </div>
@@ -313,8 +313,8 @@ export function TradeAutopsyModal({
 
             <div className="p-6">
               {/* Trader DNA strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-ink px-4 py-2.5 text-paper">
-                <span className="font-mono text-[10px] tracking-wider text-paper/65 uppercase">Trader DNA</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0a0a0a] px-4 py-2.5 text-white ring-1 ring-white/10">
+                <span className="font-mono text-[10px] tracking-wider text-white/65 uppercase">Trader DNA</span>
                 <span className="font-mono text-xs font-semibold text-signal">{autopsy.dnaTitle}</span>
               </div>
 
@@ -361,11 +361,11 @@ export function TradeAutopsyModal({
                 >
                   {downloaded ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-signal" /> Saved PNG Share Card
+                      <Check className="h-3.5 w-3.5 text-up" /> Saved PNG Share Card
                     </>
                   ) : (
                     <>
-                      <Download className="h-3.5 w-3.5 text-signal" /> Download Trader DNA Card
+                      <Download className="h-3.5 w-3.5 text-up" /> Download Trader DNA Card
                     </>
                   )}
                 </button>

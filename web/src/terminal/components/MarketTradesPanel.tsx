@@ -154,7 +154,7 @@ export function MarketTradesPanel({
 
       {/* Filter bar + recent buy/sell volume summary */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 px-4 py-2">
-        <div className="flex items-center gap-0.5 rounded-lg bg-[#f3f3f4] p-0.5">
+        <div className="flex items-center gap-0.5 rounded-lg bg-[var(--t-well-alt)] p-0.5">
           {(
             [
               { id: 'all', label: 'All' },
@@ -172,11 +172,11 @@ export function MarketTradesPanel({
                 className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                   active
                     ? f.id === 'buy'
-                      ? 'bg-white text-up shadow-xs'
+                      ? 'bg-paper text-up shadow-xs'
                       : f.id === 'sell'
-                        ? 'bg-white text-down shadow-xs'
-                        : 'bg-white text-ink shadow-xs'
-                    : 'text-black/45 hover:text-ink'
+                        ? 'bg-paper text-down shadow-xs'
+                        : 'bg-paper text-ink shadow-xs'
+                    : 'text-[var(--t-muted)] hover:text-ink'
                 }`}
               >
                 {f.label}
@@ -187,15 +187,15 @@ export function MarketTradesPanel({
 
         <div className="flex items-center gap-3 font-mono text-[10.5px] tabular">
           <span className="font-medium text-up">Buys {tapeBuySol.toFixed(1)} SOL</span>
-          <span aria-hidden="true" className="text-black/20">·</span>
+          <span aria-hidden="true" className="text-[var(--t-subtle)]">·</span>
           <span className="font-medium text-down">Sells {tapeSellSol.toFixed(1)} SOL</span>
-          <span aria-hidden="true" className="hidden text-black/20 sm:inline">·</span>
-          <span className="hidden text-black/45 sm:inline">{filteredTrades.length} txns</span>
+          <span aria-hidden="true" className="hidden text-[var(--t-subtle)] sm:inline">·</span>
+          <span className="hidden text-[var(--t-muted)] sm:inline">{filteredTrades.length} txns</span>
         </div>
       </div>
 
       {/* Desktop column headers */}
-      <div className="hidden shrink-0 grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] gap-2 border-b border-line/60 px-4 py-1.5 font-mono text-[10px] text-black/45 md:grid">
+      <div className="hidden shrink-0 grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] gap-2 border-b border-line/60 px-4 py-1.5 font-mono text-[10px] text-[var(--t-muted)] md:grid">
         <span>Type</span>
         <span>Price (USD)</span>
         <span className="text-right">SOL</span>
@@ -208,13 +208,13 @@ export function MarketTradesPanel({
           className="text-right transition-colors hover:text-ink"
         >
           <span className={timeMode === 'age' ? 'font-semibold text-ink' : ''}>Age</span>
-          <span className="mx-0.5 text-black/25">/</span>
+          <span className="mx-0.5 text-[var(--t-subtle)]">/</span>
           <span className={timeMode === 'clock' ? 'font-semibold text-ink' : ''}>Time</span>
         </button>
       </div>
 
       {/* Mobile column headers */}
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_64px_62px] gap-1.5 border-b border-line/60 px-3.5 py-1.5 font-mono text-[10px] text-black/45 md:hidden">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_64px_62px] gap-1.5 border-b border-line/60 px-3.5 py-1.5 font-mono text-[10px] text-[var(--t-muted)] md:hidden">
         <span>Price (USD)</span>
         <span className="text-right">SOL</span>
         <span className="text-right">USD</span>
@@ -240,7 +240,7 @@ export function MarketTradesPanel({
               : `Waiting for next ${filter === 'all' ? 'txn' : filter} on ${pool.symbol}...`}
           </div>
         ) : (
-          <ul className="divide-y divide-black/[0.04]">
+          <ul className="divide-y divide-[var(--t-border-soft)]">
             <AnimatePresence initial={false}>
               {filteredTrades.map((t) => {
                 const isBuy = t.side === 'buy'
@@ -290,13 +290,13 @@ export function MarketTradesPanel({
                     >
                       {fmtSolCell(t.sol)}
                     </span>
-                    <span className={`relative text-right tabular ${whale ? 'font-medium text-ink' : 'text-black/60'}`}>
+                    <span className={`relative text-right tabular ${whale ? 'font-medium text-ink' : 'text-[var(--t-muted)]'}`}>
                       {fmtCompactUsd(t.usd)}
                     </span>
-                    <span className="relative truncate text-right text-[10.5px] text-black/45">
+                    <span className="relative truncate text-right text-[10.5px] text-[var(--t-muted)]">
                       {t.wallet}
                     </span>
-                    <span className="relative flex items-center justify-end gap-1 text-[10.5px] text-black/45 tabular">
+                    <span className="relative flex items-center justify-end gap-1 text-[10.5px] text-[var(--t-muted)] tabular">
                       <span>{timeLabel}</span>
                       {t.txHash && <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-70" />}
                     </span>
@@ -331,10 +331,10 @@ export function MarketTradesPanel({
                     <span className={`relative text-right tabular ${whale ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>
                       {fmtSolCell(t.sol)}
                     </span>
-                    <span className="relative text-right text-[10.5px] text-black/55 tabular">
+                    <span className="relative text-right text-[10.5px] text-[var(--t-muted)] tabular">
                       {fmtCompactUsd(t.usd)}
                     </span>
-                    <span className="relative text-right text-[10px] text-black/45 tabular">
+                    <span className="relative text-right text-[10px] text-[var(--t-muted)] tabular">
                       {timeLabel}
                     </span>
                   </>
@@ -359,7 +359,7 @@ export function MarketTradesPanel({
                         href={`https://solscan.io/tx/${t.txHash}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="group block transition-colors hover:bg-black/[0.025]"
+                        className="group block transition-colors hover:bg-[var(--t-hover)]"
                       >
                         <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] font-mono text-[11.5px] md:grid">
                           {desktopCells}

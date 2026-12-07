@@ -77,7 +77,7 @@ export function TokenInfoPanel({
             <img
               src={pool.imageUrl}
               alt={pool.symbol}
-              className="h-9 w-9 shrink-0 rounded-full border border-black/[0.08] object-cover"
+              className="h-9 w-9 shrink-0 rounded-full border border-[var(--t-border)] object-cover"
             />
           ) : (
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink font-mono text-[11px] font-semibold text-paper">
@@ -89,7 +89,7 @@ export function TokenInfoPanel({
               <h2 className="text-[17px] leading-tight font-semibold tracking-tight text-ink">{pool.symbol}</h2>
               <RiskBadge pool={pool} />
             </div>
-            <div className="mt-0.5 truncate text-[12.5px] text-black/45">{pool.name}</div>
+            <div className="mt-0.5 truncate text-[12.5px] text-[var(--t-muted)]">{pool.name}</div>
           </div>
         </div>
 
@@ -98,20 +98,20 @@ export function TokenInfoPanel({
             href={getDexTradeUrl(pool)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-md border border-black/[0.09] bg-[#fafafa] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-black/25 hover:bg-white"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
           >
             <span>Open on {pool.dex}</span>
-            <ArrowUpRight className="h-3 w-3 text-black/45" />
+            <ArrowUpRight className="h-3 w-3 text-[var(--t-muted)]" />
           </a>
           {pool.baseTokenAddress && (
             <a
               href={`https://solscan.io/token/${pool.baseTokenAddress}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-black/[0.09] bg-[#fafafa] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-black/25 hover:bg-white"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
             >
               <span>Solscan</span>
-              <ArrowUpRight className="h-3 w-3 text-black/45" />
+              <ArrowUpRight className="h-3 w-3 text-[var(--t-muted)]" />
             </a>
           )}
         </div>
@@ -125,7 +125,7 @@ export function TokenInfoPanel({
           <dl className="mt-3.5 space-y-3">
             {fundamentals.map((row) => (
               <div key={row.label} className="flex items-center justify-between gap-4 text-[13px]">
-                <dt className="text-black/45">{row.label}</dt>
+                <dt className="text-[var(--t-muted)]">{row.label}</dt>
                 <dd className="font-mono font-medium text-ink tabular">{row.value}</dd>
               </div>
             ))}
@@ -141,15 +141,15 @@ export function TokenInfoPanel({
                 <button
                   type="button"
                   onClick={() => copyText('ca', pool.baseTokenAddress)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-black/[0.07] bg-[#fafafa] px-3.5 py-2.5 text-left transition-colors hover:border-black/20 hover:bg-white"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
                 >
                   <div className="min-w-0">
-                    <div className="text-[10.5px] text-black/45">Token Contract (CA)</div>
+                    <div className="text-[10.5px] text-[var(--t-muted)]">Token Contract (CA)</div>
                     <div className="mt-0.5 truncate font-mono text-[12px] font-medium text-ink">
                       {shortAddr(pool.baseTokenAddress)}
                     </div>
                   </div>
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-black/45">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--t-muted)]">
                     {copiedKey === 'ca' ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
                   </span>
                 </button>
@@ -158,22 +158,22 @@ export function TokenInfoPanel({
               <button
                 type="button"
                 onClick={() => copyText('pool', pool.poolAddress)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-black/[0.07] bg-[#fafafa] px-3.5 py-2.5 text-left transition-colors hover:border-black/20 hover:bg-white"
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
               >
                 <div className="min-w-0">
-                  <div className="text-[10.5px] text-black/45">DEX Pool Address</div>
+                  <div className="text-[10.5px] text-[var(--t-muted)]">DEX Pool Address</div>
                   <div className="mt-0.5 truncate font-mono text-[12px] font-medium text-ink">
                     {shortAddr(pool.poolAddress)}
                   </div>
                 </div>
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-black/45">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--t-muted)]">
                   {copiedKey === 'pool' ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
                 </span>
               </button>
             </div>
           </div>
 
-          <div className="rounded-lg border border-black/[0.06] bg-[#fafafa]/70 px-3.5 py-3 text-[12px] leading-relaxed text-black/55">
+          <div className="rounded-lg border border-[var(--t-border-soft)] bg-[var(--t-well)] px-3.5 py-3 text-[12px] leading-relaxed text-[var(--t-muted)]">
             Simulated swaps on <span className="font-medium text-ink">{pool.symbol}/SOL</span> model constant-product AMM
             slippage against live {pool.dex} liquidity ({reserveSol.toFixed(1)} SOL depth) with a 0.25% LP fee.
           </div>

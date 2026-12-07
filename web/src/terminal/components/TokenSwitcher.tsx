@@ -121,14 +121,14 @@ export function TokenSwitcher({
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="-ml-1.5 flex items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-black/[0.035]"
+        className="-ml-1.5 flex items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-[var(--t-hover)]"
         aria-expanded={open}
       >
         {current.imageUrl ? (
           <img
             src={current.imageUrl}
             alt={current.symbol}
-            className="h-7 w-7 shrink-0 rounded-full border border-black/[0.08] object-cover"
+            className="h-7 w-7 shrink-0 rounded-full border border-[var(--t-border)] object-cover"
           />
         ) : (
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-[10px] font-semibold text-paper">
@@ -140,7 +140,7 @@ export function TokenSwitcher({
             {current.symbol}
             <span className="font-medium text-ink/75">/SOL</span>
           </span>
-          <span className="max-w-[140px] truncate text-[11.5px] leading-tight text-black/45">
+          <span className="max-w-[140px] truncate text-[11.5px] leading-tight text-[var(--t-muted)]">
             {current.name}
           </span>
         </span>

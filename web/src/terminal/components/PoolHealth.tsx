@@ -116,7 +116,7 @@ export function PoolHealth({
   }
 
   return (
-    <div className="overflow-hidden rounded-[6px] border border-black/[0.07] bg-paper text-ink">
+    <div className="overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper text-ink">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <span className="text-[13px] font-semibold">Pool health</span>
         <span className={`font-mono text-[11px] font-medium tabular ${tone}`}>

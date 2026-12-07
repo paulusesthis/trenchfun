@@ -24,6 +24,7 @@ import { CoachConsole, type CoachAction, type CoachTradeEvent } from './componen
 type Props = {
   poolQuery?: string
   walkthroughActive?: boolean
+  dark?: boolean
   onNavigate?: (page: 'landing' | 'arenas' | 'terminal' | 'agents') => void
   onSelectPool?: (poolAddress: string) => void
 }
@@ -91,7 +92,7 @@ function useIsDesktop(): boolean {
   return isDesktop
 }
 
-export default function Terminal({ poolQuery, walkthroughActive = false, onNavigate, onSelectPool }: Props) {
+export default function Terminal({ poolQuery, walkthroughActive = false, dark = false, onNavigate, onSelectPool }: Props) {
   const { findPool, resolvePool, allPools, portfolio, loading, error, solPriceUsd, wsConnected, refresh } = useMarket()
   const [savedPoolQuery, setSavedPoolQuery] = useState<string | null>(() =>
     poolQuery ? null : readLastTerminalPool(),
@@ -366,7 +367,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
   if ((loading || resolving) && !pool) {
     return (
-      <div className="min-h-full bg-wash/50 px-4 py-16 text-center text-sm text-mute">
+      <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] px-4 py-16 text-center text-sm text-mute`}>
         {resolving ? 'Looking up live Solana pool on CoinGecko…' : 'Connecting to live CoinGecko Solana pools…'}
       </div>
     )
@@ -374,7 +375,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
   if (!pool) {
     return (
-      <div className="min-h-full bg-wash/50 px-4 py-20 text-center">
+      <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] px-4 py-20 text-center text-ink`}>
         <p className="text-base font-semibold text-down">
           {notFoundQuery ? 'Solana pool not found' : 'Live CoinGecko data unavailable'}
         </p>
@@ -544,10 +545,10 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   }
 
   return (
-    <div className="min-h-full bg-[#eff1f4] font-sans text-ink">
+    <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] font-sans text-ink transition-colors duration-200`}>
       <main className="mx-auto max-w-[1640px] space-y-[5px] p-[5px] pb-24 lg:pb-14">
         {/* Top Pair Header Panel (MEXC mobile split + desktop left-aligned flow) */}
-        <div className="rounded-[6px] border border-black/[0.04] bg-paper">
+        <div className="rounded-[6px] border border-[var(--t-border-soft)] bg-paper">
           <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5 lg:py-2.5">
             {/* Left-aligned MEXC flow: Pair Switcher | Divider | Price + % | Open Stats */}
             <div className="flex flex-col gap-3 lg:min-w-0 lg:flex-row lg:items-center lg:gap-6 xl:gap-7">
@@ -562,7 +563,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     onClick={copyContract}
                     title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
                     aria-label="Copy token contract address"
-                    className="grid h-7 w-7 place-items-center rounded-lg text-black/45 transition-colors hover:bg-black/[0.05] hover:text-ink"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
                   >
                     {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
@@ -570,17 +571,17 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               </div>
 
               {/* Single crisp MEXC vertical hairline separating pair identity from market data */}
-              <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-black/[0.09] lg:block" />
+              <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-[var(--t-border)] lg:block" />
 
               {/* Mobile MEXC 2-column split: colored Price/% on left, 2x2 stats on right */}
               <div className="flex items-start justify-between gap-4 lg:hidden">
                 <div className="min-w-0">
                   <div
-                    className={`inline-block rounded-md px-1 -ml-1 font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] transition-colors duration-300 tabular ${
+                    className={`-ml-1 inline-block rounded-md px-1 font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] transition-colors duration-300 tabular ${
                       priceFlash === 'up'
-                        ? 'bg-up/12 text-up'
+                        ? 'bg-up/15 text-up'
                         : priceFlash === 'down'
-                          ? 'bg-down/12 text-down'
+                          ? 'bg-down/15 text-down'
                           : up
                             ? 'text-up'
                             : 'text-down'
@@ -589,7 +590,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     {fmtPrice(activePool.price)}
                   </div>
                   <div className="mt-1.5 flex items-center gap-2 font-mono text-[11.5px] leading-tight tabular">
-                    <span className="text-black/45">{priceInSolLabel}</span>
+                    <span className="text-[var(--t-muted)]">{priceInSolLabel}</span>
                     <span className={`font-medium ${up ? 'text-up' : 'text-down'}`}>
                       {fmtChange(activePool.change)}
                     </span>
@@ -604,7 +605,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     ['Pool Age', activePool.age],
                   ].map(([k, v]) => (
                     <div key={k}>
-                      <dt className="text-[10px] leading-tight text-black/45">{k}</dt>
+                      <dt className="text-[10px] leading-tight text-[var(--t-muted)]">{k}</dt>
                       <dd className="mt-0.5 font-mono text-[11.5px] leading-tight font-medium text-ink tabular">
                         {v}
                       </dd>
@@ -619,9 +620,9 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                   <span
                     className={`-ml-1 rounded-md px-1 font-mono text-[21px] leading-tight font-semibold tracking-[-0.025em] transition-colors duration-300 tabular ${
                       priceFlash === 'up'
-                        ? 'bg-up/12 text-up'
+                        ? 'bg-up/15 text-up'
                         : priceFlash === 'down'
-                          ? 'bg-down/12 text-down'
+                          ? 'bg-down/15 text-down'
                           : 'text-ink'
                     }`}
                   >
@@ -635,7 +636,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     {fmtChange(activePool.change)}
                   </span>
                 </div>
-                <div className="mt-0.5 font-mono text-[11.5px] leading-tight text-black/45 tabular">
+                <div className="mt-0.5 font-mono text-[11.5px] leading-tight text-[var(--t-muted)] tabular">
                   {priceInSolLabel}
                 </div>
               </div>
@@ -649,7 +650,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                   { k: 'Pool Age', v: activePool.age, cls: 'hidden xl:block' },
                 ].map((stat) => (
                   <div key={stat.k} className={stat.cls}>
-                    <dt className="text-[11.5px] leading-tight font-normal text-black/45 whitespace-nowrap">
+                    <dt className="text-[11.5px] leading-tight font-normal text-[var(--t-muted)] whitespace-nowrap">
                       {stat.k}
                     </dt>
                     <dd className="mt-1 font-mono text-[13px] leading-tight font-medium text-ink whitespace-nowrap tabular">
@@ -668,17 +669,17 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-black/55 transition-colors hover:bg-black/[0.04] hover:text-ink"
+                className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
               >
                 <span>{activePool.dex}</span>
-                <ArrowUpRight className="h-3 w-3 text-black/40" />
+                <ArrowUpRight className="h-3 w-3 opacity-70" />
               </a>
               <button
                 type="button"
                 onClick={copyContract}
                 title={copiedCa ? 'Copied!' : `Copy CA: ${contractAddress}`}
                 aria-label="Copy token contract address"
-                className="grid h-7 w-7 place-items-center rounded-lg text-black/45 transition-colors hover:bg-black/[0.05] hover:text-ink"
+                className="grid h-7 w-7 place-items-center rounded-lg text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
               >
                 {copiedCa ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
               </button>
@@ -692,7 +693,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
           <div className="flex min-w-0 flex-col">
             <section
               data-tour="terminal-chart"
-              className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
+              className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
             >
             {/* Primary MEXC underline tab bar */}
             <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-line px-3.5">
@@ -705,7 +706,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                       type="button"
                       onClick={() => setView(tabItem.id)}
                       className={`relative flex shrink-0 items-center text-[12.5px] whitespace-nowrap transition-colors duration-150 ${
-                        active ? 'font-semibold text-ink' : 'font-medium text-black/45 hover:text-ink'
+                        active ? 'font-semibold text-ink' : 'font-medium text-[var(--t-muted)] hover:text-ink'
                       }`}
                     >
                       {tabItem.label}
@@ -719,7 +720,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
               <div className="flex shrink-0 items-center gap-2.5">
                 {view === 'chart' && (
-                  <span className="hidden font-mono text-[10px] text-black/40 2xl:inline">
+                  <span className="hidden font-mono text-[10px] text-[var(--t-muted)] 2xl:inline">
                     Drag to pan · Scroll to zoom
                   </span>
                 )}
@@ -750,8 +751,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                             onClick={() => setTf(t)}
                             className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition-colors duration-150 ${
                               activeTf
-                                ? 'bg-black/[0.07] font-semibold text-ink'
-                                : 'text-black/45 hover:bg-black/[0.03] hover:text-ink'
+                                ? 'bg-[var(--t-well-alt)] font-semibold text-ink'
+                                : 'text-[var(--t-muted)] hover:bg-[var(--t-hover)] hover:text-ink'
                             }`}
                           >
                             {t}
@@ -760,9 +761,9 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                       })}
                     </div>
 
-                    <span aria-hidden="true" className="hidden h-3.5 w-px bg-black/[0.1] sm:block" />
+                    <span aria-hidden="true" className="hidden h-3.5 w-px bg-[var(--t-border)] sm:block" />
 
-                    <div className="flex rounded-lg border border-black/[0.08] bg-[#fafafa] p-0.5">
+                    <div className="flex rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] p-0.5">
                       {(
                         [
                           { id: 'price', label: 'Price', disabled: false },
@@ -777,8 +778,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                           onClick={() => setMetric(m.id)}
                           className={`rounded-[6px] px-2 py-0.5 text-[10.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
                             effectiveMetric === m.id
-                              ? 'bg-white font-semibold text-ink shadow-xs'
-                              : 'text-black/45 hover:text-ink'
+                              ? 'bg-paper font-semibold text-ink shadow-xs'
+                              : 'text-[var(--t-muted)] hover:text-ink'
                           }`}
                         >
                           {m.label}
@@ -795,8 +796,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                     title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
                     className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
                       showPnlOverlay
-                        ? 'border-black/[0.12] bg-white text-ink hover:border-black/30'
-                        : 'border-transparent bg-black/[0.04] text-black/45 hover:text-ink'
+                        ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
+                        : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
                     }`}
                   >
                     {showPnlOverlay ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
@@ -822,6 +823,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                       metric={effectiveMetric}
                       supplyMultiplier={supplyMultiplier}
                       height={activeChartHeight}
+                      dark={dark}
                       loadingMore={loadingMoreHistory}
                       hasMoreHistory={hasMoreHistory}
                       onLoadMoreHistory={loadMoreHistory}
@@ -862,7 +864,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                 />
               ) : (
                 <div className="flex-1 p-3">
-                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} />
+                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} dark={dark} />
                 </div>
               )}
             </section>
@@ -886,21 +888,21 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                 aria-hidden="true"
                 className={`pointer-events-none absolute inset-x-1 top-1/2 h-[2px] -translate-y-1/2 rounded-full transition-colors ${
                   resizingChart
-                    ? 'bg-ink/30'
-                    : 'bg-transparent group-hover:bg-black/15 group-focus-visible:bg-ink/30'
+                    ? 'bg-ink/35'
+                    : 'bg-transparent group-hover:bg-[var(--t-border-strong)] group-focus-visible:bg-ink/35'
                 }`}
               />
               <span
                 aria-hidden="true"
                 className={`relative z-10 flex items-center gap-[3px] rounded-full px-2.5 py-0.5 transition-colors ${
-                  resizingChart ? 'bg-[#e3e6ec]' : 'group-hover:bg-[#e7e9ee]'
+                  resizingChart ? 'bg-[var(--t-well-alt)]' : 'group-hover:bg-[var(--t-well-alt)]'
                 }`}
               >
                 {[0, 1, 2].map((dot) => (
                   <span
                     key={dot}
                     className={`h-[3px] w-[3px] rounded-full transition-colors ${
-                      resizingChart ? 'bg-ink/70' : 'bg-black/25 group-hover:bg-black/55'
+                      resizingChart ? 'bg-ink/75' : 'bg-[var(--t-subtle)] group-hover:bg-[var(--t-muted)]'
                     }`}
                   />
                 ))}
@@ -922,7 +924,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             {isDesktop && (
               <aside
                 data-tour="terminal-trade"
-                className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
+                className="min-w-0 overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
               >
                 <TradePanel
                   key={activePool.poolAddress}
@@ -950,20 +952,20 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
       {!isDesktop && (
         <div
           data-tour="terminal-trade"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.08] bg-paper/95 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/95 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setMobileTradeSheet('buy')}
-              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15px] font-bold tracking-[-0.01em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15px] font-semibold tracking-[-0.01em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
             >
               Buy
             </button>
             <button
               type="button"
               onClick={() => setMobileTradeSheet('sell')}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15px] font-bold tracking-[-0.01em] text-white shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15px] font-semibold tracking-[-0.01em] text-white shadow-xs transition-transform active:scale-[0.98]"
             >
               <span>Sell</span>
               {livePosition && (
@@ -991,7 +993,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             <div
               aria-hidden="true"
               onClick={() => setMobileTradeSheet(null)}
-              className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+              className="absolute inset-0 bg-black/55 backdrop-blur-[1px]"
             />
             <motion.div
               initial={{ y: '100%' }}
@@ -999,16 +1001,16 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               exit={{ y: '100%' }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.18)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] border-t border-[var(--t-border)] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.28)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {/* Centered drag handle + quiet close button */}
               <div className="relative flex items-center justify-center pt-2.5 pb-1">
-                <span aria-hidden="true" className="h-1 w-10 rounded-full bg-black/15" />
+                <span aria-hidden="true" className="h-1 w-10 rounded-full bg-[var(--t-subtle)]" />
                 <button
                   type="button"
                   onClick={() => setMobileTradeSheet(null)}
                   aria-label="Close trade dialog"
-                  className="absolute top-2 right-3 grid h-7 w-7 place-items-center rounded-full text-black/40 transition-colors hover:bg-black/[0.06] hover:text-ink"
+                  className="absolute top-2 right-3 grid h-7 w-7 place-items-center rounded-full text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1063,8 +1065,12 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed right-3 bottom-20 left-3 z-40 flex max-w-sm items-start gap-3 rounded-xl p-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.28)] sm:right-auto lg:bottom-4 lg:left-4 ${
-              toast.kind === 'trap' ? 'bg-down text-paper' : 'bg-ink text-paper'
+            className={`fixed right-3 bottom-20 left-3 z-40 flex max-w-sm items-start gap-3 rounded-xl p-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.34)] sm:right-auto lg:bottom-4 lg:left-4 ${
+              toast.kind === 'trap'
+                ? 'bg-down text-white'
+                : dark
+                  ? 'border border-[var(--t-border-strong)] bg-[#141821] text-ink'
+                  : 'bg-ink text-paper'
             }`}
           >
             {toast.kind === 'trap' ? (
