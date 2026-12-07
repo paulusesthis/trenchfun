@@ -5,8 +5,9 @@ import { useMarket } from '../../shared/context/MarketContext'
 import type { ClosedTrade, EnrichedPosition, LivePool } from '../../shared/api/trenchApi'
 import { fmtPrice } from '../../shared/data/tokens'
 import { AgentsInPool } from './AgentsInPool'
+import { MarketTradesPanel } from './MarketTradesPanel'
 
-type Tab = 'positions' | 'history' | 'bots'
+type Tab = 'transactions' | 'positions' | 'history' | 'bots'
 
 function TokenAvatar({ src, symbol }: { src?: string | null; symbol: string }) {
   const [failed, setFailed] = useState(false)
@@ -94,12 +95,13 @@ export function ActivityTabs({
   const unrealizedSol = positions.reduce((acc, p) => acc + p.pnlSol, 0)
   const unrealizedUsd = unrealizedSol * solPx
 
-  const [tab, setTab] = useState<Tab>('positions')
+  const [tab, setTab] = useState<Tab>('transactions')
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: 'positions', label: 'Open Positions', count: positions.length },
-    { id: 'history', label: 'Trade History', count: closedTrades.length },
+    { id: 'transactions', label: 'Transactions' },
+    { id: 'positions', label: 'Holdings', count: positions.length },
+    { id: 'history', label: 'Txn History', count: closedTrades.length },
     { id: 'bots', label: `Bots in ${pool.symbol}` },
   ]
 
@@ -146,7 +148,7 @@ export function ActivityTabs({
   return (
     <div className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper text-ink">
       {/* Header tabs */}
-      <div className="flex items-center justify-between gap-4 overflow-x-auto border-b border-line pr-4">
+      <div className="flex items-center justify-between gap-4 overflow-x-auto overflow-y-hidden border-b border-line pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex">
           {tabs.map((t) => {
             const active = tab === t.id
@@ -155,8 +157,8 @@ export function ActivityTabs({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-4 py-3 text-[12.5px] whitespace-nowrap transition-colors duration-150 ${
-                  active ? 'border-ink font-semibold text-ink' : 'border-transparent text-mute hover:text-ink'
+                className={`relative flex items-center gap-1.5 px-4 py-3 text-[12.5px] whitespace-nowrap transition-colors duration-150 ${
+                  active ? 'font-semibold text-ink' : 'text-mute hover:text-ink'
                 }`}
               >
                 <span>{t.label}</span>
@@ -169,6 +171,7 @@ export function ActivityTabs({
                     {t.count}
                   </span>
                 )}
+                {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-ink" />}
               </button>
             )
           })}
@@ -189,12 +192,14 @@ export function ActivityTabs({
         )}
       </div>
 
-      {tab === 'positions' ? (
+      {tab === 'transactions' ? (
+        <MarketTradesPanel pool={pool} hideHeader />
+      ) : tab === 'positions' ? (
         positions.length === 0 ? (
           <div className="px-4 py-11 text-center">
-            <div className="text-[13px] font-medium text-ink">No open positions</div>
+            <div className="text-[13px] font-medium text-ink">No active holdings</div>
             <p className="mt-1 text-xs text-black/45">
-              Buy {pool.symbol} in the trade panel to track your live entry, value, and unrealized P&amp;L here.
+              Buy {pool.symbol} in the swap panel to track your live entry, value, and unrealized P&amp;L here.
             </p>
           </div>
         ) : (
@@ -392,9 +397,9 @@ export function ActivityTabs({
       ) : tab === 'history' ? (
         closedTrades.length === 0 ? (
           <div className="px-4 py-11 text-center">
-            <div className="text-[13px] font-medium text-ink">No closed trades yet</div>
+            <div className="text-[13px] font-medium text-ink">No closed transactions yet</div>
             <p className="mt-1 text-xs text-black/45">
-              Close a paper position to see realized P&amp;L and Pip&apos;s Trade Autopsy breakdown.
+              Close a holding to see realized P&amp;L and Pip&apos;s Autopsy breakdown.
             </p>
           </div>
         ) : (

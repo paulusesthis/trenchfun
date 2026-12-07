@@ -30,11 +30,13 @@ export function TokenInfoPanel({
   solPriceUsd,
   buysH1,
   sellsH1,
+  height = 520,
 }: {
   pool: LivePool
   solPriceUsd: number
   buysH1: number
   sellsH1: number
+  height?: number
 }) {
   const [copiedKey, setCopiedKey] = useState<'ca' | 'pool' | null>(null)
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
@@ -64,7 +66,10 @@ export function TokenInfoPanel({
   ]
 
   return (
-    <div className="subtle-scroll h-full min-h-[452px] overflow-y-auto bg-paper p-5 lg:h-[520px] lg:max-h-[520px] lg:p-6">
+    <div
+      style={{ height, maxHeight: height }}
+      className="subtle-scroll overflow-y-auto bg-paper p-5 lg:p-6"
+    >
       {/* Token Identity Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
         <div className="flex min-w-0 items-center gap-3">
@@ -169,8 +174,8 @@ export function TokenInfoPanel({
           </div>
 
           <div className="rounded-lg border border-black/[0.06] bg-[#fafafa]/70 px-3.5 py-3 text-[12px] leading-relaxed text-black/55">
-            Paper fills on <span className="font-medium text-ink">{pool.symbol}/SOL</span> simulate constant-product AMM
-            slippage against live {pool.dex} reserves ({reserveSol.toFixed(1)} SOL depth) with a 0.25% pool fee.
+            Simulated swaps on <span className="font-medium text-ink">{pool.symbol}/SOL</span> model constant-product AMM
+            slippage against live {pool.dex} liquidity ({reserveSol.toFixed(1)} SOL depth) with a 0.25% LP fee.
           </div>
         </div>
       </div>

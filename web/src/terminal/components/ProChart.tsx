@@ -20,6 +20,7 @@ import {
 import { ArrowDown, ArrowRight, ArrowUp, Loader2, Lock, Maximize2, Minus, Plus, X } from 'lucide-react'
 
 import type { OhlcvCandle } from '../../shared/api/trenchApi'
+import { fmtPrice } from '../../shared/data/tokens'
 
 export type ChartMetric = 'price' | 'mcap'
 
@@ -49,12 +50,7 @@ export function fmtMcapAxis(v: number): string {
 
 export function fmtChartPrice(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return '$0'
-  if (v >= 1000) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
-  if (v >= 1) return `$${v.toFixed(3)}`
-  if (v >= 0.01) return `$${v.toFixed(4)}`
-  if (v >= 0.0001) return `$${v.toFixed(6)}`
-  if (v >= 0.000001) return `$${v.toFixed(8)}`
-  return `$${v.toFixed(10)}`
+  return fmtPrice(v)
 }
 
 function fmtVolume(v: number): string {
@@ -158,6 +154,7 @@ export function ProChart({
   const loadMoreRef = useRef(onLoadMoreHistory)
   const loadingMoreRef = useRef(loadingMore)
   const hasMoreRef = useRef(hasMoreHistory)
+  const heightRef = useRef(height)
   const prevSeriesKeyRef = useRef<string>('')
   const prevScaleKeyRef = useRef<string>('')
   const prevCountRef = useRef<number>(0)
@@ -170,6 +167,7 @@ export function ProChart({
   loadMoreRef.current = onLoadMoreHistory
   loadingMoreRef.current = loadingMore
   hasMoreRef.current = hasMoreHistory
+  heightRef.current = height
 
   const activeEntryPrice = position?.entryPrice ?? entryPrice ?? null
   const scaledEntryPrice =
@@ -193,7 +191,7 @@ export function ProChart({
       return
     }
     const minY = 38
-    const maxY = Math.max(minY + 10, height - 42)
+    const maxY = Math.max(minY + 10, heightRef.current - 42)
     let clamped: 'none' | 'top' | 'bottom' = 'none'
     let y: number = Number(coord)
     if (y < minY) {
@@ -261,7 +259,7 @@ export function ProChart({
 
     const chart = createChart(el, {
       width: el.clientWidth,
-      height,
+      height: heightRef.current,
       layout: {
         background: { type: ColorType.Solid, color: '#ffffff' },
         textColor: '#6b6b6b',
@@ -410,6 +408,14 @@ export function ProChart({
       prevCountRef.current = 0
       prevFirstTimeRef.current = 0
     }
+  }, [])
+
+  // Smooth 60fps height resize without destroying or resetting the chart instance
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+    chart.applyOptions({ height })
+    requestAnimationFrame(() => syncEntryOverlayRef.current())
   }, [height])
 
   // Update time scale seconds visibility when timeframe changes

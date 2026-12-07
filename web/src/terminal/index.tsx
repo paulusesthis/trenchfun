@@ -3,16 +3,14 @@ import { ArrowUpRight, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldC
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
-import { TokenTicker } from '../shared/components/TokenTicker'
 import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { useMarket } from '../shared/context/MarketContext'
 import { trenchApi, type ClosedTrade, type EnrichedPosition, type OhlcvCandle, type PoolTrade } from '../shared/api/trenchApi'
 import { wsClient } from '../shared/api/wsClient'
-import { fmtPrice, fmtChange } from '../shared/data/tokens'
+import { fmtPrice, fmtPriceSol, fmtChange } from '../shared/data/tokens'
 import { getDexTradeUrl } from '../shared/utils/dexLinks'
 import { DepthChart } from './components/DepthChart'
 import { ProChart, type ChartMetric, type ProChartMarker } from './components/ProChart'
-import { MarketTradesPanel } from './components/MarketTradesPanel'
 import { TokenInfoPanel } from './components/TokenInfoPanel'
 import { TokenSwitcher } from './components/TokenSwitcher'
 import { TradePanel, type TradePanelCommand } from './components/TradePanel'
@@ -31,6 +29,28 @@ type Props = {
 }
 
 const LAST_TERMINAL_POOL_KEY = 'trenchfun:last_terminal_pool_v1'
+const CHART_HEIGHT_KEY = 'trenchfun:terminal_chart_height_v1'
+const DEFAULT_DESKTOP_CHART_H = 450
+const DEFAULT_MOBILE_CHART_H = 380
+
+function readSavedChartHeight(): number | null {
+  try {
+    const raw = window.localStorage.getItem(CHART_HEIGHT_KEY)
+    if (!raw) return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n >= 240 && n <= 780 ? Math.round(n) : null
+  } catch {
+    return null
+  }
+}
+
+function writeSavedChartHeight(h: number) {
+  try {
+    window.localStorage.setItem(CHART_HEIGHT_KEY, String(Math.round(h)))
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
 
 function readLastTerminalPool(): string | null {
   try {
@@ -117,8 +137,16 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   }, [pool?.poolAddress])
 
   const isDesktop = useIsDesktop()
+  const [chartHeight, setChartHeight] = useState<number>(() => {
+    const saved = readSavedChartHeight()
+    if (saved !== null) return saved
+    return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+      ? DEFAULT_DESKTOP_CHART_H
+      : DEFAULT_MOBILE_CHART_H
+  })
+  const [resizingChart, setResizingChart] = useState(false)
   const [tf, setTf] = useState('5m')
-  const [view, setView] = useState<'chart' | 'trades' | 'info' | 'depth'>('chart')
+  const [view, setView] = useState<'chart' | 'info' | 'depth'>('chart')
   const [mobileTradeSheet, setMobileTradeSheet] = useState<'buy' | 'sell' | null>(null)
   const [metric, setMetric] = useState<ChartMetric>('price')
   const [showPnlOverlay, setShowPnlOverlay] = useState(true)
@@ -128,6 +156,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false)
   const [hasMoreHistory, setHasMoreHistory] = useState(true)
   const [livePrice, setLivePrice] = useState<number | null>(null)
+  const [priceFlash, setPriceFlash] = useState<'up' | 'down' | null>(null)
+  const prevTickRef = useRef<{ pool: string; price: number } | null>(null)
   const [liveFlow, setLiveFlow] = useState<{ buysH1: number; sellsH1: number } | null>(null)
   const [latestTrade, setLatestTrade] = useState<PoolTrade | null>(null)
   const [orderPreview, setOrderPreview] = useState<{ sol: number; impact: number }>({ sol: 1, impact: 0 })
@@ -142,13 +172,12 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   const loadingMoreRef = useRef(false)
   const restReadyRef = useRef(false)
 
-  // Close mobile sheet & normalize desktop left-column tab when resizing to desktop
+  // Close mobile sheet cleanly when resizing up to desktop
   useEffect(() => {
     if (isDesktop) {
       setMobileTradeSheet(null)
-      if (view === 'trades') setView('chart')
     }
-  }, [isDesktop, view])
+  }, [isDesktop])
 
   // Escape dismisses mobile trade sheet cleanly & lock background scroll while open
   useEffect(() => {
@@ -181,12 +210,38 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
   // Reset per-pool live overrides when pool switches
   useEffect(() => {
     setLivePrice(null)
+    setPriceFlash(null)
+    prevTickRef.current = null
     setLiveFlow(null)
     setLatestTrade(null)
     setCopiedCa(false)
     setMobileTradeSheet(null)
     setTop10Pct(null)
   }, [pool?.poolAddress])
+
+  // Live price tick flash + live browser tab title while viewing a pool
+  const activeTickPrice = livePrice ?? pool?.price ?? 0
+  const activeTickPoolAddr = pool?.poolAddress ?? ''
+  const activeTickSymbol = pool?.symbol ?? ''
+
+  useEffect(() => {
+    if (!activeTickPoolAddr || !activeTickPrice || activeTickPrice <= 0) return
+    const prev = prevTickRef.current
+    prevTickRef.current = { pool: activeTickPoolAddr, price: activeTickPrice }
+    if (!prev || prev.pool !== activeTickPoolAddr || prev.price === activeTickPrice) return
+    setPriceFlash(activeTickPrice > prev.price ? 'up' : 'down')
+    const id = window.setTimeout(() => setPriceFlash(null), 460)
+    return () => window.clearTimeout(id)
+  }, [activeTickPoolAddr, activeTickPrice])
+
+  useEffect(() => {
+    if (!activeTickSymbol || !activeTickPrice || activeTickPrice <= 0) return
+    const prevTitle = document.title
+    document.title = `${fmtPrice(activeTickPrice)} · ${activeTickSymbol} | TrenchFun`
+    return () => {
+      document.title = prevTitle
+    }
+  }, [activeTickSymbol, activeTickPrice])
 
   // Fetch initial deep REST OHLCV history (300 bars) + subscribe to live CoinGecko WS (G2, G3, G5)
   useEffect(() => {
@@ -408,25 +463,65 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
   const priceInSol = activePool.price / solPx
-  const priceInSolLabel =
-    priceInSol >= 1
-      ? `${priceInSol.toFixed(3)} SOL`
-      : priceInSol >= 0.001
-        ? `${priceInSol.toFixed(5)} SOL`
-        : `${priceInSol.toFixed(7)} SOL`
+  const priceInSolLabel = fmtPriceSol(priceInSol)
 
-  const leftTabs = isDesktop
-    ? ([
-        { id: 'chart', label: 'Chart' },
-        { id: 'info', label: 'Info' },
-        { id: 'depth', label: 'Depth' },
-      ] as const)
-    : ([
-        { id: 'chart', label: 'Chart' },
-        { id: 'trades', label: 'Trades' },
-        { id: 'info', label: 'Info' },
-        { id: 'depth', label: 'Depth' },
-      ] as const)
+  const leftTabs = [
+    { id: 'chart', label: 'Chart' },
+    { id: 'info', label: 'Info' },
+    { id: 'depth', label: 'Depth' },
+  ] as const
+
+  const minChartH = isDesktop ? 260 : 240
+  const maxChartH = isDesktop ? 780 : 560
+  const activeChartHeight = Math.min(maxChartH, Math.max(minChartH, chartHeight))
+
+  const startChartResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const startY = e.clientY
+    const startH = activeChartHeight
+    let latestH = startH
+    setResizingChart(true)
+
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'row-resize'
+    document.body.style.userSelect = 'none'
+
+    const onMove = (ev: PointerEvent) => {
+      latestH = Math.min(maxChartH, Math.max(minChartH, Math.round(startH + (ev.clientY - startY))))
+      setChartHeight(latestH)
+    }
+
+    const onUp = () => {
+      setResizingChart(false)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+      writeSavedChartHeight(latestH)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  const resetChartHeight = () => {
+    const def = isDesktop ? DEFAULT_DESKTOP_CHART_H : DEFAULT_MOBILE_CHART_H
+    setChartHeight(def)
+    writeSavedChartHeight(def)
+  }
+
+  const handleResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      const delta = e.key === 'ArrowDown' ? 24 : -24
+      const next = Math.min(maxChartH, Math.max(minChartH, activeChartHeight + delta))
+      setChartHeight(next)
+      writeSavedChartHeight(next)
+    }
+  }
 
   const handleTradeFill = (
     text: string,
@@ -450,10 +545,6 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
 
   return (
     <div className="min-h-full bg-[#eff1f4] font-sans text-ink">
-      <div className="[&>div]:border-t-0 border-b border-black/[0.07]">
-        <TokenTicker onSelect={pick} />
-      </div>
-
       <main className="mx-auto max-w-[1640px] space-y-[5px] p-[5px] pb-24 lg:pb-14">
         {/* Top Pair Header Panel (MEXC mobile split + desktop left-aligned flow) */}
         <div className="rounded-[6px] border border-black/[0.04] bg-paper">
@@ -485,8 +576,14 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               <div className="flex items-start justify-between gap-4 lg:hidden">
                 <div className="min-w-0">
                   <div
-                    className={`font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] tabular ${
-                      up ? 'text-up' : 'text-down'
+                    className={`inline-block rounded-md px-1 -ml-1 font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] transition-colors duration-300 tabular ${
+                      priceFlash === 'up'
+                        ? 'bg-up/12 text-up'
+                        : priceFlash === 'down'
+                          ? 'bg-down/12 text-down'
+                          : up
+                            ? 'text-up'
+                            : 'text-down'
                     }`}
                   >
                     {fmtPrice(activePool.price)}
@@ -519,7 +616,15 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               {/* Desktop Hero price + bare inline 24h change + SOL sub-value */}
               <div className="hidden lg:block lg:shrink-0">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-[21px] leading-tight font-semibold tracking-[-0.025em] text-ink tabular">
+                  <span
+                    className={`-ml-1 rounded-md px-1 font-mono text-[21px] leading-tight font-semibold tracking-[-0.025em] transition-colors duration-300 tabular ${
+                      priceFlash === 'up'
+                        ? 'bg-up/12 text-up'
+                        : priceFlash === 'down'
+                          ? 'bg-down/12 text-down'
+                          : 'text-ink'
+                    }`}
+                  >
                     {fmtPrice(activePool.price)}
                   </span>
                   <span
@@ -581,13 +686,14 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
           </div>
         </div>
 
-        {/* 3-Column MEXC Side-by-Side Workspace on Desktop, Unified Tabbed Panel on Mobile */}
-        <div className="grid grid-cols-1 gap-[5px] lg:grid-cols-[minmax(0,1fr)_272px_308px] xl:grid-cols-[minmax(0,1fr)_294px_328px] 2xl:grid-cols-[minmax(0,1fr)_312px_342px]">
-          {/* Left Column: Chart, Info, Depth (plus Market Trades & AMM Book tabs on mobile) */}
-          <section
-            data-tour="terminal-chart"
-            className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
-          >
+        {/* 2-Column Axiom Workspace: Wide Chart + Tabbed Ledger on Left, Sticky Buy/Sell + Pool Health on Right */}
+        <div className="grid grid-cols-1 gap-[5px] lg:grid-cols-[minmax(0,1fr)_336px] lg:items-start xl:grid-cols-[minmax(0,1fr)_350px]">
+          {/* Left Column: Resizable Chart/Info/Depth stacked over Transactions/Holdings/History/Bots */}
+          <div className="flex min-w-0 flex-col">
+            <section
+              data-tour="terminal-chart"
+              className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper"
+            >
             {/* Primary MEXC underline tab bar */}
             <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-line px-3.5">
               <div className="flex h-full items-stretch gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -715,7 +821,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                       tf={tf}
                       metric={effectiveMetric}
                       supplyMultiplier={supplyMultiplier}
-                      height={430}
+                      height={activeChartHeight}
                       loadingMore={loadingMoreHistory}
                       hasMoreHistory={hasMoreHistory}
                       onLoadMoreHistory={loadMoreHistory}
@@ -746,30 +852,73 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                   </div>
                   <FlowBar buysH1={buysH1} sellsH1={sellsH1} />
                 </>
-              ) : view === 'trades' ? (
-                <MarketTradesPanel pool={activePool} hideHeader />
               ) : view === 'info' ? (
                 <TokenInfoPanel
                   pool={activePool}
                   solPriceUsd={solPriceUsd}
                   buysH1={buysH1}
                   sellsH1={sellsH1}
+                  height={activeChartHeight + 90}
                 />
               ) : (
                 <div className="flex-1 p-3">
-                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={496} />
+                  <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} />
                 </div>
               )}
             </section>
 
-            {/* Desktop Middle Column: Live Trades */}
-            {isDesktop && (
-              <section className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper">
-                <MarketTradesPanel pool={activePool} />
-              </section>
-            )}
+            {/* Axiom-style bottom drag-resize handle between Chart and Transactions */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize chart height"
+              aria-valuenow={activeChartHeight}
+              aria-valuemin={minChartH}
+              aria-valuemax={maxChartH}
+              tabIndex={0}
+              title="Drag to resize chart · Double-click to reset"
+              onPointerDown={startChartResize}
+              onDoubleClick={resetChartHeight}
+              onKeyDown={handleResizeKeyDown}
+              className="group relative flex h-2.5 w-full cursor-row-resize touch-none items-center justify-center select-none focus:outline-none"
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-1 top-1/2 h-[2px] -translate-y-1/2 rounded-full transition-colors ${
+                  resizingChart
+                    ? 'bg-ink/30'
+                    : 'bg-transparent group-hover:bg-black/15 group-focus-visible:bg-ink/30'
+                }`}
+              />
+              <span
+                aria-hidden="true"
+                className={`relative z-10 flex items-center gap-[3px] rounded-full px-2.5 py-0.5 transition-colors ${
+                  resizingChart ? 'bg-[#e3e6ec]' : 'group-hover:bg-[#e7e9ee]'
+                }`}
+              >
+                {[0, 1, 2].map((dot) => (
+                  <span
+                    key={dot}
+                    className={`h-[3px] w-[3px] rounded-full transition-colors ${
+                      resizingChart ? 'bg-ink/70' : 'bg-black/25 group-hover:bg-black/55'
+                    }`}
+                  />
+                ))}
+              </span>
+            </div>
 
-            {/* Desktop Right Column: Buy & Sell Trade Ticket */}
+            {/* Tabbed Bottom Ledger: Transactions | Holdings | Txn History | Bots */}
+            <ActivityTabs
+              pool={activePool}
+              onPick={pick}
+              onOpenAgents={() => onNavigate?.('agents')}
+              onInspectAutopsy={(trade) => setAutopsyTrade(trade)}
+              onPositionClosed={(kind, text) => setToast({ kind, text })}
+            />
+          </div>
+
+          {/* Right Column: Axiom Quick-Buy/Sell Card (desktop) + Pool Health */}
+          <div className="flex min-w-0 flex-col gap-[5px] lg:sticky lg:top-[64px]">
             {isDesktop && (
               <aside
                 data-tour="terminal-trade"
@@ -789,21 +938,10 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                 />
               </aside>
             )}
-        </div>
 
-        {/* Bottom Dock: Open Positions / Trade History / Bots on Left, Pool Health on Right */}
-        <div className="grid grid-cols-1 items-start gap-[5px] lg:grid-cols-[minmax(0,1fr)_308px] xl:grid-cols-[minmax(0,1fr)_328px] 2xl:grid-cols-[minmax(0,1fr)_342px]">
-          <div className="min-w-0">
-            <ActivityTabs
-              pool={activePool}
-              onPick={pick}
-              onOpenAgents={() => onNavigate?.('agents')}
-              onInspectAutopsy={(trade) => setAutopsyTrade(trade)}
-              onPositionClosed={(kind, text) => setToast({ kind, text })}
-            />
-          </div>
-          <div data-tour="terminal-health" className="min-w-0">
-            <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
+            <div data-tour="terminal-health" className="min-w-0">
+              <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
+            </div>
           </div>
         </div>
       </main>
@@ -818,20 +956,18 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
             <button
               type="button"
               onClick={() => setMobileTradeSheet('buy')}
-              className="flex h-11 items-center justify-center rounded-full bg-up text-[14px] font-semibold text-white shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15px] font-bold tracking-[-0.01em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
             >
               Buy
             </button>
             <button
               type="button"
               onClick={() => setMobileTradeSheet('sell')}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-down text-[14px] font-semibold text-white shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15px] font-bold tracking-[-0.01em] text-white shadow-xs transition-transform active:scale-[0.98]"
             >
               <span>Sell</span>
               {livePosition && (
-                <span className="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium tabular">
-                  {livePosition.valueSol.toFixed(1)}
-                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -841,14 +977,19 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
       {/* MEXC-style Mobile Slide-Up Trade Bottom Sheet Dialog */}
       <AnimatePresence>
         {!isDesktop && mobileTradeSheet && (
-          <div className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden" role="dialog" aria-modal="true" aria-label={`Trade ${activePool.symbol}`}>
-            <motion.button
-              type="button"
-              aria-label="Close trade sheet"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
+          <motion.div
+            key="mobile-trade-sheet"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, pointerEvents: 'none' }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Trade ${activePool.symbol}`}
+          >
+            <div
+              aria-hidden="true"
               onClick={() => setMobileTradeSheet(null)}
               className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
             />
@@ -856,8 +997,9 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-18px_48px_rgba(0,0,0,0.24)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.18)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {/* Centered drag handle + quiet close button */}
               <div className="relative flex items-center justify-center pt-2.5 pb-1">
@@ -889,7 +1031,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
                 onAutopsy={(trade) => setAutopsyTrade(trade)}
               />
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -931,7 +1073,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, onNavig
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
             )}
             <div className="text-xs leading-snug">
-              <div className="font-semibold">{toast.kind === 'trap' ? 'Order blocked / Honeypot' : 'Order filled'}</div>
+              <div className="font-semibold">{toast.kind === 'trap' ? 'Swap reverted / Honeypot' : 'Swap confirmed'}</div>
               <p className="mt-0.5 opacity-85">{toast.text}</p>
             </div>
             <button onClick={() => setToast(null)} aria-label="Dismiss" className="shrink-0 opacity-70 hover:opacity-100">
