@@ -46,24 +46,24 @@ export function HoneypotModal({
             className="w-full max-w-md overflow-hidden rounded-3xl border border-down/35 bg-paper text-ink shadow-[0_30px_80px_-24px_rgba(229,56,59,0.45)]"
           >
             {/* Dramatic red alert header */}
-            <div className="relative bg-down px-6 pt-6 pb-5 text-paper">
+            <div className="relative bg-down px-6 pt-6 pb-5 text-white">
               <button
                 onClick={onClose}
                 aria-label="Close honeypot alert"
-                className="absolute top-4 right-4 grid h-8 w-8 place-items-center rounded-full bg-paper/15 text-paper transition-colors hover:bg-paper/25"
+                className="absolute top-4 right-4 grid h-8 w-8 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
               >
                 <X className="h-4 w-4" />
               </button>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-paper/15 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider uppercase">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider uppercase">
                 <Lock className="h-3 w-3" />
                 Sell locked on chain
               </div>
               <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight">
                 HONEYPOT TRIGGERED
               </h2>
-              <p className="mt-1.5 text-sm leading-snug text-paper/90">
+              <p className="mt-1.5 text-sm leading-snug text-white/90">
                 You just saved{' '}
-                <span className="font-mono font-bold underline decoration-paper/50 underline-offset-2">
+                <span className="font-mono font-bold underline decoration-white/50 underline-offset-2">
                   {event.lockedSol.toFixed(2)} real SOL
                 </span>
                 {savedUsd > 0 ? ` (~$${savedUsd.toFixed(0)})` : ''} by learning this here.

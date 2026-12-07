@@ -30,11 +30,48 @@
   /* Warn as text on white */
   --color-caution: #9a5b00;
 
-  /* Terminal surfaces: cool midnight slate */
-  --color-void: #0d1117;
-  --color-panel: #151b24;
-  --color-rule: #252f3f;
-  --color-dim: #8b98ab;
+  /* Terminal surfaces: cool obsidian dark palette */
+  --color-void: #0c0e13;
+  --color-panel: #131720;
+  --color-rule: #1e2330;
+  --color-dim: #8b94a7;
+}
+
+:root {
+  --t-gutter: #eff1f4;
+  --t-surface: #ffffff;
+  --t-well: #f7f8fa;
+  --t-well-alt: #f1f3f6;
+  --t-hover: rgba(10, 10, 10, 0.04);
+  --t-border: rgba(10, 10, 10, 0.09);
+  --t-border-soft: rgba(10, 10, 10, 0.06);
+  --t-border-strong: rgba(10, 10, 10, 0.14);
+  --t-muted: rgba(10, 10, 10, 0.5);
+  --t-subtle: rgba(10, 10, 10, 0.32);
+}
+
+.terminal-dark {
+  --color-ink: #f2f4f8;
+  --color-paper: #0e1016;
+  --color-wash: #161a24;
+  --color-line: #1e2432;
+  --color-mute: #8a93a6;
+  --color-faint: #555e70;
+  --color-up: #2fe3a0;
+  --color-down: #f24957;
+  --color-caution: #fbbf24;
+
+  --t-gutter: #07080c;
+  --t-surface: #0e1016;
+  --t-well: #141821;
+  --t-well-alt: #181d28;
+  --t-hover: rgba(255, 255, 255, 0.055);
+  --t-border: rgba(255, 255, 255, 0.085);
+  --t-border-soft: rgba(255, 255, 255, 0.055);
+  --t-border-strong: rgba(255, 255, 255, 0.14);
+  --t-muted: rgba(235, 240, 250, 0.56);
+  --t-subtle: rgba(235, 240, 250, 0.34);
+  color-scheme: dark;
 }
 
 html, body {
@@ -68,6 +105,33 @@ button:not(:disabled) {
 }
 .subtle-scroll:hover::-webkit-scrollbar-thumb {
   background: rgba(10, 10, 10, 0.22);
+}
+.terminal-dark .subtle-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.terminal-dark .subtle-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+.terminal-dark .subtle-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26);
+}
+.terminal-dark .tf-chroma-red,
+.terminal-dark .tf-chroma-green {
+  mix-blend-mode: screen;
+}
+
+/* Freeze per-element CSS transitions during theme switch so borders and lines never lag */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Lightweight GPU-only crossfade between old and new theme frames */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
 }
 
 @keyframes ticker {

@@ -28,8 +28,8 @@ function GlitchMark({ size, tint }: { size: Size; tint?: string }) {
   const cfg = SIZE_MAP[size]
   return (
     <svg viewBox="0 0 24 24" fill="none" className={`${cfg.mark} shrink-0`} aria-hidden="true">
-      <path d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z" fill={tint ?? '#0a0a0a'} />
-      <path d="M9.1 8.3H13.1L10.4 19.5H6.4L9.1 8.3Z" fill={tint ?? '#0a0a0a'} />
+      <path d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z" fill={tint ?? 'var(--color-ink)'} />
+      <path d="M9.1 8.3H13.1L10.4 19.5H6.4L9.1 8.3Z" fill={tint ?? 'var(--color-ink)'} />
       <path d="M14.1 11.4H20.4L19.1 14.8H12.8L14.1 11.4Z" fill={tint ?? '#0ecb81'} />
     </svg>
   )

@@ -10,10 +10,12 @@ export function DepthChart({
   pool,
   solPriceUsd,
   height = 380,
+  dark = false,
 }: {
   pool: LivePool
   solPriceUsd: number
   height?: number
+  dark?: boolean
 }) {
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
   const R = Math.max(1, pool.reserveUsd / 2 / solPx)
@@ -33,16 +35,23 @@ export function DepthChart({
   const d2 = (R * (Math.sqrt(1.02) - 1)).toFixed(2)
   const d2b = (R * (1 - Math.sqrt(0.98))).toFixed(2)
 
+  const bidStroke = dark ? '#2fe3a0' : '#0a9a58'
+  const bidFill = dark ? 'rgba(47,227,160,0.14)' : 'rgba(10,154,88,0.12)'
+  const askStroke = dark ? '#f24957' : '#e5383b'
+  const askFill = dark ? 'rgba(242,73,87,0.14)' : 'rgba(229,56,59,0.10)'
+  const midStroke = dark ? '#4b5568' : '#a3a3a3'
+  const gridStroke = dark ? '#1e2432' : '#e7e7e5'
+
   return (
     <div className="relative w-full" style={{ height }}>
       <svg viewBox="0 0 400 200" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-        <path d={`M ${X(1)},200 L ${line(bids)} L ${X(1 - range)},200 Z`} fill="rgba(10,154,88,0.12)" />
-        <path d={`M ${line(bids)}`} fill="none" stroke="#0a9a58" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        <path d={`M ${X(1)},200 L ${line(asks)} L ${X(1 + range)},200 Z`} fill="rgba(229,56,59,0.10)" />
-        <path d={`M ${line(asks)}`} fill="none" stroke="#e5383b" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        <line x1={X(1)} x2={X(1)} y1="0" y2="200" stroke="#a3a3a3" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+        <path d={`M ${X(1)},200 L ${line(bids)} L ${X(1 - range)},200 Z`} fill={bidFill} />
+        <path d={`M ${line(bids)}`} fill="none" stroke={bidStroke} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <path d={`M ${X(1)},200 L ${line(asks)} L ${X(1 + range)},200 Z`} fill={askFill} />
+        <path d={`M ${line(asks)}`} fill="none" stroke={askStroke} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <line x1={X(1)} x2={X(1)} y1="0" y2="200" stroke={midStroke} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
         {[0.98, 1.02].map((p) => (
-          <line key={p} x1={X(p)} x2={X(p)} y1="0" y2="200" stroke="#e7e7e5" vectorEffect="non-scaling-stroke" />
+          <line key={p} x1={X(p)} x2={X(p)} y1="0" y2="200" stroke={gridStroke} vectorEffect="non-scaling-stroke" />
         ))}
       </svg>
 

@@ -26,6 +26,7 @@ export function TopNav({
   dark = false,
   wide = false,
   right,
+  mobileFooter,
 }: {
   current: Page
   onNavigate?: (page: Page) => void
@@ -33,6 +34,7 @@ export function TopNav({
   dark?: boolean
   wide?: boolean
   right?: React.ReactNode
+  mobileFooter?: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
 
@@ -78,7 +80,7 @@ export function TopNav({
     <header className={`sticky top-0 z-30 border-b backdrop-blur transition-colors duration-200 ${c.bar}`}>
       <div
         className={`relative mx-auto flex h-14 items-center justify-between gap-4 px-4 transition-[max-width] duration-200 sm:px-5 ${
-          wide ? 'max-w-[1400px]' : 'max-w-6xl'
+          wide ? 'max-w-[1640px]' : 'max-w-6xl'
         }`}
       >
         <div className="flex items-center gap-2.5">
@@ -182,7 +184,10 @@ export function TopNav({
             className="fixed inset-x-0 top-14 bottom-0 z-40 md:hidden"
           >
             {/* Soft backdrop */}
-            <div onClick={() => setOpen(false)} className="absolute inset-0 bg-ink/25 backdrop-blur-[2px]" />
+            <div
+              onClick={() => setOpen(false)}
+              className={`absolute inset-0 backdrop-blur-[2px] ${dark ? 'bg-black/55' : 'bg-ink/25'}`}
+            />
 
             {/* Floating curved menu card */}
             <motion.nav
@@ -190,9 +195,15 @@ export function TopNav({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="relative mx-3 mt-2.5 overflow-hidden rounded-3xl border border-line bg-paper p-3 text-ink shadow-[0_24px_60px_-20px_rgba(0,0,0,0.28)]"
+              className={`relative mx-3 mt-2.5 overflow-hidden rounded-3xl border p-3 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.38)] ${
+                dark ? 'border-rule bg-panel text-paper' : 'border-line bg-paper text-ink'
+              }`}
             >
-              <div className="px-2 pt-1 pb-2 font-mono text-[10px] font-medium tracking-[0.14em] text-mute uppercase">
+              <div
+                className={`px-2 pt-1 pb-2 font-mono text-[10px] font-medium tracking-[0.14em] uppercase ${
+                  dark ? 'text-dim' : 'text-mute'
+                }`}
+              >
                 Navigation
               </div>
 
@@ -208,29 +219,51 @@ export function TopNav({
                       transition={{ duration: 0.18, delay: idx * 0.04 }}
                       onClick={() => go(item.page)}
                       className={`group flex w-full items-center gap-3.5 rounded-2xl p-3 text-left transition-colors duration-150 ${
-                        active ? 'bg-ink text-paper' : 'hover:bg-wash'
+                        active
+                          ? dark
+                            ? 'bg-paper text-void'
+                            : 'bg-ink text-paper'
+                          : dark
+                            ? 'hover:bg-white/[0.06]'
+                            : 'hover:bg-wash'
                       }`}
                     >
                       <span
                         className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
-                          active ? 'bg-signal text-ink' : 'border border-line bg-paper text-ink'
+                          active
+                            ? 'bg-signal text-ink'
+                            : dark
+                              ? 'border border-rule bg-void text-paper'
+                              : 'border border-line bg-paper text-ink'
                         }`}
                       >
                         <Icon className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-semibold">{item.label}</div>
-                        <div className={`mt-0.5 truncate text-xs ${active ? 'text-paper/65' : 'text-mute'}`}>
+                        <div
+                          className={`mt-0.5 truncate text-xs ${
+                            active ? (dark ? 'text-void/70' : 'text-paper/65') : dark ? 'text-dim' : 'text-mute'
+                          }`}
+                        >
                           {item.desc}
                         </div>
                       </div>
                       <ArrowUpRight
-                        className={`h-4 w-4 shrink-0 ${active ? 'text-signal' : 'text-faint group-hover:text-ink'}`}
+                        className={`h-4 w-4 shrink-0 ${
+                          active ? 'text-signal' : dark ? 'text-dim group-hover:text-paper' : 'text-faint group-hover:text-ink'
+                        }`}
                       />
                     </motion.button>
                   )
                 })}
               </div>
+
+              {mobileFooter && (
+                <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>
+                  {mobileFooter}
+                </div>
+              )}
             </motion.nav>
           </motion.div>
         )}

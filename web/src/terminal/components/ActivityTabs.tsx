@@ -18,12 +18,12 @@ function TokenAvatar({ src, symbol }: { src?: string | null; symbol: string }) {
         alt={symbol}
         loading="lazy"
         onError={() => setFailed(true)}
-        className="h-8 w-8 shrink-0 rounded-full border border-black/[0.08] bg-paper object-cover"
+        className="h-8 w-8 shrink-0 rounded-full border border-[var(--t-border)] bg-paper object-cover"
       />
     )
   }
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-[#0a0a0a] font-mono text-[10px] font-semibold text-white">
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--t-border)] bg-ink font-mono text-[10px] font-semibold text-paper">
       {symbol.slice(0, 2).toUpperCase()}
     </span>
   )
@@ -146,7 +146,7 @@ export function ActivityTabs({
   }
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-[6px] border border-black/[0.04] bg-paper text-ink">
+    <div className="min-w-0 overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper text-ink">
       {/* Header tabs */}
       <div className="flex items-center justify-between gap-4 overflow-x-auto overflow-y-hidden border-b border-line pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex">
@@ -165,7 +165,7 @@ export function ActivityTabs({
                 {t.count != null && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium tabular ${
-                      active ? 'bg-black/[0.08] text-ink' : 'bg-black/[0.045] text-mute'
+                      active ? 'bg-[var(--t-well-alt)] text-ink' : 'bg-[var(--t-well)] text-mute'
                     }`}
                   >
                     {t.count}
@@ -179,12 +179,12 @@ export function ActivityTabs({
 
         {tab === 'positions' && positions.length > 0 && (
           <div className="hidden shrink-0 items-baseline gap-1.5 font-mono text-[11px] tabular sm:flex">
-            <span className="text-black/45">Unrealized</span>
+            <span className="text-[var(--t-muted)]">Unrealized</span>
             <span className={`font-semibold ${unrealizedSol >= 0 ? 'text-up' : 'text-down'}`}>
               {unrealizedSol >= 0 ? '+' : ''}
               {unrealizedSol.toFixed(3)} SOL
             </span>
-            <span className="text-[10.5px] text-black/40">
+            <span className="text-[10.5px] text-[var(--t-muted)]">
               {unrealizedUsd >= 0 ? '+' : '-'}
               {fmtUsdShort(unrealizedUsd)}
             </span>
@@ -198,14 +198,14 @@ export function ActivityTabs({
         positions.length === 0 ? (
           <div className="px-4 py-11 text-center">
             <div className="text-[13px] font-medium text-ink">No active holdings</div>
-            <p className="mt-1 text-xs text-black/45">
+            <p className="mt-1 text-xs text-[var(--t-muted)]">
               Buy {pool.symbol} in the swap panel to track your live entry, value, and unrealized P&amp;L here.
             </p>
           </div>
         ) : (
-          <div className="bg-white">
+          <div className="bg-paper">
             {/* Minimal column header on desktop */}
-            <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1.05fr)_minmax(0,1fr)_auto] items-center gap-3 border-b border-black/[0.06] px-4 py-2 text-[10.5px] font-medium text-black/40 md:grid">
+            <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1.05fr)_minmax(0,1fr)_auto] items-center gap-3 border-b border-[var(--t-border-soft)] px-4 py-2 text-[10.5px] font-medium text-[var(--t-muted)] md:grid">
               <span>Asset</span>
               <span className="text-right">Value</span>
               <span className="text-right">Entry / Mark</span>
@@ -213,7 +213,7 @@ export function ActivityTabs({
               <span className="w-[104px] text-right">Exit</span>
             </div>
 
-            <div className="divide-y divide-black/[0.06]">
+            <div className="divide-y divide-[var(--t-border-soft)]">
               {positions.map((p) => {
                 const up = p.pnlSol >= 0
                 const active = p.poolAddress === pool.poolAddress
@@ -239,7 +239,7 @@ export function ActivityTabs({
                       }
                     }}
                     className={`cursor-pointer px-4 py-3 transition-colors duration-150 ${
-                      active ? 'bg-black/[0.018]' : 'hover:bg-black/[0.018]'
+                      active ? 'bg-[var(--t-hover)]' : 'hover:bg-[var(--t-hover)]'
                     }`}
                   >
                     {/* Desktop flat institutional ledger row */}
@@ -264,7 +264,7 @@ export function ActivityTabs({
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 truncate font-mono text-[10.5px] text-black/45 tabular">
+                          <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--t-muted)] tabular">
                             {fmtQty(p.tokens)} {p.symbol}
                             {age ? ` · ${age}` : ''}
                           </div>
@@ -274,13 +274,13 @@ export function ActivityTabs({
                       {/* Value */}
                       <div className="text-right font-mono tabular">
                         <div className="text-[12.5px] font-semibold text-ink">{p.valueSol.toFixed(3)} SOL</div>
-                        <div className="mt-0.5 text-[10.5px] text-black/45">{fmtUsdShort(valUsd)}</div>
+                        <div className="mt-0.5 text-[10.5px] text-[var(--t-muted)]">{fmtUsdShort(valUsd)}</div>
                       </div>
 
                       {/* Entry / Mark */}
                       <div className="text-right font-mono tabular">
                         <div className="text-[12px] text-ink">{fmtPrice(p.entryPrice)}</div>
-                        <div className="mt-0.5 text-[10.5px] text-black/45">{fmtPrice(p.markPrice)}</div>
+                        <div className="mt-0.5 text-[10.5px] text-[var(--t-muted)]">{fmtPrice(p.markPrice)}</div>
                       </div>
 
                       {/* Unrealized P&L */}
@@ -303,7 +303,7 @@ export function ActivityTabs({
                             type="button"
                             disabled={anyBusy}
                             onClick={(e) => void handleExitPosition(e, p, 50)}
-                            className="inline-flex h-7 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-2 font-mono text-[10.5px] font-medium text-black/65 transition-colors hover:border-black/30 hover:text-ink disabled:opacity-40"
+                            className="inline-flex h-7 items-center justify-center rounded-lg border border-[var(--t-border)] bg-paper px-2 font-mono text-[10.5px] font-medium text-[var(--t-muted)] transition-colors hover:border-[var(--t-border-strong)] hover:text-ink disabled:opacity-40"
                           >
                             {closing50 ? <Loader2 className="h-3 w-3 animate-spin" /> : '50%'}
                           </button>
@@ -315,7 +315,7 @@ export function ActivityTabs({
                           className={`inline-flex h-7 items-center justify-center rounded-lg border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-40 ${
                             p.locked
                               ? 'border-down/30 text-down hover:bg-down hover:text-white'
-                              : 'border-black/[0.12] bg-white text-ink hover:border-down hover:bg-down hover:text-white'
+                              : 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-down hover:bg-down hover:text-white'
                           }`}
                         >
                           {closing100 ? <Loader2 className="h-3 w-3 animate-spin" /> : p.locked ? 'Inspect' : 'Close'}
@@ -338,7 +338,7 @@ export function ActivityTabs({
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 font-mono text-[10.5px] text-black/45 tabular">
+                            <div className="mt-0.5 font-mono text-[10.5px] text-[var(--t-muted)] tabular">
                               {fmtQty(p.tokens)} {p.symbol}
                               {age ? ` · ${age}` : ''}
                             </div>
@@ -348,7 +348,7 @@ export function ActivityTabs({
                         <div className="shrink-0 text-right font-mono tabular">
                           <div className="text-[13px] font-semibold text-ink">
                             {p.valueSol.toFixed(3)} SOL{' '}
-                            <span className="text-[10.5px] font-normal text-black/45">{fmtUsdShort(valUsd)}</span>
+                            <span className="text-[10.5px] font-normal text-[var(--t-muted)]">{fmtUsdShort(valUsd)}</span>
                           </div>
                           <div className={`mt-0.5 text-[11px] font-semibold ${up ? 'text-up' : 'text-down'}`}>
                             {up ? '+' : ''}
@@ -359,7 +359,7 @@ export function ActivityTabs({
                       </div>
 
                       <div className="mt-2.5 flex items-center justify-between gap-2 pl-[42px]">
-                        <span className="truncate font-mono text-[10.5px] text-black/45 tabular">
+                        <span className="truncate font-mono text-[10.5px] text-[var(--t-muted)] tabular">
                           {fmtPrice(p.entryPrice)} → {fmtPrice(p.markPrice)}
                         </span>
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -368,7 +368,7 @@ export function ActivityTabs({
                               type="button"
                               disabled={anyBusy}
                               onClick={(e) => void handleExitPosition(e, p, 50)}
-                              className="inline-flex h-7 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-2 font-mono text-[10.5px] font-medium text-black/65 transition-colors hover:border-black/30 hover:text-ink disabled:opacity-40"
+                              className="inline-flex h-7 items-center justify-center rounded-lg border border-[var(--t-border)] bg-paper px-2 font-mono text-[10.5px] font-medium text-[var(--t-muted)] transition-colors hover:border-[var(--t-border-strong)] hover:text-ink disabled:opacity-40"
                             >
                               {closing50 ? <Loader2 className="h-3 w-3 animate-spin" /> : '50%'}
                             </button>
@@ -380,7 +380,7 @@ export function ActivityTabs({
                             className={`inline-flex h-7 items-center justify-center rounded-lg border px-2.5 font-mono text-[10.5px] font-medium transition-colors disabled:opacity-40 ${
                               p.locked
                                 ? 'border-down/30 text-down hover:bg-down hover:text-white'
-                                : 'border-black/[0.12] bg-white text-ink hover:border-down hover:bg-down hover:text-white'
+                                : 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-down hover:bg-down hover:text-white'
                             }`}
                           >
                             {closing100 ? <Loader2 className="h-3 w-3 animate-spin" /> : p.locked ? 'Inspect' : 'Close'}
@@ -398,13 +398,13 @@ export function ActivityTabs({
         closedTrades.length === 0 ? (
           <div className="px-4 py-11 text-center">
             <div className="text-[13px] font-medium text-ink">No closed transactions yet</div>
-            <p className="mt-1 text-xs text-black/45">
+            <p className="mt-1 text-xs text-[var(--t-muted)]">
               Close a holding to see realized P&amp;L and Pip&apos;s Autopsy breakdown.
             </p>
           </div>
         ) : (
-          <div className="bg-white">
-            <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_auto] items-center gap-3 border-b border-black/[0.06] px-4 py-2 text-[10.5px] font-medium text-black/40 md:grid">
+          <div className="bg-paper">
+            <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_auto] items-center gap-3 border-b border-[var(--t-border-soft)] px-4 py-2 text-[10.5px] font-medium text-[var(--t-muted)] md:grid">
               <span>Asset</span>
               <span className="text-right">Size</span>
               <span className="text-right">Entry → Exit</span>
@@ -412,7 +412,7 @@ export function ActivityTabs({
               <span className="w-[88px] text-right">Review</span>
             </div>
 
-            <div className="subtle-scroll max-h-[320px] divide-y divide-black/[0.06] overflow-y-auto">
+            <div className="subtle-scroll max-h-[320px] divide-y divide-[var(--t-border-soft)] overflow-y-auto">
               {closedTrades.slice(0, 25).map((trade) => {
                 const up = trade.pnlSol >= 0
                 const meta = resolveMeta(trade.poolAddress, trade.symbol)
@@ -430,14 +430,14 @@ export function ActivityTabs({
                         onPick?.(trade.poolAddress)
                       }
                     }}
-                    className="cursor-pointer px-4 py-3 transition-colors hover:bg-black/[0.018]"
+                    className="cursor-pointer px-4 py-3 transition-colors hover:bg-[var(--t-hover)]"
                   >
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_auto]">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <TokenAvatar src={logoUrl} symbol={trade.symbol} />
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold text-ink">{trade.symbol}</div>
-                          <div className="font-mono text-[10px] text-black/45 tabular">
+                          <div className="font-mono text-[10px] text-[var(--t-muted)] tabular">
                             Closed {age ? `${age} ago` : 'recently'}
                           </div>
                         </div>
@@ -447,7 +447,7 @@ export function ActivityTabs({
                         {trade.sizeSol.toFixed(2)} SOL
                       </div>
 
-                      <div className="hidden text-right font-mono text-[11px] text-black/55 tabular md:block">
+                      <div className="hidden text-right font-mono text-[11px] text-[var(--t-muted)] tabular md:block">
                         {fmtPrice(trade.entryPrice)} → {fmtPrice(trade.exitPrice)}
                       </div>
 
@@ -470,13 +470,13 @@ export function ActivityTabs({
                               e.stopPropagation()
                               onInspectAutopsy?.(trade)
                             }}
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.12] bg-white px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--t-border-strong)] bg-paper px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
                           >
                             <Sparkles className="h-3 w-3" />
                             <span>Autopsy</span>
                           </button>
                         ) : (
-                          <span className="font-mono text-[10px] text-black/35">Done</span>
+                          <span className="font-mono text-[10px] text-[var(--t-subtle)]">Done</span>
                         )}
                       </div>
                     </div>

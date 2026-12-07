@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Wallet } from 'lucide-react'
+import { Moon, Sun, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import Landing from './landing'
@@ -71,12 +72,33 @@ function ArenasRoute({
   return <Arenas arena={arena} scrollToPools={hasExplicitArena} onNavigate={onNavigate} onTrade={onTrade} />
 }
 
+const TERMINAL_DARK_KEY = 'trenchfun:terminal_dark_v2'
+
+function readTerminalDark(): boolean {
+  try {
+    const saved = window.localStorage.getItem(TERMINAL_DARK_KEY)
+    return saved === null ? true : saved === '1'
+  } catch {
+    return true
+  }
+}
+
+function writeTerminalDark(dark: boolean) {
+  try {
+    window.localStorage.setItem(TERMINAL_DARK_KEY, dark ? '1' : '0')
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function TerminalRoute({
   onNavigate,
   walkthroughActive,
+  dark,
 }: {
   onNavigate: (page: Page) => void
   walkthroughActive: boolean
+  dark: boolean
 }) {
   const navigate = useNavigate()
   const { symbol } = useParams<{ symbol?: string }>()
@@ -87,9 +109,82 @@ function TerminalRoute({
       key={activeQuery ?? 'default'}
       poolQuery={activeQuery}
       walkthroughActive={walkthroughActive}
+      dark={dark}
       onNavigate={onNavigate}
       onSelectPool={(next) => navigate(`/terminal/${encodeURIComponent(next)}`)}
     />
+  )
+}
+
+function TerminalThemeSwitch({
+  dark,
+  reduced,
+  onToggle,
+}: {
+  dark: boolean
+  reduced: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      onClick={onToggle}
+      aria-label={dark ? 'Switch terminal to light mode' : 'Switch terminal to dark mode'}
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className={`group relative flex h-8 w-[62px] shrink-0 items-center rounded-full border p-[3px] transition-colors duration-200 active:scale-[0.97] ${
+        dark
+          ? 'border-white/[0.11] bg-[#121620] shadow-[inset_0_1px_2px_rgba(0,0,0,0.65)] hover:border-white/[0.2]'
+          : 'border-black/[0.09] bg-[#eef0f3] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] hover:border-black/[0.18]'
+      }`}
+    >
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={{ x: dark ? 28 : 0 }}
+        transition={
+          reduced
+            ? { duration: 0.1 }
+            : { type: 'spring', stiffness: 520, damping: 32, mass: 0.8 }
+        }
+        className={`pointer-events-none absolute top-[3px] left-[3px] h-[24px] w-[26px] rounded-full transition-shadow duration-200 ${
+          dark
+            ? 'bg-[#222939] ring-1 ring-white/[0.14] shadow-[0_2px_8px_rgba(0,0,0,0.55),0_0_12px_-3px_rgba(20,241,149,0.35)]'
+            : 'bg-white ring-1 ring-black/[0.06] shadow-[0_2px_6px_rgba(0,0,0,0.12)]'
+        }`}
+      />
+      <span className="relative z-10 grid w-[26px] place-items-center">
+        <motion.span
+          initial={false}
+          animate={{
+            scale: dark ? 0.86 : 1,
+            rotate: dark ? -35 : 0,
+          }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className={`flex items-center justify-center transition-colors duration-200 ${
+            dark ? 'text-[#647087] group-hover:text-[#96a3ba]' : 'text-[#d97706]'
+          }`}
+        >
+          <Sun className="h-3.5 w-3.5" />
+        </motion.span>
+      </span>
+      <span className="relative z-10 ml-auto grid w-[26px] place-items-center">
+        <motion.span
+          initial={false}
+          animate={{
+            scale: dark ? 1 : 0.86,
+            rotate: dark ? 0 : 35,
+          }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className={`flex items-center justify-center transition-colors duration-200 ${
+            dark ? 'text-[#14f195]' : 'text-[#8e95a3] group-hover:text-[#525a66]'
+          }`}
+        >
+          <Moon className="h-3.5 w-3.5" />
+        </motion.span>
+      </span>
+    </button>
   )
 }
 
@@ -100,8 +195,39 @@ function AppShell() {
   const { portfolio, allPools, arenas } = useMarket()
   const [walletOpen, setWalletOpen] = useState(false)
   const [tourActive, setTourActive] = useState(false)
+  const [terminalDark, setTerminalDark] = useState<boolean>(() => readTerminalDark())
   const walletBtnRef = useRef<HTMLButtonElement>(null)
   const tourTriggeredRef = useRef(false)
+
+  const toggleTerminalDark = () => {
+    const next = !terminalDark
+    writeTerminalDark(next)
+
+    const root = document.documentElement
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+    }
+
+    root.classList.add('theme-switching')
+
+    if (reduced || !doc.startViewTransition) {
+      flushSync(() => {
+        setTerminalDark(next)
+      })
+      requestAnimationFrame(() => root.classList.remove('theme-switching'))
+      return
+    }
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        setTerminalDark(next)
+      })
+    })
+
+    transition.finished.finally(() => {
+      root.classList.remove('theme-switching')
+    })
+  }
 
   const maybeStartTour = () => {
     if (tourTriggeredRef.current || hasCompletedPipTour()) return
@@ -132,42 +258,82 @@ function AppShell() {
   }
 
   const isTerminal = currentPage === 'terminal'
+  const darkTerminalActive = isTerminal && terminalDark
   const balanceText = (portfolio?.balanceSol ?? 100).toFixed(2)
 
   return (
-    <div className="min-h-full bg-paper text-ink">
+    <div
+      className={`min-h-full transition-colors duration-200 ${
+        darkTerminalActive ? 'bg-[#07080c] text-[#f2f4f8]' : 'bg-paper text-ink'
+      }`}
+    >
       <ScrollToTop />
 
       <TopNav
         current={currentPage}
         onNavigate={handleNavigate}
+        dark={darkTerminalActive}
         wide={isTerminal}
         right={
           isTerminal ? (
-            <button
-              ref={walletBtnRef}
-              data-tour="terminal-wallet"
-              onClick={() => setWalletOpen((v) => !v)}
-              aria-label="Toggle paper wallet"
-              aria-expanded={walletOpen}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 transition-all duration-150 active:scale-[0.97] ${
-                walletOpen
-                  ? 'border-ink bg-paper shadow-[0_6px_18px_-8px_rgba(0,0,0,0.2)]'
-                  : 'border-line bg-wash/70 hover:border-ink hover:bg-paper'
-              }`}
-            >
-              <Wallet className="h-3.5 w-3.5 text-ink" />
-              <span className="font-mono text-[11px] font-medium tabular">{balanceText} SOL</span>
-              <span className="rounded-full bg-signal px-1.5 py-0.5 font-mono text-[9px] font-semibold text-ink">
-                PAPER
-              </span>
-            </button>
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="hidden md:block">
+                <TerminalThemeSwitch
+                  dark={darkTerminalActive}
+                  reduced={Boolean(reduced)}
+                  onToggle={toggleTerminalDark}
+                />
+              </div>
+
+              <button
+                ref={walletBtnRef}
+                data-tour="terminal-wallet"
+                onClick={() => setWalletOpen((v) => !v)}
+                aria-label="Toggle paper wallet"
+                aria-expanded={walletOpen}
+                className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.97] ${
+                  darkTerminalActive
+                    ? walletOpen
+                      ? 'border-paper/45 bg-panel text-paper shadow-[0_6px_18px_-8px_rgba(0,0,0,0.65)]'
+                      : 'border-rule bg-panel text-paper hover:border-paper/35'
+                    : walletOpen
+                      ? 'border-ink bg-paper shadow-[0_6px_18px_-8px_rgba(0,0,0,0.2)]'
+                      : 'border-line bg-wash/70 hover:border-ink hover:bg-paper'
+                }`}
+              >
+                <Wallet className={`h-3.5 w-3.5 shrink-0 ${darkTerminalActive ? 'text-paper' : 'text-ink'}`} />
+                <span className="font-mono text-[11px] font-medium whitespace-nowrap tabular">{balanceText} SOL</span>
+                <span className="rounded-full bg-signal px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#0a0a0a]">
+                  PAPER
+                </span>
+              </button>
+            </div>
+          ) : undefined
+        }
+        mobileFooter={
+          isTerminal ? (
+            <div className="flex items-center justify-between gap-3 px-2 py-1">
+              <div>
+                <div className={`text-xs font-semibold ${darkTerminalActive ? 'text-paper' : 'text-ink'}`}>
+                  Terminal Theme
+                </div>
+                <div className={`text-[11px] ${darkTerminalActive ? 'text-dim' : 'text-mute'}`}>
+                  {terminalDark ? 'Dark mode' : 'Light mode'}
+                </div>
+              </div>
+              <TerminalThemeSwitch
+                dark={darkTerminalActive}
+                reduced={Boolean(reduced)}
+                onToggle={toggleTerminalDark}
+              />
+            </div>
           ) : undefined
         }
       />
 
       <WalletDrawer
         open={walletOpen}
+        dark={darkTerminalActive}
         anchorRef={walletBtnRef}
         onClose={() => setWalletOpen(false)}
         onSelectSymbol={handleTrade}
@@ -212,11 +378,11 @@ function AppShell() {
                 />
                 <Route
                   path="/terminal"
-                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
+                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} dark={terminalDark} />}
                 />
                 <Route
                   path="/terminal/:symbol"
-                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} />}
+                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} dark={terminalDark} />}
                 />
                 <Route
                   path="/agents"

@@ -134,7 +134,7 @@ function renderInlineTokens(text: string, symbol: string, keyPrefix: string) {
   return segments.map((seg, i) => {
     if (seg.startsWith('**') && seg.endsWith('**') && seg.length > 4) {
       return (
-        <strong key={`${keyPrefix}-b-${i}`} className="font-semibold text-[#0a0a0a]">
+        <strong key={`${keyPrefix}-b-${i}`} className="font-semibold text-ink">
           {seg.slice(2, -2)}
         </strong>
       )
@@ -143,7 +143,7 @@ function renderInlineTokens(text: string, symbol: string, keyPrefix: string) {
       return (
         <code
           key={`${keyPrefix}-c-${i}`}
-          className="rounded bg-black/[0.06] px-1 py-[1px] font-mono text-[11px] font-medium text-[#0a0a0a]"
+          className="rounded bg-[var(--t-hover)] px-1 py-[1px] font-mono text-[11px] font-medium text-ink"
         >
           {seg.slice(1, -1)}
         </code>
@@ -155,7 +155,7 @@ function renderInlineTokens(text: string, symbol: string, keyPrefix: string) {
       <React.Fragment key={`${keyPrefix}-t-${i}`}>
         {parts.map((part, j) =>
           part === symbol ? (
-            <strong key={j} className="font-semibold text-[#0a0a0a]">
+            <strong key={j} className="font-semibold text-ink">
               {part}
             </strong>
           ) : (
@@ -179,7 +179,7 @@ function renderCoachMarkdown(text: string, symbol: string) {
 
         if (isBulletList) {
           return (
-            <ul key={`b-${bIdx}`} className="space-y-1 pl-3.5 list-disc marker:text-black/35">
+            <ul key={`b-${bIdx}`} className="space-y-1 pl-3.5 list-disc marker:text-[var(--t-subtle)]">
               {lines.map((line, lIdx) => (
                 <li key={`li-${bIdx}-${lIdx}`} className="pl-0.5">
                   {renderInlineTokens(line.replace(/^\s*[-*•]\s+/, ''), symbol, `bl-${bIdx}-${lIdx}`)}
@@ -191,7 +191,7 @@ function renderCoachMarkdown(text: string, symbol: string) {
 
         if (isNumberList) {
           return (
-            <ol key={`b-${bIdx}`} className="space-y-1 pl-4 list-decimal marker:font-mono marker:text-[11px] marker:text-black/45">
+            <ol key={`b-${bIdx}`} className="space-y-1 pl-4 list-decimal marker:font-mono marker:text-[11px] marker:text-[var(--t-muted)]">
               {lines.map((line, lIdx) => (
                 <li key={`ol-${bIdx}-${lIdx}`} className="pl-0.5">
                   {renderInlineTokens(line.replace(/^\s*\d+[.)]\s+/, ''), symbol, `nl-${bIdx}-${lIdx}`)}
@@ -207,7 +207,7 @@ function renderCoachMarkdown(text: string, symbol: string) {
         const flushBullets = (suffix: number) => {
           if (pendingBullets.length === 0) return
           elements.push(
-            <ul key={`mb-${bIdx}-${suffix}`} className="mt-1 space-y-1 pl-3.5 list-disc marker:text-black/35">
+            <ul key={`mb-${bIdx}-${suffix}`} className="mt-1 space-y-1 pl-3.5 list-disc marker:text-[var(--t-subtle)]">
               {pendingBullets.map((item, j) => (
                 <li key={j} className="pl-0.5">
                   {renderInlineTokens(item, symbol, `mbi-${bIdx}-${suffix}-${j}`)}
@@ -826,24 +826,24 @@ export function CoachConsole({
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={reduced ? { opacity: 0, pointerEvents: 'none' } : { opacity: 0, x: 16, y: -8, scale: 0.97, pointerEvents: 'none' }}
             transition={{ duration: 0.22, ease: EASE }}
-            className="fixed top-[116px] right-4 z-40 flex max-h-[min(500px,calc(100dvh-132px))] w-[min(392px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-black/[0.08] bg-white text-ink shadow-[0_28px_70px_-20px_rgba(0,0,0,0.28)] sm:top-[122px] sm:right-6 sm:max-h-[min(540px,calc(100dvh-144px))]"
+            className="fixed top-[116px] right-4 z-40 flex max-h-[min(500px,calc(100dvh-132px))] w-[min(392px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[var(--t-border)] bg-paper text-ink shadow-[0_28px_70px_-20px_rgba(0,0,0,0.42)] sm:top-[122px] sm:right-6 sm:max-h-[min(540px,calc(100dvh-144px))]"
           >
             {/* Chat Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] bg-white px-4 py-3">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--t-border-soft)] bg-paper px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <div className="relative shrink-0">
                   <TrenchMascot variant="coach" className="h-9 w-9" />
                   <span
                     className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-paper ${
-                      muted ? 'bg-black/30' : 'bg-up'
+                      muted ? 'bg-[var(--t-subtle)]' : 'bg-up'
                     }`}
                   />
                 </div>
                 <div>
-                  <div className="flex items-center gap-1.5 text-[13px] leading-none font-semibold">
+                  <div className="flex items-center gap-1.5 text-[13px] leading-none font-semibold text-ink">
                     <span>Pip</span>
                     {providerLabel && (
-                      <span className="rounded bg-paper px-1.5 py-0.5 font-mono text-[9px] font-semibold text-mute ring-1 ring-line">
+                      <span className="rounded bg-[var(--t-well)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--t-muted)] ring-1 ring-[var(--t-border)]">
                         {providerLabel}
                       </span>
                     )}
@@ -874,8 +874,8 @@ export function CoachConsole({
                   title={muted ? 'Unmute Pip proactive tips' : 'Mute Pip proactive tips'}
                   className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium transition-colors ${
                     muted
-                      ? 'border-[#0a0a0a] bg-[#0a0a0a] text-white hover:bg-black/85'
-                      : 'border-black/[0.08] bg-[#fafafa] text-mute hover:border-black/25 hover:text-ink'
+                      ? 'border-ink bg-ink text-paper hover:opacity-85'
+                      : 'border-[var(--t-border)] bg-[var(--t-well)] text-[var(--t-muted)] hover:border-[var(--t-border-strong)] hover:text-ink'
                   }`}
                 >
                   {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
@@ -906,7 +906,7 @@ export function CoachConsole({
             {/* Chat Message Stream */}
             <div
               ref={listRef}
-              className="min-h-[180px] flex-1 space-y-3 overflow-y-auto bg-white px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="min-h-[180px] flex-1 space-y-3 overflow-y-auto bg-paper px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <AnimatePresence initial={false}>
                 {messages.map((m, idx) => {
@@ -924,11 +924,11 @@ export function CoachConsole({
                     >
                       {m.role === 'user' ? (
                         <>
-                          <div className="max-w-[82%] rounded-[20px] rounded-tr-[6px] bg-[#0a0a0a] px-3.5 py-2 text-[12.5px] leading-[1.4] text-white shadow-[0_2px_8px_-4px_rgba(0,0,0,0.35)]">
+                          <div className="max-w-[82%] rounded-[20px] rounded-tr-[6px] bg-ink px-3.5 py-2 text-[12.5px] leading-[1.4] text-paper shadow-[0_2px_8px_-4px_rgba(0,0,0,0.35)]">
                             {m.text}
                           </div>
                           {showRead && (
-                            <span className="mt-1 mr-1 inline-flex items-center gap-1 text-[10px] text-[#9ca3af]">
+                            <span className="mt-1 mr-1 inline-flex items-center gap-1 text-[10px] text-[var(--t-subtle)]">
                               <Check className="h-3 w-3 stroke-[2.2]" />
                               Read
                             </span>
@@ -936,16 +936,16 @@ export function CoachConsole({
                         </>
                       ) : (
                         <div className="max-w-[90%]">
-                          <div className="rounded-[20px] rounded-tl-[6px] border border-black/[0.05] bg-[#f4f4f5] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-[#18181b]">
+                          <div className="rounded-[20px] rounded-tl-[6px] border border-[var(--t-border-soft)] bg-[var(--t-well)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-ink">
                             {renderCoachMarkdown(m.text, pool.symbol)}
                           </div>
                           {m.action && (
                             <button
                               type="button"
                               onClick={() => onAction(m.action!)}
-                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1 font-mono text-[10px] font-semibold text-[#0a0a0a] shadow-[0_2px_6px_-3px_rgba(0,0,0,0.12)] transition-colors hover:border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-white"
+                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--t-border-strong)] bg-paper px-3 py-1 font-mono text-[10px] font-semibold text-ink shadow-[0_2px_6px_-3px_rgba(0,0,0,0.12)] transition-colors hover:border-ink hover:bg-ink hover:text-paper"
                             >
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#0ecb81]" />
+                              <span className="h-1.5 w-1.5 rounded-full bg-up" />
                               {m.action.label}
                             </button>
                           )}
@@ -960,7 +960,7 @@ export function CoachConsole({
                 <motion.div
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="inline-flex items-center gap-1.5 rounded-[20px] rounded-tl-[6px] border border-black/[0.05] bg-[#f4f4f5] px-3.5 py-3"
+                  className="inline-flex items-center gap-1.5 rounded-[20px] rounded-tl-[6px] border border-[var(--t-border-soft)] bg-[var(--t-well)] px-3.5 py-3"
                   aria-label="Pip is typing"
                 >
                   {[0, 1, 2].map((dot) => (
@@ -968,7 +968,7 @@ export function CoachConsole({
                       key={dot}
                       animate={{ opacity: [0.3, 0.95, 0.3], y: [0, -2, 0] }}
                       transition={{ duration: 0.9, repeat: Infinity, delay: dot * 0.16, ease: 'easeInOut' }}
-                      className="h-1.5 w-1.5 rounded-full bg-[#9ca3af]"
+                      className="h-1.5 w-1.5 rounded-full bg-[var(--t-muted)]"
                     />
                   ))}
                 </motion.div>
@@ -976,14 +976,14 @@ export function CoachConsole({
             </div>
 
             {/* Quick ask chips */}
-            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-black/[0.06] bg-white px-3.5 py-2">
+            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--t-border-soft)] bg-paper px-3.5 py-2">
               {QUICK_PROMPTS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   disabled={busy}
                   onClick={() => void answerQuestion(p.label)}
-                  className="rounded-full border border-black/[0.08] bg-[#fafafa] px-2.5 py-1 text-[10.5px] font-medium text-[#52525b] transition-colors hover:border-[#0a0a0a] hover:bg-white hover:text-[#0a0a0a] disabled:opacity-50"
+                  className="rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--t-muted)] transition-colors hover:border-ink hover:bg-paper hover:text-ink disabled:opacity-50"
                 >
                   {p.label}
                 </button>
@@ -991,13 +991,13 @@ export function CoachConsole({
             </div>
 
             {/* Clean pill input composer */}
-            <form onSubmit={handleSubmit} className="shrink-0 border-t border-black/[0.06] bg-white p-2.5">
-              <div className="flex items-center gap-2 rounded-full border border-black/[0.09] bg-[#f7f7f8] py-1 pr-1 pl-3.5 transition-colors focus-within:border-[#0a0a0a]/40 focus-within:bg-white">
+            <form onSubmit={handleSubmit} className="shrink-0 border-t border-[var(--t-border-soft)] bg-paper p-2.5">
+              <div className="flex items-center gap-2 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] py-1 pr-1 pl-3.5 transition-colors focus-within:border-ink/40 focus-within:bg-paper">
                 <input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={`Message Pip about ${pool.symbol}…`}
-                  className="h-7 min-w-0 flex-1 bg-transparent text-base text-[#0a0a0a] outline-none placeholder:text-[#a1a1aa] sm:text-xs"
+                  className="h-7 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-[var(--t-subtle)] sm:text-xs"
                 />
                 {busy ? (
                   <button
@@ -1005,7 +1005,7 @@ export function CoachConsole({
                     onClick={stopStreaming}
                     aria-label="Stop Pip"
                     title="Stop generating"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0a0a] text-white transition-opacity hover:opacity-85"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-paper transition-opacity hover:opacity-85"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" />
                   </button>
@@ -1014,7 +1014,7 @@ export function CoachConsole({
                     type="submit"
                     disabled={!input.trim()}
                     aria-label="Ask Pip"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0a0a] text-white transition-opacity hover:opacity-90 disabled:opacity-25"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-paper transition-opacity hover:opacity-90 disabled:opacity-25"
                   >
                     <Send className="h-3 w-3" />
                   </button>
@@ -1088,7 +1088,7 @@ export function CoachConsole({
                     }}
                     className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold text-paper transition-opacity hover:opacity-90"
                   >
-                    <span className="h-1.5 w-1.5 rounded-full bg-signal" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-up" />
                     {bubble.action.label}
                   </button>
                 )}
@@ -1175,7 +1175,7 @@ export function CoachConsole({
           {!suppressed && muted && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 left-0.5 grid h-4 w-4 place-items-center rounded-full bg-[#0a0a0a] text-white ring-2 ring-white"
+              className="absolute top-0.5 left-0.5 grid h-4 w-4 place-items-center rounded-full bg-ink text-paper ring-2 ring-paper"
             >
               <VolumeX className="h-2.5 w-2.5" />
             </span>

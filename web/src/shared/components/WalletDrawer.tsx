@@ -60,7 +60,7 @@ function fmtTokenQty(n: number) {
   return n.toFixed(n >= 10 ? 1 : 2)
 }
 
-function TokenIcon({ src, symbol }: { src?: string | null; symbol: string }) {
+function TokenIcon({ src, symbol, dark = false }: { src?: string | null; symbol: string; dark?: boolean }) {
   const [failed, setFailed] = useState(false)
   if (src && !failed) {
     return (
@@ -68,14 +68,18 @@ function TokenIcon({ src, symbol }: { src?: string | null; symbol: string }) {
         src={src}
         alt={symbol}
         onError={() => setFailed(true)}
-        className="h-9 w-9 shrink-0 rounded-full border border-black/[0.06] bg-white object-cover"
+        className={`h-9 w-9 shrink-0 rounded-full border object-cover ${
+          dark ? 'border-white/[0.08] bg-[#161a24]' : 'border-black/[0.06] bg-white'
+        }`}
       />
     )
   }
   return (
     <span
       style={{ fontFamily: 'var(--font-wallet-mono)' }}
-      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#111317] text-[11px] font-semibold text-white"
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white ${
+        dark ? 'bg-[#1c2230] ring-1 ring-white/[0.08]' : 'bg-[#111317]'
+      }`}
     >
       {symbol.slice(0, 2).toUpperCase()}
     </span>
@@ -84,11 +88,13 @@ function TokenIcon({ src, symbol }: { src?: string | null; symbol: string }) {
 
 export function WalletDrawer({
   open,
+  dark = false,
   anchorRef,
   onClose,
   onSelectSymbol,
 }: {
   open: boolean
+  dark?: boolean
   anchorRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
   onSelectSymbol: (symbol: string) => void
@@ -247,13 +253,19 @@ export function WalletDrawer({
                 right: anchorPos.right,
                 transformOrigin: `${anchorPos.originX}px -6px`,
               }}
-              className="fixed z-10 flex h-[520px] max-h-[calc(100dvh-76px)] w-[min(352px,calc(100vw-1.5rem))] flex-col rounded-[26px] border border-black/[0.08] bg-[#ffffff] text-[#0f172a] shadow-[0_32px_70px_-20px_rgba(0,0,0,0.34),0_0_0_1px_rgba(0,0,0,0.04)]"
+              className={`fixed z-10 flex h-[520px] max-h-[calc(100dvh-76px)] w-[min(352px,calc(100vw-1.5rem))] flex-col rounded-[26px] border ${
+                dark
+                  ? 'border-white/[0.1] bg-[#0e1016] text-[#f2f4f8] shadow-[0_32px_70px_-20px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.04)]'
+                  : 'border-black/[0.08] bg-[#ffffff] text-[#0f172a] shadow-[0_32px_70px_-20px_rgba(0,0,0,0.34),0_0_0_1px_rgba(0,0,0,0.04)]'
+              }`}
             >
               {/* Subtle top caret anchored directly beneath the Wallet button */}
               <span
                 aria-hidden="true"
                 style={{ left: anchorPos.originX - 6 }}
-                className="pointer-events-none absolute -top-[6px] h-3 w-3 rotate-45 rounded-[2px] border-t border-l border-black/[0.08] bg-white"
+                className={`pointer-events-none absolute -top-[6px] h-3 w-3 rotate-45 rounded-[2px] border-t border-l ${
+                  dark ? 'border-white/[0.1] bg-[#0e1016]' : 'border-black/[0.08] bg-white'
+                }`}
               />
 
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[26px]">
@@ -263,20 +275,26 @@ export function WalletDrawer({
                   type="button"
                   onClick={handleCopyAddr}
                   title="Copy simulated Solana address"
-                  className="group inline-flex items-center gap-1.5 rounded-full bg-[#f4f4f5] py-1 pr-2.5 pl-1 transition-colors hover:bg-[#eaeaec]"
+                  className={`group inline-flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1 transition-colors ${
+                    dark ? 'bg-[#161a24] hover:bg-[#1e2433]' : 'bg-[#f4f4f5] hover:bg-[#eaeaec]'
+                  }`}
                 >
                   <SolanaOfficialIcon size="sm" idSuffix="header" />
-                  <span className="text-[11.5px] font-semibold text-[#18181b]">Account 1</span>
+                  <span className={`text-[11.5px] font-semibold ${dark ? 'text-[#f2f4f8]' : 'text-[#18181b]'}`}>Account 1</span>
                   <span
                     style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                    className="text-[10px] text-[#71717a]"
+                    className={`text-[10px] ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                   >
                     {PAPER_PUBKEY.slice(0, 4)}…{PAPER_PUBKEY.slice(-4)}
                   </span>
                   {copiedAddr ? (
-                    <Check className="h-3 w-3 text-[#0b9e63]" />
+                    <Check className={`h-3 w-3 ${dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]'}`} />
                   ) : (
-                    <Copy className="h-3 w-3 text-[#a1a1aa] transition-colors group-hover:text-[#18181b]" />
+                    <Copy
+                      className={`h-3 w-3 transition-colors ${
+                        dark ? 'text-[#6c7588] group-hover:text-[#f2f4f8]' : 'text-[#a1a1aa] group-hover:text-[#18181b]'
+                      }`}
+                    />
                   )}
                 </button>
 
@@ -285,7 +303,9 @@ export function WalletDrawer({
                     <div
                       role="group"
                       aria-label="Display currency"
-                      className="inline-flex rounded-full bg-[#f4f4f5] p-0.5 font-mono text-[10px] font-semibold"
+                      className={`inline-flex rounded-full p-0.5 font-mono text-[10px] font-semibold ${
+                        dark ? 'bg-[#161a24]' : 'bg-[#f4f4f5]'
+                      }`}
                     >
                       {(['SOL', 'USD'] as const).map((unit) => {
                         const active = currency === unit
@@ -295,14 +315,22 @@ export function WalletDrawer({
                             type="button"
                             onClick={() => setCurrency(unit)}
                             className={`relative rounded-full px-2 py-0.5 transition-colors ${
-                              active ? 'text-[#0a0a0a]' : 'text-[#71717a] hover:text-[#0a0a0a]'
+                              active
+                                ? dark
+                                  ? 'text-[#f2f4f8]'
+                                  : 'text-[#0a0a0a]'
+                                : dark
+                                  ? 'text-[#8a93a6] hover:text-[#f2f4f8]'
+                                  : 'text-[#71717a] hover:text-[#0a0a0a]'
                             }`}
                           >
                             {active && (
                               <motion.span
                                 layoutId="wallet-currency-pill"
                                 transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                                className="absolute inset-0 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]"
+                                className={`absolute inset-0 rounded-full ${
+                                  dark ? 'bg-[#242b3c] shadow-[0_1px_3px_rgba(0,0,0,0.4)]' : 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]'
+                                }`}
                               />
                             )}
                             <span className="relative z-10">{unit === 'USD' ? '$' : 'SOL'}</span>
@@ -315,7 +343,11 @@ export function WalletDrawer({
                   <button
                     onClick={onClose}
                     aria-label="Close wallet"
-                    className="grid h-7 w-7 place-items-center rounded-full text-[#71717a] transition-colors hover:bg-[#f4f4f5] hover:text-[#0a0a0a]"
+                    className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${
+                      dark
+                        ? 'text-[#8a93a6] hover:bg-[#161a24] hover:text-[#f2f4f8]'
+                        : 'text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#0a0a0a]'
+                    }`}
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -334,14 +366,16 @@ export function WalletDrawer({
                   onClick={() => canShowUsd && setCurrency((c) => (c === 'SOL' ? 'USD' : 'SOL'))}
                   title={canShowUsd ? `Switch to ${isUsd ? 'SOL' : 'USD'}` : undefined}
                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                  className="inline-flex items-baseline gap-1 text-[34px] leading-none font-bold tracking-[-0.03em] text-[#0a0a0a] tabular transition-opacity hover:opacity-80"
+                  className={`inline-flex items-baseline gap-1 text-[34px] leading-none font-bold tracking-[-0.03em] tabular transition-opacity hover:opacity-80 ${
+                    dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'
+                  }`}
                 >
                   {isUsd ? (
                     <span>{fmtUsd(totalUsd)}</span>
                   ) : (
                     <>
                       <span>{totalSol.toFixed(2)}</span>
-                      <span className="text-base font-semibold tracking-normal text-[#71717a]">SOL</span>
+                      <span className={`text-base font-semibold tracking-normal ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}>SOL</span>
                     </>
                   )}
                 </button>
@@ -350,21 +384,29 @@ export function WalletDrawer({
                   {canShowUsd && (
                     <span
                       style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                      className="font-medium text-[#71717a] tabular"
+                      className={`font-medium tabular ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                     >
                       {isUsd ? `${totalSol.toFixed(2)} SOL` : fmtUsd(totalUsd)}
                     </span>
                   )}
                   <span
                     style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                    className={`font-semibold tabular ${isUp ? 'text-[#0b9e63]' : 'text-[#e02d46]'}`}
+                    className={`font-semibold tabular ${
+                      isUp ? (dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]') : dark ? 'text-[#f24957]' : 'text-[#e02d46]'
+                    }`}
                   >
                     {fmtSignedVal(totalPnlSol, 2)}
                   </span>
                   <span
                     style={{ fontFamily: 'var(--font-wallet-mono)' }}
                     className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular ${
-                      isUp ? 'bg-[#0ecb81]/12 text-[#0b9e63]' : 'bg-[#f6465d]/12 text-[#e02d46]'
+                      isUp
+                        ? dark
+                          ? 'bg-[#2fe3a0]/14 text-[#2fe3a0]'
+                          : 'bg-[#0ecb81]/12 text-[#0b9e63]'
+                        : dark
+                          ? 'bg-[#f24957]/14 text-[#f24957]'
+                          : 'bg-[#f6465d]/12 text-[#e02d46]'
                     }`}
                   >
                     {isUp ? '+' : ''}
@@ -376,61 +418,79 @@ export function WalletDrawer({
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   <button
                     onClick={onClose}
-                    className="group flex flex-col items-center justify-center gap-1 rounded-2xl bg-[#0a0a0a] py-2.5 text-white transition-all hover:opacity-92 active:scale-[0.97]"
+                    className={`group flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 transition-all active:scale-[0.97] ${
+                      dark
+                        ? 'bg-[#1c2333] text-[#f2f4f8] ring-1 ring-white/[0.08] hover:bg-[#242d41]'
+                        : 'bg-[#0a0a0a] text-white hover:opacity-92'
+                    }`}
                   >
                     <ArrowUpRight className="h-4 w-4 text-[#14f195] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     <span className="text-[11px] font-medium">Trade</span>
                   </button>
                   <button
                     onClick={handleReset}
-                    className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-[#f4f4f5] py-2.5 text-[#18181b] transition-colors hover:bg-[#e4e4e7] active:scale-[0.97]"
+                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 transition-colors active:scale-[0.97] ${
+                      dark
+                        ? 'bg-[#161a24] text-[#d9dfe9] hover:bg-[#1e2432]'
+                        : 'bg-[#f4f4f5] text-[#18181b] hover:bg-[#e4e4e7]'
+                    }`}
                   >
                     {justReset ? (
-                      <Check className="h-4 w-4 text-[#0b9e63]" />
+                      <Check className={`h-4 w-4 ${dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]'}`} />
                     ) : (
-                      <RotateCcw className="h-4 w-4 text-[#3f3f46]" />
+                      <RotateCcw className={`h-4 w-4 ${dark ? 'text-[#9aa3b5]' : 'text-[#3f3f46]'}`} />
                     )}
                     <span className="text-[11px] font-medium">{justReset ? 'Reset!' : 'Reset'}</span>
                   </button>
                   <button
                     onClick={handleShare}
-                    className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-[#f4f4f5] py-2.5 text-[#18181b] transition-colors hover:bg-[#e4e4e7] active:scale-[0.97]"
+                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 transition-colors active:scale-[0.97] ${
+                      dark
+                        ? 'bg-[#161a24] text-[#d9dfe9] hover:bg-[#1e2432]'
+                        : 'bg-[#f4f4f5] text-[#18181b] hover:bg-[#e4e4e7]'
+                    }`}
                   >
                     {shared ? (
-                      <Check className="h-4 w-4 text-[#0b9e63]" />
+                      <Check className={`h-4 w-4 ${dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]'}`} />
                     ) : (
-                      <Share2 className="h-4 w-4 text-[#3f3f46]" />
+                      <Share2 className={`h-4 w-4 ${dark ? 'text-[#9aa3b5]' : 'text-[#3f3f46]'}`} />
                     )}
                     <span className="text-[11px] font-medium">{shared ? 'Copied' : 'Share'}</span>
                   </button>
                 </div>
 
                 {/* Clean 1-line allocation strip */}
-                <div className="mt-4 rounded-2xl bg-[#f7f7f8] px-3 py-2.5 text-left">
+                <div className={`mt-4 rounded-2xl px-3 py-2.5 text-left ${dark ? 'bg-[#141821]' : 'bg-[#f7f7f8]'}`}>
                   <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="inline-flex items-center gap-1.5 text-[#52525b]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#0a0a0a]" />
+                    <span className={`inline-flex items-center gap-1.5 ${dark ? 'text-[#8a93a6]' : 'text-[#52525b]'}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${dark ? 'bg-[#f2f4f8]' : 'bg-[#0a0a0a]'}`} />
                       Available{' '}
-                      <strong style={{ fontFamily: 'var(--font-wallet-mono)' }} className="font-semibold text-[#0a0a0a] tabular">
+                      <strong
+                        style={{ fontFamily: 'var(--font-wallet-mono)' }}
+                        className={`font-semibold tabular ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}
+                      >
                         {fmtVal(availableSol, 2)}
                       </strong>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[#52525b]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#0ecb81]" />
+                    <span className={`inline-flex items-center gap-1.5 ${dark ? 'text-[#8a93a6]' : 'text-[#52525b]'}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${dark ? 'bg-[#2fe3a0]' : 'bg-[#0ecb81]'}`} />
                       In pools{' '}
-                      <strong style={{ fontFamily: 'var(--font-wallet-mono)' }} className="font-semibold text-[#0a0a0a] tabular">
+                      <strong
+                        style={{ fontFamily: 'var(--font-wallet-mono)' }}
+                        className={`font-semibold tabular ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}
+                      >
                         {fmtVal(inPositionsSol, 2)}
                       </strong>
                     </span>
                   </div>
-                  <div className="mt-2 flex h-1.5 gap-[2px] overflow-hidden rounded-full bg-black/[0.06]">
+                  <div className={`mt-2 flex h-1.5 gap-[2px] overflow-hidden rounded-full ${dark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'}`}>
                     <span
-                      className="h-full rounded-l-full bg-[#0a0a0a] transition-[width] duration-300"
+                      className={`h-full rounded-l-full transition-[width] duration-300 ${dark ? 'bg-[#f2f4f8]' : 'bg-[#0a0a0a]'}`}
                       style={{ width: `${availPct}%` }}
                     />
                     {inPosPct > 0 && (
                       <span
-                        className="h-full rounded-r-full bg-[#0ecb81] transition-[width] duration-300"
+                        className={`h-full rounded-r-full transition-[width] duration-300 ${dark ? 'bg-[#2fe3a0]' : 'bg-[#0ecb81]'}`}
                         style={{ width: `${inPosPct}%` }}
                       />
                     )}
@@ -439,7 +499,7 @@ export function WalletDrawer({
               </motion.div>
 
               {/* Compact segmented tabs */}
-              <div className="flex items-center gap-5 border-b border-black/[0.06] px-5">
+              <div className={`flex items-center gap-5 border-b px-5 ${dark ? 'border-white/[0.07]' : 'border-black/[0.06]'}`}>
                 {(['positions', 'history'] as const).map((t) => {
                   const active = tab === t
                   const count = t === 'positions' ? positions.length : history.length
@@ -448,13 +508,19 @@ export function WalletDrawer({
                       key={t}
                       onClick={() => setTab(t)}
                       className={`relative pb-2.5 text-[12.5px] transition-colors ${
-                        active ? 'font-semibold text-[#0a0a0a]' : 'font-medium text-[#71717a] hover:text-[#0a0a0a]'
+                        active
+                          ? dark
+                            ? 'font-semibold text-[#f2f4f8]'
+                            : 'font-semibold text-[#0a0a0a]'
+                          : dark
+                            ? 'font-medium text-[#8a93a6] hover:text-[#f2f4f8]'
+                            : 'font-medium text-[#71717a] hover:text-[#0a0a0a]'
                       }`}
                     >
                       <span>{t === 'positions' ? 'Tokens' : 'Activity'}</span>
                       <span
                         style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                        className="ml-1.5 text-[10.5px] text-[#a1a1aa]"
+                        className={`ml-1.5 text-[10.5px] ${dark ? 'text-[#6c7588]' : 'text-[#a1a1aa]'}`}
                       >
                         {count}
                       </span>
@@ -462,7 +528,7 @@ export function WalletDrawer({
                         <motion.span
                           layoutId="wallet-list-tab"
                           transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                          className="absolute inset-x-0 -bottom-px h-[2px] bg-[#0a0a0a]"
+                          className={`absolute inset-x-0 -bottom-px h-[2px] ${dark ? 'bg-[#f2f4f8]' : 'bg-[#0a0a0a]'}`}
                         />
                       )}
                     </button>
@@ -488,10 +554,10 @@ export function WalletDrawer({
                         <div className="flex min-w-0 items-center gap-2.5">
                           <SolanaOfficialIcon size="md" idSuffix="row" />
                           <div className="min-w-0">
-                            <div className="text-[13px] font-semibold text-[#0a0a0a]">Solana</div>
+                            <div className={`text-[13px] font-semibold ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}>Solana</div>
                             <div
                               style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                              className="text-[11px] text-[#71717a] tabular"
+                              className={`text-[11px] tabular ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                             >
                               {availableSol.toFixed(2)} SOL
                             </div>
@@ -500,11 +566,11 @@ export function WalletDrawer({
                         <div className="shrink-0 text-right leading-tight">
                           <div
                             style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                            className="text-[13px] font-semibold text-[#0a0a0a] tabular"
+                            className={`text-[13px] font-semibold tabular ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}
                           >
                             {fmtVal(availableSol, 2)}
                           </div>
-                          <div className="mt-0.5 text-[10.5px] text-[#a1a1aa]">
+                          <div className={`mt-0.5 text-[10.5px] ${dark ? 'text-[#6c7588]' : 'text-[#a1a1aa]'}`}>
                             {isUsd ? `${availableSol.toFixed(2)} SOL` : canShowUsd ? fmtUsd(availUsd) : 'Available'}
                           </div>
                         </div>
@@ -522,20 +588,22 @@ export function WalletDrawer({
                               onSelectSymbol(p.poolAddress)
                               onClose()
                             }}
-                            className="group flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-[#f4f4f5]"
+                            className={`group flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors ${
+                              dark ? 'hover:bg-[#161a24]' : 'hover:bg-[#f4f4f5]'
+                            }`}
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
-                              <TokenIcon src={logo} symbol={p.symbol} />
+                              <TokenIcon src={logo} symbol={p.symbol} dark={dark} />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-[13px] font-semibold text-[#0a0a0a]">
+                                  <span className={`truncate text-[13px] font-semibold ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}>
                                     {p.symbol}
                                   </span>
-                                  {p.locked && <Lock className="h-3 w-3 shrink-0 text-[#e02d46]" />}
+                                  {p.locked && <Lock className={`h-3 w-3 shrink-0 ${dark ? 'text-[#f24957]' : 'text-[#e02d46]'}`} />}
                                 </div>
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                  className="truncate text-[11px] text-[#71717a] tabular"
+                                  className={`truncate text-[11px] tabular ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                                 >
                                   {fmtTokenQty(p.tokens)} {p.symbol}
                                 </div>
@@ -545,14 +613,14 @@ export function WalletDrawer({
                             <div className="shrink-0 text-right leading-tight">
                               <div
                                 style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                className="text-[13px] font-semibold text-[#0a0a0a] tabular"
+                                className={`text-[13px] font-semibold tabular ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}
                               >
                                 {fmtVal(p.valueSol, 2)}
                               </div>
                               <div
                                 style={{ fontFamily: 'var(--font-wallet-mono)' }}
                                 className={`mt-0.5 text-[11px] font-medium tabular ${
-                                  up ? 'text-[#0b9e63]' : 'text-[#e02d46]'
+                                  up ? (dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]') : dark ? 'text-[#f24957]' : 'text-[#e02d46]'
                                 }`}
                               >
                                 {up ? '+' : ''}
@@ -573,8 +641,8 @@ export function WalletDrawer({
                       transition={{ duration: 0.16, ease: EASE }}
                       className="flex min-h-[140px] flex-col items-center justify-center px-4 text-center"
                     >
-                      <p className="text-xs font-semibold text-[#0a0a0a]">No activity yet</p>
-                      <p className="mt-1 text-[11px] text-[#71717a]">
+                      <p className={`text-xs font-semibold ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}>No activity yet</p>
+                      <p className={`mt-1 text-[11px] ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}>
                         Closed positions will show up here.
                       </p>
                     </motion.div>
@@ -601,19 +669,21 @@ export function WalletDrawer({
                               onSelectSymbol(h.poolAddress)
                               onClose()
                             }}
-                            className="group flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-[#f4f4f5]"
+                            className={`group flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors ${
+                              dark ? 'hover:bg-[#161a24]' : 'hover:bg-[#f4f4f5]'
+                            }`}
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
-                              <TokenIcon src={logo} symbol={h.symbol} />
+                              <TokenIcon src={logo} symbol={h.symbol} dark={dark} />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-[13px] font-semibold text-[#0a0a0a]">
+                                  <span className={`truncate text-[13px] font-semibold ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}>
                                     {isBuy ? 'Bought' : 'Sold'} {h.symbol}
                                   </span>
                                 </div>
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                  className="truncate text-[11px] text-[#71717a] tabular"
+                                  className={`truncate text-[11px] tabular ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                                 >
                                   {isBuy ? `at ${fmtPrice(h.entryPrice)}` : `${fmtPrice(h.entryPrice)} → ${fmtPrice(h.exitPrice)}`}
                                 </div>
@@ -624,13 +694,13 @@ export function WalletDrawer({
                               <div className="shrink-0 text-right leading-tight">
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                  className="text-[13px] font-semibold text-[#0a0a0a] tabular"
+                                  className={`text-[13px] font-semibold tabular ${dark ? 'text-[#f2f4f8]' : 'text-[#0a0a0a]'}`}
                                 >
                                   {fmtVal(h.sizeSol, 2)}
                                 </div>
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                  className="mt-0.5 text-[10.5px] font-medium text-[#0b9e63]"
+                                  className={`mt-0.5 text-[10.5px] font-medium ${dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]'}`}
                                 >
                                   Buy
                                 </div>
@@ -640,14 +710,14 @@ export function WalletDrawer({
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
                                   className={`text-[13px] font-semibold tabular ${
-                                    up ? 'text-[#0b9e63]' : 'text-[#e02d46]'
+                                    up ? (dark ? 'text-[#2fe3a0]' : 'text-[#0b9e63]') : dark ? 'text-[#f24957]' : 'text-[#e02d46]'
                                   }`}
                                 >
                                   {fmtSignedVal(h.pnlSol, 3)}
                                 </div>
                                 <div
                                   style={{ fontFamily: 'var(--font-wallet-mono)' }}
-                                  className="mt-0.5 text-[10.5px] text-[#71717a] tabular"
+                                  className={`mt-0.5 text-[10.5px] tabular ${dark ? 'text-[#8a93a6]' : 'text-[#71717a]'}`}
                                 >
                                   {up ? '+' : ''}
                                   {h.pnlPct.toFixed(1)}%
