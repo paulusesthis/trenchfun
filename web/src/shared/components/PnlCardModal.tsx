@@ -301,13 +301,13 @@ export function PnlCardModal({
         setCopiedImg(true)
         window.setTimeout(() => setCopiedImg(false), 1800)
       } else {
-        const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper SOL) on TrenchFun · https://${linkHost}`
+        const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
         await navigator.clipboard?.writeText(summary)
         setCopiedImg(true)
         window.setTimeout(() => setCopiedImg(false), 1800)
       }
     } catch {
-      const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper SOL) on TrenchFun · https://${linkHost}`
+      const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
       navigator.clipboard?.writeText(summary).catch(() => {})
       setCopiedImg(true)
       window.setTimeout(() => setCopiedImg(false), 1800)

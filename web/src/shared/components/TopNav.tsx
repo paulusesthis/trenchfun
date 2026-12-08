@@ -30,7 +30,6 @@ export function TopNav({
 }: {
   current: Page
   onNavigate?: (page: Page) => void
-  onCta?: () => void
   dark?: boolean
   wide?: boolean
   right?: React.ReactNode

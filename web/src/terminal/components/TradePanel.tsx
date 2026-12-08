@@ -60,7 +60,7 @@ export function TradePanel({
   onFill,
   onTrap,
   onHoneypot,
-  onAutopsy,
+  onCloseTrade,
 }: {
   pool: LivePool
   livePosition?: EnrichedPosition
@@ -75,7 +75,7 @@ export function TradePanel({
   ) => void
   onTrap?: (text: string) => void
   onHoneypot?: (event: HoneypotEvent) => void
-  onAutopsy?: (trade: ClosedTrade) => void
+  onCloseTrade?: (trade: ClosedTrade) => void
 }) {
   const { portfolio, solPriceUsd, executeTrade } = useMarket()
   const position = livePosition ?? portfolio?.positions.find((p) => p.poolAddress === pool.poolAddress)
@@ -222,7 +222,7 @@ export function TradePanel({
           if (execSide === 'sell') {
             setAmount('0')
             if (res.closedTrade) {
-              onAutopsy?.(res.closedTrade)
+              onCloseTrade?.(res.closedTrade)
             }
           }
         }
@@ -232,7 +232,7 @@ export function TradePanel({
         setBusy(false)
       }
     },
-    [busy, executeTrade, impact, onAutopsy, onFill, onHoneypot, onTrap, pool, position?.costSol, slip, solPx],
+    [busy, executeTrade, impact, onCloseTrade, onFill, onHoneypot, onTrap, pool, position?.costSol, slip, solPx],
   )
 
   const submit = () => {

@@ -65,7 +65,9 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
   const reduced = useReducedMotion()
   const { arenas, allPools } = useMarket()
   const [activeId, setActiveId] = useState<TopicId>('slippage')
+  const [mobileIdx, setMobileIdx] = useState(0)
   const [spot, setSpot] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false })
+  const carouselRef = useRef<HTMLDivElement>(null)
 
   const featuredPool = arenas?.longtail?.[0] ?? allPools[0]
   const topic = TOPICS.find((t) => t.id === activeId) ?? TOPICS[0]
@@ -77,6 +79,37 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
     setSpot({ x: e.clientX - rect.left, y: e.clientY - rect.top, visible: true })
   }
 
+  const handleMobileScroll = () => {
+    const el = carouselRef.current
+    if (!el) return
+    const cards = Array.from(el.children) as HTMLElement[]
+    if (cards.length === 0) return
+    const scrollCenter = el.scrollLeft + el.clientWidth / 2
+    let nearest = 0
+    let bestDist = Infinity
+    cards.forEach((card, idx) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2
+      const dist = Math.abs(cardCenter - scrollCenter)
+      if (dist < bestDist) {
+        bestDist = dist
+        nearest = idx
+      }
+    })
+    setMobileIdx(nearest)
+  }
+
+  const scrollToMobileCard = (idx: number) => {
+    const el = carouselRef.current
+    if (!el) return
+    const card = el.children[idx] as HTMLElement | undefined
+    if (!card) return
+    el.scrollTo({
+      left: Math.max(0, card.offsetLeft - 16),
+      behavior: reduced ? 'auto' : 'smooth',
+    })
+    setMobileIdx(idx)
+  }
+
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: 22, filter: 'blur(4px)' }}
@@ -85,154 +118,246 @@ export function TerminalPreview({ onTrade }: { onTrade?: (poolAddress?: string) 
       transition={{ duration: 0.6, ease: EASE }}
       className="mx-auto max-w-5xl"
     >
-      {/* Top 3-tab selector: crisp single-row segmented control on mobile, centered pills on desktop */}
-      <div className="flex justify-center">
+      {/* Mobile: Axiom-style horizontal swipeable cards with next card peeking from the right */}
+      <div className="md:hidden">
         <div
-          role="tablist"
-          aria-label="Terminal concepts"
-          className="grid w-full grid-cols-3 rounded-full border border-line bg-wash/75 p-1 sm:inline-flex sm:w-auto sm:gap-2 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
+          ref={carouselRef}
+          onScroll={handleMobileScroll}
+          className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {TOPICS.map((t, idx) => {
-            const active = t.id === activeId
+          {TOPICS.map((item) => {
+            const Icon = item.icon
+            return (
+              <article
+                key={item.id}
+                className="flex w-[84vw] max-w-[348px] shrink-0 snap-start scroll-ml-4 flex-col justify-between overflow-hidden rounded-[22px] border border-line bg-paper shadow-[0_12px_32px_-24px_rgba(0,0,0,0.14)]"
+              >
+                <div className="p-5 pb-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full border border-line bg-wash/60">
+                      <Icon className={`h-4 w-4 ${item.iconClass}`} />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onTrade?.(featuredPool?.poolAddress)}
+                      title="Open live terminal"
+                      aria-label={`Try ${item.tab} in live terminal`}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-paper text-ink transition-colors active:scale-[0.95]"
+                    >
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <p className="mt-5 text-[16px] leading-[1.45] tracking-[-0.01em] text-mute">
+                    <strong className="font-semibold text-ink">{item.tab}.</strong> {item.body}
+                  </p>
+                </div>
+
+                <div className="mt-auto border-t border-line/70 bg-paper px-3 pt-2 pb-4">
+                  {item.id === 'slippage' && (
+                    <img
+                      src="/illustrations/slippage.jpg"
+                      alt="Hand-drawn sketch comparing a small order making a tiny ripple versus a big order making a large splash"
+                      loading="eager"
+                      decoding="async"
+                      className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                    />
+                  )}
+                  {item.id === 'traps' && (
+                    <img
+                      src="/illustrations/traps.jpg"
+                      alt="Hand-drawn sketch showing easy entry into a honey pot trap and a locked barred exit"
+                      loading="eager"
+                      decoding="async"
+                      className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                    />
+                  )}
+                  {item.id === 'pip' && <PipSketchIllustration />}
+
+                  <div
+                    className={`mt-1.5 flex items-center px-2 font-mono text-[10px] text-black/45 ${
+                      item.captionRight ? 'justify-around' : 'justify-center'
+                    }`}
+                  >
+                    <span>{item.captionLeft}</span>
+                    {item.captionRight && <span>{item.captionRight}</span>}
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+
+        {/* Quiet swipe progress dots */}
+        <div className="mt-3.5 flex items-center justify-center gap-1.5" role="tablist" aria-label="How it works slides">
+          {TOPICS.map((item, idx) => {
+            const active = idx === mobileIdx
             return (
               <button
-                key={t.id}
+                key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveId(t.id)}
-                className={`relative flex items-center justify-center rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-200 sm:border sm:px-4 ${
-                  active
-                    ? 'text-paper sm:border-transparent'
-                    : 'text-mute hover:text-ink sm:border-line sm:bg-paper sm:hover:border-ink/40'
+                aria-label={`Show ${item.tab}`}
+                onClick={() => scrollToMobileCard(idx)}
+                className={`h-1.5 rounded-full transition-all duration-200 ${
+                  active ? 'w-5 bg-ink' : 'w-1.5 bg-black/15'
                 }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="terminal-concept-pill"
-                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                    className="absolute inset-0 rounded-full bg-ink shadow-xs"
-                  />
-                )}
-                <span className="relative z-10 flex items-center justify-center gap-1.5 sm:gap-2">
-                  <span className={`hidden font-mono text-[10px] sm:inline ${active ? 'text-signal' : 'text-black/35'}`}>
-                    0{idx + 1}
-                  </span>
-                  <span className="sm:hidden">{t.shortTab}</span>
-                  <span className="hidden sm:inline">{t.tab}</span>
-                </span>
-              </button>
+              />
             )
           })}
         </div>
       </div>
 
-      {/* Editorial split card */}
-      <div
-        onPointerMove={handleCardPointerMove}
-        onPointerLeave={() => setSpot((s) => (s.visible ? { ...s, visible: false } : s))}
-        className="relative mt-3.5 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_14px_40px_-28px_rgba(0,0,0,0.12)] transition-colors duration-300 hover:border-ink/30 sm:mt-5 sm:rounded-3xl"
-      >
-        {!reduced && (
+      {/* Desktop: Interactive 3-tab selector + split editorial card */}
+      <div className="hidden md:block">
+        <div className="flex justify-center">
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
-            style={{
-              opacity: spot.visible ? 1 : 0,
-              background: `radial-gradient(420px circle at ${spot.x}px ${spot.y}px, rgba(10, 10, 10, 0.028), transparent 68%)`,
-            }}
-          />
-        )}
-
-        <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[0.95fr_1.22fr]">
-          {/* Left: eyebrow pill + shortcut arrow + concise headline & 1-sentence copy */}
-          <div className="p-4 sm:p-8 lg:p-10">
-            <div className="flex items-center justify-between gap-3">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={`pill-${topic.id}`}
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: 0.2, ease: EASE }}
-                >
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-mute">
-                    <PillIcon className={`h-3 w-3 ${topic.iconClass}`} />
-                    <span>{topic.pill}</span>
-                  </span>
-                </motion.div>
-              </AnimatePresence>
-
-              <button
-                type="button"
-                onClick={() => onTrade?.(featuredPool?.poolAddress)}
-                title="Open live terminal"
-                aria-label="Open live terminal"
-                className="group grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-paper text-ink transition-all duration-200 hover:border-ink hover:bg-ink hover:text-signal active:scale-[0.94] sm:h-9 sm:w-9"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 sm:h-4 sm:w-4" />
-              </button>
-            </div>
-
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={topic.id}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(2px)' }}
-                transition={{ duration: 0.26, ease: EASE }}
-              >
-                <h3 className="mt-3 text-[19px] leading-[1.2] font-semibold tracking-tight text-ink sm:mt-4 sm:text-[26px] sm:leading-[1.16]">
-                  {topic.title}
-                </h3>
-                <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-mute sm:mt-3 sm:text-[15px]">
-                  {topic.body}
-                </p>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          {/* Right: pure white editorial illustration canvas (no boxy UI frames or dot grids) */}
-          <div className="border-t border-line bg-paper px-3 pt-2 pb-4 sm:px-6 sm:pt-4 sm:pb-5 lg:border-t-0 lg:border-l">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={topic.id}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
-                transition={{ duration: 0.26, ease: EASE }}
-              >
-                {topic.id === 'slippage' && (
-                  <img
-                    src="/illustrations/slippage.jpg"
-                    alt="Hand-drawn sketch comparing a small order making a tiny ripple versus a big order making a large splash"
-                    loading="eager"
-                    decoding="async"
-                    className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
-                  />
-                )}
-                {topic.id === 'traps' && (
-                  <img
-                    src="/illustrations/traps.jpg"
-                    alt="Hand-drawn sketch showing easy entry into a honey pot trap and a locked barred exit"
-                    loading="eager"
-                    decoding="async"
-                    className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
-                  />
-                )}
-                {topic.id === 'pip' && <PipSketchIllustration />}
-
-                {/* Subtle editorial sketch caption */}
-                <div
-                  className={`mt-1 flex items-center px-2 font-mono text-[10.5px] text-black/45 sm:text-[11px] ${
-                    topic.captionRight ? 'justify-around' : 'justify-center'
+            role="tablist"
+            aria-label="Terminal concepts"
+            className="inline-flex gap-2"
+          >
+            {TOPICS.map((t, idx) => {
+              const active = t.id === activeId
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveId(t.id)}
+                  className={`relative flex items-center justify-center rounded-full border px-4 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-200 ${
+                    active
+                      ? 'border-transparent text-paper'
+                      : 'border-line bg-paper text-mute hover:border-ink/40 hover:text-ink'
                   }`}
                 >
-                  <span>{topic.captionLeft}</span>
-                  {topic.captionRight && <span>{topic.captionRight}</span>}
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                  {active && (
+                    <motion.span
+                      layoutId="terminal-concept-pill"
+                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                      className="absolute inset-0 rounded-full bg-ink shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    <span className={`font-mono text-[10px] ${active ? 'text-signal' : 'text-black/35'}`}>
+                      0{idx + 1}
+                    </span>
+                    <span>{t.tab}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Editorial split card */}
+        <div
+          onPointerMove={handleCardPointerMove}
+          onPointerLeave={() => setSpot((s) => (s.visible ? { ...s, visible: false } : s))}
+          className="relative mt-5 overflow-hidden rounded-3xl border border-line bg-paper shadow-[0_14px_40px_-28px_rgba(0,0,0,0.12)] transition-colors duration-300 hover:border-ink/30"
+        >
+          {!reduced && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
+              style={{
+                opacity: spot.visible ? 1 : 0,
+                background: `radial-gradient(420px circle at ${spot.x}px ${spot.y}px, rgba(10, 10, 10, 0.028), transparent 68%)`,
+              }}
+            />
+          )}
+
+          <div className="relative z-0 grid grid-cols-1 items-center lg:grid-cols-[0.95fr_1.22fr]">
+            {/* Left: eyebrow pill + shortcut arrow + concise headline & 1-sentence copy */}
+            <div className="p-8 lg:p-10">
+              <div className="flex items-center justify-between gap-3">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={`pill-${topic.id}`}
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2, ease: EASE }}
+                  >
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-mute">
+                      <PillIcon className={`h-3 w-3 ${topic.iconClass}`} />
+                      <span>{topic.pill}</span>
+                    </span>
+                  </motion.div>
+                </AnimatePresence>
+
+                <button
+                  type="button"
+                  onClick={() => onTrade?.(featuredPool?.poolAddress)}
+                  title="Open live terminal"
+                  aria-label="Open live terminal"
+                  className="group grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-paper text-ink transition-all duration-200 hover:border-ink hover:bg-ink hover:text-signal active:scale-[0.94]"
+                >
+                  <ArrowUpRight className="h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </button>
+              </div>
+
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={topic.id}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(2px)' }}
+                  transition={{ duration: 0.26, ease: EASE }}
+                >
+                  <h3 className="mt-4 text-[26px] leading-[1.16] font-semibold tracking-tight text-ink">
+                    {topic.title}
+                  </h3>
+                  <p className="mt-3 max-w-md text-[15px] leading-relaxed text-mute">
+                    {topic.body}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* Right: pure white editorial illustration canvas */}
+            <div className="border-t border-line bg-paper px-6 pt-4 pb-5 lg:border-t-0 lg:border-l">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={topic.id}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+                  transition={{ duration: 0.26, ease: EASE }}
+                >
+                  {topic.id === 'slippage' && (
+                    <img
+                      src="/illustrations/slippage.jpg"
+                      alt="Hand-drawn sketch comparing a small order making a tiny ripple versus a big order making a large splash"
+                      loading="eager"
+                      decoding="async"
+                      className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                    />
+                  )}
+                  {topic.id === 'traps' && (
+                    <img
+                      src="/illustrations/traps.jpg"
+                      alt="Hand-drawn sketch showing easy entry into a honey pot trap and a locked barred exit"
+                      loading="eager"
+                      decoding="async"
+                      className="block aspect-[16/9] w-full bg-paper object-contain mix-blend-multiply"
+                    />
+                  )}
+                  {topic.id === 'pip' && <PipSketchIllustration />}
+
+                  {/* Subtle editorial sketch caption */}
+                  <div
+                    className={`mt-1 flex items-center px-2 font-mono text-[11px] text-black/45 ${
+                      topic.captionRight ? 'justify-around' : 'justify-center'
+                    }`}
+                  >
+                    <span>{topic.captionLeft}</span>
+                    {topic.captionRight && <span>{topic.captionRight}</span>}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>
@@ -284,27 +409,29 @@ function PipSketchIllustration() {
     }
 
     const tick = (now: number) => {
-      if (now >= nextGazeAt) {
-        target = PIP_SKETCH_GAZE[stepIdx % PIP_SKETCH_GAZE.length]
-        stepIdx += 1
-        nextGazeAt = now + target.holdMs
-      }
-      curX += (target.x - curX) * 0.12
-      curY += (target.y - curY) * 0.12
-      const floatY = Math.sin((now - startNow) / 560) * 3.2
-      const eyeScaleY = getBlinkScale(now)
+      if (!document.hidden) {
+        if (now >= nextGazeAt) {
+          target = PIP_SKETCH_GAZE[stepIdx % PIP_SKETCH_GAZE.length]
+          stepIdx += 1
+          nextGazeAt = now + target.holdMs
+        }
+        curX += (target.x - curX) * 0.12
+        curY += (target.y - curY) * 0.12
+        const floatY = Math.sin((now - startNow) / 560) * 3.2
+        const eyeScaleY = getBlinkScale(now)
 
-      if (pipGroupRef.current) {
-        pipGroupRef.current.setAttribute('transform', `translate(318, ${(84 + floatY).toFixed(2)})`)
-      }
-      if (eyesRef.current) {
-        eyesRef.current.setAttribute('transform', `translate(${curX.toFixed(2)}, ${curY.toFixed(2)})`)
-      }
-      if (blinkRef.current) {
-        blinkRef.current.setAttribute(
-          'transform',
-          `translate(35, 31) scale(1, ${eyeScaleY.toFixed(3)}) translate(-35, -31)`,
-        )
+        if (pipGroupRef.current) {
+          pipGroupRef.current.setAttribute('transform', `translate(318, ${(84 + floatY).toFixed(2)})`)
+        }
+        if (eyesRef.current) {
+          eyesRef.current.setAttribute('transform', `translate(${curX.toFixed(2)}, ${curY.toFixed(2)})`)
+        }
+        if (blinkRef.current) {
+          blinkRef.current.setAttribute(
+            'transform',
+            `translate(35, 31) scale(1, ${eyeScaleY.toFixed(3)}) translate(-35, -31)`,
+          )
+        }
       }
 
       raf = window.requestAnimationFrame(tick)

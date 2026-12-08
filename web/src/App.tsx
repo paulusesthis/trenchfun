@@ -10,13 +10,38 @@ import { WalletDrawer } from './shared/components/WalletDrawer'
 import { ErrorBoundary } from './shared/components/ErrorBoundary'
 import { MarketProvider, useMarket } from './shared/context/MarketContext'
 
+const CHUNK_RELOAD_KEY = 'trenchfun:chunk_reload_v1'
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+) {
+  return lazy(() =>
+    loader()
+      .then((mod) => {
+        try {
+          window.sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+        } catch {}
+        return mod
+      })
+      .catch((err) => {
+        try {
+          if (!window.sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+            window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1')
+            window.location.reload()
+          }
+        } catch {}
+        throw err
+      }),
+  )
+}
+
 const loadArenas = () => import('./arenas')
 const loadTerminal = () => import('./terminal')
 const loadAgents = () => import('./agents')
 
-const Arenas = lazy(loadArenas)
-const Terminal = lazy(loadTerminal)
-const Agents = lazy(loadAgents)
+const Arenas = lazyWithRetry(loadArenas)
+const Terminal = lazyWithRetry(loadTerminal)
+const Agents = lazyWithRetry(loadAgents)
 
 function RouteFallback({ dark = false }: { dark?: boolean }) {
   return (
