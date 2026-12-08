@@ -10,9 +10,9 @@ const LABELS: Record<MascotVariant, string> = {
 }
 
 /**
- * Original TrenchSim signature mascot family ("Trench Pilots"):
+ * Original TrenchFun signature mascot family ("Trench Pilots"):
  * Sleek ceramic/obsidian tactical helmet bust with a curved dark-glass visor
- * and glowing expressive LED eyes, distinctly TrenchSim across all 4 variants.
+ * and glowing expressive LED eyes, distinctly TrenchFun across all 4 variants.
  */
 export function TrenchMascot({
   variant,

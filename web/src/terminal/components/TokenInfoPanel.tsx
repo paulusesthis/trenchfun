@@ -98,7 +98,7 @@ export function TokenInfoPanel({
             href={getDexTradeUrl(pool)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)]"
           >
             <span>Open on {pool.dex}</span>
             <ArrowUpRight className="h-3 w-3 text-[var(--t-muted)]" />
@@ -108,7 +108,7 @@ export function TokenInfoPanel({
               href={`https://solscan.io/token/${pool.baseTokenAddress}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)]"
             >
               <span>Solscan</span>
               <ArrowUpRight className="h-3 w-3 text-[var(--t-muted)]" />
@@ -141,7 +141,7 @@ export function TokenInfoPanel({
                 <button
                   type="button"
                   onClick={() => copyText('ca', pool.baseTokenAddress)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)]"
                 >
                   <div className="min-w-0">
                     <div className="text-[10.5px] text-[var(--t-muted)]">Token Contract (CA)</div>
@@ -158,7 +158,7 @@ export function TokenInfoPanel({
               <button
                 type="button"
                 onClick={() => copyText('pool', pool.poolAddress)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper"
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-well)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)]"
               >
                 <div className="min-w-0">
                   <div className="text-[10.5px] text-[var(--t-muted)]">DEX Pool Address</div>

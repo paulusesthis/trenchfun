@@ -344,9 +344,7 @@ function buildPreDigestedBriefing(params: {
     const chg15m = bar15m.c > 0 ? ((latest.c - bar15m.c) / bar15m.c) * 100 : 0
     const chg1h = bar1h.c > 0 ? ((latest.c - bar1h.c) / bar1h.c) * 100 : 0
     const high2h = Math.max(...sorted.map((c) => c.h))
-    const low2h = Math.min(...sorted.map((c) => c.l))
     const fromHighPct = high2h > 0 ? ((latest.c - high2h) / high2h) * 100 : 0
-    const fromLowPct = low2h > 0 ? ((latest.c - low2h) / low2h) * 100 : 0
     const rsi = computeRsi14(sorted)
     const momentumRead =
       rsi != null

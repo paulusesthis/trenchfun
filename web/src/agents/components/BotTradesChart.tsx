@@ -98,6 +98,7 @@ export function BotTradesChart({
       return
     }
     let active = true
+    setCandles([])
     setChartLoading(true)
 
     trenchApi

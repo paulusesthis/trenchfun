@@ -51,7 +51,7 @@ const QUICK_PROMPTS = [
 ] as const
 
 /**
- * Animated TrenchSim AI Coach peeping from the right edge of the terminal:
+ * Animated TrenchFun AI Coach peeping from the screen edge of the terminal:
  * - Reacts with a live speech bubble written beside its head on trades, slippage spikes, whale swaps & PnL milestones
  * - Clicking the coach (or bubble) opens the interactive NVIDIA NIM chat panel
  */

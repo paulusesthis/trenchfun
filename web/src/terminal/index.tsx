@@ -441,6 +441,66 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
       })
   }, [pool?.poolAddress, tf, hasMoreHistory])
 
+  // Poll live bot fills calmly (every 15s when visible) so users can see bot entries/exits on the chart
+  useEffect(() => {
+    let active = true
+    const loadBots = () => {
+      trenchApi
+        .getAgents()
+        .then((res) => {
+          if (active && Array.isArray(res?.fills)) {
+            setBotFills(res.fills)
+          }
+        })
+        .catch(() => {})
+    }
+    loadBots()
+    const id = window.setInterval(() => {
+      if (!document.hidden) loadBots()
+    }, 15_000)
+    return () => {
+      active = false
+      window.clearInterval(id)
+    }
+  }, [pool?.poolAddress])
+
+  // Derive persistent Buy & Sell chart markers from user fills + live autonomous bot fills
+  const poolAddrLower = pool?.poolAddress?.toLowerCase() ?? ''
+  const poolBotFills = useMemo(() => {
+    if (!poolAddrLower) return []
+    return botFills.filter((f) => f.poolAddress?.toLowerCase() === poolAddrLower)
+  }, [botFills, poolAddrLower])
+
+  const persistedMarkers: ProChartMarker[] = useMemo(() => {
+    if (!poolAddrLower) return []
+    const botGlyph: Record<LiveAgentId, string> = { quant: 'Q', degen: 'M', whale: 'W' }
+    const botColor: Record<LiveAgentId, string> = {
+      quant: '#0ea5e9',
+      degen: '#f59e0b',
+      whale: '#a855f7',
+    }
+    const userList: ProChartMarker[] = (portfolio?.fills ?? [])
+      .filter((f) => f.poolAddress?.toLowerCase() === poolAddrLower)
+      .map((f) => ({
+        id: f.id,
+        time: f.timestamp,
+        side: f.side,
+        label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
+      }))
+    if (!showBotMarkers || poolBotFills.length === 0) return userList
+    const botList: ProChartMarker[] = poolBotFills.map((f) => ({
+      id: f.id,
+      time: f.timestamp,
+      side: f.side,
+      color: botColor[f.agent],
+      label:
+        f.side === 'buy'
+          ? `${botGlyph[f.agent]} Buy ${f.sol}`
+          : `${botGlyph[f.agent]} Exit${f.pnlPct != null ? ` ${f.pnlPct >= 0 ? '+' : ''}${f.pnlPct.toFixed(0)}%` : ''}`,
+    }))
+    return [...userList, ...botList]
+  }, [portfolio?.fills, poolAddrLower, showBotMarkers, poolBotFills])
+
   if ((loading || resolving) && !pool) {
     return (
       <div
@@ -511,65 +571,6 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
         }
       })()
     : undefined
-
-  // Poll live bot fills calmly (every 15s when visible) so users can see bot entries/exits on the chart
-  useEffect(() => {
-    let active = true
-    const loadBots = () => {
-      trenchApi
-        .getAgents()
-        .then((res) => {
-          if (active && Array.isArray(res?.fills)) {
-            setBotFills(res.fills)
-          }
-        })
-        .catch(() => {})
-    }
-    loadBots()
-    const id = window.setInterval(() => {
-      if (!document.hidden) loadBots()
-    }, 15_000)
-    return () => {
-      active = false
-      window.clearInterval(id)
-    }
-  }, [pool?.poolAddress])
-
-  // Derive persistent Buy & Sell chart markers from user fills + live autonomous bot fills
-  const poolBotFills = useMemo(() => {
-    const addr = activePool.poolAddress.toLowerCase()
-    return botFills.filter((f) => f.poolAddress.toLowerCase() === addr)
-  }, [botFills, activePool.poolAddress])
-
-  const persistedMarkers: ProChartMarker[] = useMemo(() => {
-    const addr = activePool.poolAddress.toLowerCase()
-    const botGlyph: Record<LiveAgentId, string> = { quant: 'Q', degen: 'M', whale: 'W' }
-    const botColor: Record<LiveAgentId, string> = {
-      quant: '#0ea5e9',
-      degen: '#f59e0b',
-      whale: '#a855f7',
-    }
-    const userList: ProChartMarker[] = (portfolio?.fills ?? [])
-      .filter((f) => f.poolAddress.toLowerCase() === addr)
-      .map((f) => ({
-        id: f.id,
-        time: f.timestamp,
-        side: f.side,
-        label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
-      }))
-    if (!showBotMarkers || poolBotFills.length === 0) return userList
-    const botList: ProChartMarker[] = poolBotFills.map((f) => ({
-      id: f.id,
-      time: f.timestamp,
-      side: f.side,
-      color: botColor[f.agent],
-      label:
-        f.side === 'buy'
-          ? `${botGlyph[f.agent]} Buy ${f.sol}`
-          : `${botGlyph[f.agent]} Exit${f.pnlPct != null ? ` ${f.pnlPct >= 0 ? '+' : ''}${f.pnlPct.toFixed(0)}%` : ''}`,
-    }))
-    return [...userList, ...botList]
-  }, [portfolio?.fills, activePool.poolAddress, showBotMarkers, poolBotFills])
 
   const handleCoachAction = (action: CoachAction) => {
     if (action.kind === 'set_size') {
@@ -1088,7 +1089,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   onFill={handleTradeFill}
                   onTrap={(text) => setToast({ kind: 'trap', text })}
                   onHoneypot={(ev) => setHoneypotEvent(ev)}
-                  onAutopsy={(trade) => setPnlCardTrade(trade)}
+                  onCloseTrade={(trade) => setPnlCardTrade(trade)}
                 />
               </aside>
             )}
@@ -1181,7 +1182,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   setMobileTradeSheet(null)
                   setHoneypotEvent(ev)
                 }}
-                onAutopsy={(trade) => {
+                onCloseTrade={(trade) => {
                   setMobileTradeSheet(null)
                   setPnlCardTrade(trade)
                 }}
