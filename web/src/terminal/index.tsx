@@ -31,7 +31,6 @@ import { CoachConsole, type CoachAction, type CoachTradeEvent } from './componen
 
 type Props = {
   poolQuery?: string
-  walkthroughActive?: boolean
   dark?: boolean
   onNavigate?: (page: 'landing' | 'arenas' | 'terminal' | 'agents') => void
   onSelectPool?: (poolAddress: string) => void
@@ -100,7 +99,7 @@ function useIsDesktop(): boolean {
   return isDesktop
 }
 
-export default function Terminal({ poolQuery, walkthroughActive = false, dark = false, onNavigate, onSelectPool }: Props) {
+export default function Terminal({ poolQuery, dark = false, onNavigate, onSelectPool }: Props) {
   const { findPool, resolvePool, allPools, portfolio, loading, error, solPriceUsd, wsConnected, refresh } = useMarket()
   const [savedPoolQuery, setSavedPoolQuery] = useState<string | null>(() =>
     poolQuery ? null : readLastTerminalPool(),
@@ -825,7 +824,6 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
           {/* Left Column: Resizable Chart/Info/Depth stacked over Transactions/Holdings/History/Bots */}
           <div className="flex min-w-0 flex-col">
             <section
-              data-tour="terminal-chart"
               className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
             >
             {/* Primary MEXC underline tab bar */}
@@ -1078,7 +1076,6 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
           <div className="flex min-w-0 flex-col gap-[5px] lg:sticky lg:top-[64px]">
             {isDesktop && (
               <aside
-                data-tour="terminal-trade"
                 className="min-w-0 overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
               >
                 <TradePanel
@@ -1096,7 +1093,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
               </aside>
             )}
 
-            <div data-tour="terminal-health" className="min-w-0">
+            <div className="min-w-0">
               <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
             </div>
           </div>
@@ -1106,7 +1103,6 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
       {/* MEXC-style Mobile Floating Bottom Buy / Sell Action Bar */}
       {!isDesktop && (
         <div
-          data-tour="terminal-trade"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/98 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
@@ -1206,7 +1202,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
         position={livePosition}
         latestTrade={latestTrade}
         lastTradeEvent={lastTradeEvent}
-        suppressed={walkthroughActive || Boolean(mobileTradeSheet)}
+        suppressed={Boolean(mobileTradeSheet)}
         onAction={handleCoachAction}
       />
 
