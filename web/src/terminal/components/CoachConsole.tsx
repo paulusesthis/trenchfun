@@ -57,8 +57,39 @@ const QUICK_PROMPTS = [
  */
 const PIP_CHATS_STORAGE_KEY = 'trenchsim:pip_chats_v1'
 const PIP_MUTED_STORAGE_KEY = 'trenchsim:pip_muted_v1'
+const PIP_DOCK_STORAGE_KEY = 'trenchsim:pip_dock_v1'
 const MAX_SAVED_POOLS = 25
 const MAX_SAVED_MSGS_PER_POOL = 24
+const PIP_SIZE = 60
+const PIP_MIN_TOP = 58
+const PIP_DRAG_THRESHOLD = 6
+
+type PipEdge = 'left' | 'right'
+type PipDock = { edge: PipEdge; topPct: number }
+
+function readPipDock(): PipDock {
+  try {
+    const raw = window.localStorage.getItem(PIP_DOCK_STORAGE_KEY)
+    if (!raw) return { edge: 'right', topPct: 0 }
+    const parsed = JSON.parse(raw) as Partial<PipDock>
+    const edge: PipEdge = parsed.edge === 'left' ? 'left' : 'right'
+    const topPct =
+      typeof parsed.topPct === 'number' && Number.isFinite(parsed.topPct)
+        ? Math.max(0, Math.min(1, parsed.topPct))
+        : 0
+    return { edge, topPct }
+  } catch {
+    return { edge: 'right', topPct: 0 }
+  }
+}
+
+function persistPipDock(dock: PipDock) {
+  try {
+    window.localStorage.setItem(PIP_DOCK_STORAGE_KEY, JSON.stringify(dock))
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function readPipMuted(): boolean {
   try {
@@ -247,6 +278,7 @@ export function CoachConsole({
   solPriceUsd,
   orderSol,
   orderImpact,
+  orderUserEdited = false,
   top10Pct,
   position,
   latestTrade,
@@ -258,6 +290,7 @@ export function CoachConsole({
   solPriceUsd: number
   orderSol: number
   orderImpact: number
+  orderUserEdited?: boolean
   top10Pct: number | null
   position?: EnrichedPosition
   latestTrade: PoolTrade | null
@@ -275,6 +308,112 @@ export function CoachConsole({
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [providerLabel, setProviderLabel] = useState<string | null>(null)
+  const [dock, setDock] = useState<PipDock>(() => readPipDock())
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }))
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null)
+  const dragStateRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    originX: number
+    originY: number
+    lastX: number
+    lastT: number
+    vx: number
+    moved: boolean
+  } | null>(null)
+  const suppressClickRef = useRef(false)
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const bottomMargin = viewport.w < 1024 ? 86 : 16
+  const maxTop = Math.max(PIP_MIN_TOP, viewport.h - PIP_SIZE - bottomMargin)
+  const dockedTop = Math.round(PIP_MIN_TOP + dock.topPct * (maxTop - PIP_MIN_TOP))
+  const dockedLeft = dock.edge === 'left' ? -8 : Math.max(0, viewport.w - PIP_SIZE + 8)
+  const currentLeft = dragPos ? dragPos.x : dockedLeft
+  const currentTop = dragPos ? dragPos.y : dockedTop
+  const isDragging = dragPos !== null
+  const previewEdge: PipEdge = dragPos
+    ? dragPos.x + PIP_SIZE / 2 < viewport.w / 2
+      ? 'left'
+      : 'right'
+    : dock.edge
+  const isLowerHalf = dockedTop > viewport.h * 0.56
+
+  const handlePipPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (suppressed || e.button > 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: dockedLeft,
+      originY: dockedTop,
+      lastX: e.clientX,
+      lastT: performance.now(),
+      vx: 0,
+      moved: false,
+    }
+  }
+
+  const handlePipPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const st = dragStateRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    const dx = e.clientX - st.startX
+    const dy = e.clientY - st.startY
+    if (!st.moved) {
+      if (Math.hypot(dx, dy) < PIP_DRAG_THRESHOLD) return
+      st.moved = true
+    }
+    const now = performance.now()
+    const dt = Math.max(8, now - st.lastT)
+    st.vx = (e.clientX - st.lastX) / dt
+    st.lastX = e.clientX
+    st.lastT = now
+
+    const nextX = Math.max(-8, Math.min(viewport.w - PIP_SIZE + 8, st.originX + dx))
+    const nextY = Math.max(PIP_MIN_TOP, Math.min(maxTop, st.originY + dy))
+    setDragPos({ x: nextX, y: nextY })
+  }
+
+  const finishPipDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const st = dragStateRef.current
+    if (!st || st.pointerId !== e.pointerId) return
+    dragStateRef.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+    if (!st.moved) return
+
+    suppressClickRef.current = true
+    window.setTimeout(() => {
+      suppressClickRef.current = false
+    }, 60)
+
+    const dx = e.clientX - st.startX
+    const dy = e.clientY - st.startY
+    const rawX = Math.max(-8, Math.min(viewport.w - PIP_SIZE + 8, st.originX + dx))
+    const clampedY = Math.max(PIP_MIN_TOP, Math.min(maxTop, st.originY + dy))
+    const projectedCenterX = rawX + PIP_SIZE / 2 + st.vx * 90
+    const nextEdge: PipEdge = projectedCenterX < viewport.w / 2 ? 'left' : 'right'
+    const range = Math.max(1, maxTop - PIP_MIN_TOP)
+    const nextDock: PipDock = {
+      edge: nextEdge,
+      topPct: Number(((clampedY - PIP_MIN_TOP) / range).toFixed(4)),
+    }
+    setDock(nextDock)
+    persistPipDock(nextDock)
+    setDragPos(null)
+  }
 
   const activePoolKeyRef = useRef(poolKey)
   activePoolKeyRef.current = poolKey
@@ -293,6 +432,7 @@ export function CoachConsole({
   const listRef = useRef<HTMLDivElement>(null)
   const streamAbortRef = useRef<AbortController | null>(null)
   const alertedRef = useRef<Set<string>>(new Set())
+  const readOrderKeyRef = useRef<string | null>(null)
   const bubbleTimerRef = useRef<number | null>(null)
   const nextGapTimerRef = useRef<number | null>(null)
   const bubbleQueueRef = useRef<Array<{ msg: CoachMessage; durationMs: number }>>([])
@@ -451,6 +591,7 @@ export function CoachConsole({
   // Restore saved Pip chat for this pool, or brief the trader on first visit
   useEffect(() => {
     alertedRef.current.clear()
+    readOrderKeyRef.current = null
     bubbleQueueRef.current = []
     bubbleShowingRef.current = false
     clearBubbleTimers()
@@ -547,20 +688,32 @@ export function CoachConsole({
     }
   }, [lastTradeEvent?.seq])
 
-  // Debounced reactive speech bubble when user stages a heavy slippage order
+  // Debounced reactive speech bubble when user explicitly stages a heavy slippage order
   useEffect(() => {
+    const orderKey = `${pool.poolAddress}:${Number(orderSol.toFixed(3))}`
     if (
+      !orderUserEdited ||
       suppressedRef.current ||
       mutedRef.current ||
       orderImpact < 4 ||
       orderSol <= safe2Pct ||
+      readOrderKeyRef.current === orderKey ||
       alertedRef.current.has(`slip-${pool.poolAddress}`)
     ) {
       return
     }
     const timer = window.setTimeout(() => {
-      if (suppressedRef.current || mutedRef.current || alertedRef.current.has(`slip-${pool.poolAddress}`)) return
+      if (
+        !orderUserEdited ||
+        suppressedRef.current ||
+        mutedRef.current ||
+        readOrderKeyRef.current === orderKey ||
+        alertedRef.current.has(`slip-${pool.poolAddress}`)
+      ) {
+        return
+      }
       alertedRef.current.add(`slip-${pool.poolAddress}`)
+      readOrderKeyRef.current = orderKey
       pushCoachNote(
         {
           id: `slip-${Date.now()}`,
@@ -575,7 +728,7 @@ export function CoachConsole({
       )
     }, 900)
     return () => window.clearTimeout(timer)
-  }, [orderImpact, orderSol, safe2Pct, pool.poolAddress, pool.liq])
+  }, [orderUserEdited, orderImpact, orderSol, safe2Pct, pool.poolAddress, pool.liq])
 
   // Live NVIDIA-reasoned speech bubble on open position PnL milestones (after initial pool greeting settles)
   useEffect(() => {
@@ -691,6 +844,7 @@ export function CoachConsole({
   const clearCurrentChat = () => {
     stopStreaming()
     clearPoolChat(pool.poolAddress)
+    readOrderKeyRef.current = null
     setMessagesState([])
   }
 
@@ -712,12 +866,23 @@ export function CoachConsole({
       { id: userMsgId, role: 'user', time: nowTime(), text: q },
     ])
 
+    // Only pass the staged order size once per unique size (or when the user explicitly asks about sizing)
+    // so Pip does not keep re-reading the same initial order size across follow-up turns
+    const orderKey = `${pool.poolAddress}:${Number(orderSol.toFixed(3))}`
+    const asksSizing = /\b(size|sizing|slip|slippage|order|amount|how much)\b/i.test(q)
+    const alreadyReadOrder = readOrderKeyRef.current === orderKey
+    const includeStagedOrder =
+      orderSol > 0 && (asksSizing || (!alreadyReadOrder && (orderUserEdited || recentHistory.length === 0)))
+    if (includeStagedOrder) {
+      readOrderKeyRef.current = orderKey
+    }
+
     const payload = {
       poolAddress: pool.poolAddress,
       symbol: pool.symbol,
       question: q,
-      orderSol,
-      orderImpactPct: orderImpact,
+      orderSol: includeStagedOrder ? orderSol : 0,
+      orderImpactPct: includeStagedOrder ? orderImpact : 0,
       top10Pct,
       position: position
         ? {
@@ -817,24 +982,45 @@ export function CoachConsole({
 
   return (
     <>
-      {/* Expandable Floating Chat Popover (opens neatly below the top-right peeping Coach) */}
+      {/* Expandable Floating Chat Popover (anchors cleanly to whichever screen edge Pip is docked on) */}
       <AnimatePresence>
         {chatOpen && (
           <motion.div
             key="coach-chat-popover"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, x: 20, y: -10, scale: 0.96 }}
+            initial={
+              reduced
+                ? { opacity: 0 }
+                : { opacity: 0, x: dock.edge === 'left' ? -18 : 18, y: isLowerHalf ? 10 : -10, scale: 0.96 }
+            }
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0, pointerEvents: 'none' } : { opacity: 0, x: 16, y: -8, scale: 0.97, pointerEvents: 'none' }}
+            exit={
+              reduced
+                ? { opacity: 0, pointerEvents: 'none' }
+                : { opacity: 0, x: dock.edge === 'left' ? -14 : 14, y: isLowerHalf ? 8 : -8, scale: 0.97, pointerEvents: 'none' }
+            }
             transition={{ duration: 0.22, ease: EASE }}
-            className="fixed top-[116px] right-4 z-40 flex max-h-[min(500px,calc(100dvh-132px))] w-[min(392px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[var(--t-border)] bg-paper text-ink shadow-[0_28px_70px_-20px_rgba(0,0,0,0.42)] sm:top-[122px] sm:right-6 sm:max-h-[min(540px,calc(100dvh-144px))]"
+            style={
+              isLowerHalf
+                ? {
+                    bottom: Math.min(viewport.h - dockedTop + 8, Math.max(bottomMargin, viewport.h - 380)),
+                    maxHeight: Math.min(540, Math.max(260, dockedTop - 72)),
+                  }
+                : {
+                    top: Math.min(dockedTop + 62, Math.max(72, viewport.h - 380)),
+                    maxHeight: Math.min(540, Math.max(260, viewport.h - Math.min(dockedTop + 62, Math.max(72, viewport.h - 380)) - 16)),
+                  }
+            }
+            className={`fixed z-40 flex w-[min(392px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_32px_80px_-14px_rgba(0,0,0,0.62)] ${
+              dock.edge === 'left' ? 'left-4 sm:left-6' : 'right-4 sm:right-6'
+            }`}
           >
             {/* Chat Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-[var(--t-border-soft)] bg-paper px-4 py-3">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--t-border)] bg-[var(--t-elevated)] px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <div className="relative shrink-0">
                   <TrenchMascot variant="coach" className="h-9 w-9" />
                   <span
-                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-paper ${
+                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--t-elevated)] ${
                       muted ? 'bg-[var(--t-subtle)]' : 'bg-up'
                     }`}
                   />
@@ -843,7 +1029,7 @@ export function CoachConsole({
                   <div className="flex items-center gap-1.5 text-[13px] leading-none font-semibold text-ink">
                     <span>Pip</span>
                     {providerLabel && (
-                      <span className="rounded bg-[var(--t-well)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--t-muted)] ring-1 ring-[var(--t-border)]">
+                      <span className="rounded bg-[var(--t-elevated-well)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--t-muted)] ring-1 ring-[var(--t-border)]">
                         {providerLabel}
                       </span>
                     )}
@@ -875,7 +1061,7 @@ export function CoachConsole({
                   className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium transition-colors ${
                     muted
                       ? 'border-ink bg-ink text-paper hover:opacity-85'
-                      : 'border-[var(--t-border)] bg-[var(--t-well)] text-[var(--t-muted)] hover:border-[var(--t-border-strong)] hover:text-ink'
+                      : 'border-[var(--t-border)] bg-[var(--t-elevated-well)] text-[var(--t-muted)] hover:border-[var(--t-border-strong)] hover:text-ink'
                   }`}
                 >
                   {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
@@ -906,7 +1092,7 @@ export function CoachConsole({
             {/* Chat Message Stream */}
             <div
               ref={listRef}
-              className="min-h-[180px] flex-1 space-y-3 overflow-y-auto bg-paper px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="min-h-[180px] flex-1 space-y-3 overflow-y-auto bg-[var(--t-elevated)] px-4 py-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <AnimatePresence initial={false}>
                 {messages.map((m, idx) => {
@@ -936,14 +1122,14 @@ export function CoachConsole({
                         </>
                       ) : (
                         <div className="max-w-[90%]">
-                          <div className="rounded-[20px] rounded-tl-[6px] border border-[var(--t-border-soft)] bg-[var(--t-well)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-ink">
+                          <div className="rounded-[20px] rounded-tl-[6px] border border-[var(--t-border)] bg-[var(--t-elevated-well)] px-3.5 py-2.5 text-[12.5px] leading-[1.5] text-ink">
                             {renderCoachMarkdown(m.text, pool.symbol)}
                           </div>
                           {m.action && (
                             <button
                               type="button"
                               onClick={() => onAction(m.action!)}
-                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--t-border-strong)] bg-paper px-3 py-1 font-mono text-[10px] font-semibold text-ink shadow-[0_2px_6px_-3px_rgba(0,0,0,0.12)] transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+                              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--t-border-strong)] bg-[var(--t-elevated-well)] px-3 py-1 font-mono text-[10px] font-semibold text-ink shadow-[0_2px_6px_-3px_rgba(0,0,0,0.12)] transition-colors hover:border-ink hover:bg-ink hover:text-paper"
                             >
                               <span className="h-1.5 w-1.5 rounded-full bg-up" />
                               {m.action.label}
@@ -960,7 +1146,7 @@ export function CoachConsole({
                 <motion.div
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="inline-flex items-center gap-1.5 rounded-[20px] rounded-tl-[6px] border border-[var(--t-border-soft)] bg-[var(--t-well)] px-3.5 py-3"
+                  className="inline-flex items-center gap-1.5 rounded-[20px] rounded-tl-[6px] border border-[var(--t-border)] bg-[var(--t-elevated-well)] px-3.5 py-3"
                   aria-label="Pip is typing"
                 >
                   {[0, 1, 2].map((dot) => (
@@ -976,14 +1162,14 @@ export function CoachConsole({
             </div>
 
             {/* Quick ask chips */}
-            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--t-border-soft)] bg-paper px-3.5 py-2">
+            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--t-border)] bg-[var(--t-elevated)] px-3.5 py-2">
               {QUICK_PROMPTS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   disabled={busy}
                   onClick={() => void answerQuestion(p.label)}
-                  className="rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--t-muted)] transition-colors hover:border-ink hover:bg-paper hover:text-ink disabled:opacity-50"
+                  className="rounded-full border border-[var(--t-border)] bg-[var(--t-elevated-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--t-muted)] transition-colors hover:border-ink hover:bg-[var(--t-elevated)] hover:text-ink disabled:opacity-50"
                 >
                   {p.label}
                 </button>
@@ -991,8 +1177,8 @@ export function CoachConsole({
             </div>
 
             {/* Clean pill input composer */}
-            <form onSubmit={handleSubmit} className="shrink-0 border-t border-[var(--t-border-soft)] bg-paper p-2.5">
-              <div className="flex items-center gap-2 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] py-1 pr-1 pl-3.5 transition-colors focus-within:border-ink/40 focus-within:bg-paper">
+            <form onSubmit={handleSubmit} className="shrink-0 border-t border-[var(--t-border)] bg-[var(--t-elevated)] p-2.5">
+              <div className="flex items-center gap-2 rounded-full border border-[var(--t-border-strong)] bg-[var(--t-elevated-well)] py-1 pr-1 pl-3.5 transition-colors focus-within:border-ink/40 focus-within:bg-[var(--t-elevated)]">
                 <input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -1025,137 +1211,181 @@ export function CoachConsole({
         )}
       </AnimatePresence>
 
-      {/* Peeping Animated AI Coach docked high on the RIGHT edge (above TradePanel & Pair Header) */}
-      <div className="pointer-events-none fixed top-[58px] right-0 z-40 flex items-start gap-2">
-        {/* Speech bubble written beside the coach's head */}
-        <AnimatePresence>
-          {!suppressed && !muted && !chatOpen && bubble && (
-            <motion.div
-              key={bubble.id}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 14, scale: 0.94 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 10, scale: 0.95 }}
-              transition={{ duration: 0.22, ease: EASE }}
-              className="pointer-events-auto relative max-w-[260px] rounded-2xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink shadow-[0_16px_40px_-14px_rgba(0,0,0,0.24)] sm:max-w-[290px]"
-            >
-              {/* Speech bubble pointer arrow aiming at coach's head */}
-              <span
-                aria-hidden="true"
-                className="absolute top-5 -right-1.5 h-3 w-3 rotate-45 border-t border-r border-line bg-paper"
-              />
+      {/* Subtle magnetic edge-snap guide visible only while dragging Pip */}
+      <AnimatePresence>
+        {isDragging && (
+          <motion.div
+            key="pip-edge-guide"
+            initial={{ opacity: 0, scaleY: 0.6 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            exit={{ opacity: 0, scaleY: 0.6 }}
+            transition={{ duration: 0.14 }}
+            style={{ top: Math.max(PIP_MIN_TOP, Math.min(maxTop, currentTop)) }}
+            className={`pointer-events-none fixed z-30 h-[60px] w-1.5 rounded-full bg-signal/70 shadow-[0_0_16px_rgba(20,241,149,0.6)] ${
+              previewEdge === 'left' ? 'left-0.5' : 'right-0.5'
+            }`}
+          />
+        )}
+      </AnimatePresence>
 
+      {/* Speech bubble anchored cleanly beside Pip on whichever screen edge Pip is docked */}
+      <AnimatePresence>
+        {!isDragging && !suppressed && !muted && !chatOpen && bubble && (
+          <motion.div
+            key={bubble.id}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, x: dock.edge === 'left' ? -14 : 14, scale: 0.94 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, x: dock.edge === 'left' ? -10 : 10, scale: 0.95 }}
+            transition={{ duration: 0.22, ease: EASE }}
+            style={
+              isLowerHalf
+                ? {
+                    bottom: Math.max(bottomMargin, viewport.h - dockedTop - PIP_SIZE),
+                    ...(dock.edge === 'left' ? { left: PIP_SIZE + 2 } : { right: PIP_SIZE + 2 }),
+                  }
+                : {
+                    top: dockedTop,
+                    ...(dock.edge === 'left' ? { left: PIP_SIZE + 2 } : { right: PIP_SIZE + 2 }),
+                  }
+            }
+            className="pointer-events-auto fixed z-40 max-w-[260px] rounded-2xl border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] px-3.5 py-2.5 text-left text-ink shadow-[0_20px_50px_-14px_rgba(0,0,0,0.5)] sm:max-w-[290px]"
+          >
+            {/* Speech bubble pointer arrow aiming at coach's head */}
+            <span
+              aria-hidden="true"
+              className={`absolute h-3 w-3 rotate-45 border-[var(--t-elevated-border)] bg-[var(--t-elevated)] ${
+                isLowerHalf ? 'bottom-5' : 'top-5'
+              } ${
+                dock.edge === 'left'
+                  ? '-left-1.5 border-b border-l'
+                  : '-right-1.5 border-t border-r'
+              }`}
+            />
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setBubble(null)
+              }}
+              aria-label="Dismiss coach message"
+              className="absolute top-2 right-2 grid h-5 w-5 place-items-center rounded-full text-mute transition-colors hover:bg-wash hover:text-ink"
+            >
+              <X className="h-3 w-3" />
+            </button>
+
+            <div onClick={openChat} className="cursor-pointer pr-4">
+              <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold tracking-wider text-mute uppercase">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    bubble.tone === 'danger'
+                      ? 'bg-down'
+                      : bubble.tone === 'warn'
+                        ? 'bg-warn'
+                        : 'bg-up'
+                  }`}
+                />
+                Pip
+              </div>
+              <p
+                className={`mt-1 text-[11px] leading-snug ${
+                  bubble.tone === 'danger' ? 'font-medium text-down' : 'text-ink'
+                }`}
+              >
+                {bubble.text}
+              </p>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {bubble.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAction(bubble.action!)
+                    setBubble(null)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold text-paper transition-opacity hover:opacity-90"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-up" />
+                  {bubble.action.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openChat}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-wash/60 px-2 py-1 text-[10px] font-medium text-mute transition-colors hover:border-ink hover:text-ink"
+              >
+                <MessageCircle className="h-2.5 w-2.5" />
+                Chat
+              </button>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation()
-                  setBubble(null)
+                  toggleMute()
                 }}
-                aria-label="Dismiss coach message"
-                className="absolute top-2 right-2 grid h-5 w-5 place-items-center rounded-full text-mute transition-colors hover:bg-wash hover:text-ink"
+                aria-label="Mute Pip"
+                title="Mute Pip proactive tips"
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-wash/60 px-2 py-1 text-[10px] font-medium text-mute transition-colors hover:border-ink hover:text-ink"
               >
-                <X className="h-3 w-3" />
+                <VolumeX className="h-2.5 w-2.5" />
+                Mute
               </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-              <div onClick={openChat} className="cursor-pointer pr-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold tracking-wider text-mute uppercase">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      bubble.tone === 'danger'
-                        ? 'bg-down'
-                        : bubble.tone === 'warn'
-                          ? 'bg-warn'
-                          : 'bg-up'
-                    }`}
-                  />
-                  Pip
-                </div>
-                <p
-                  className={`mt-1 text-[11px] leading-snug ${
-                    bubble.tone === 'danger' ? 'font-medium text-down' : 'text-ink'
-                  }`}
-                >
-                  {bubble.text}
-                </p>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {bubble.action && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onAction(bubble.action!)
-                      setBubble(null)
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold text-paper transition-opacity hover:opacity-90"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-up" />
-                    {bubble.action.label}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={openChat}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-wash/60 px-2 py-1 text-[10px] font-medium text-mute transition-colors hover:border-ink hover:text-ink"
-                >
-                  <MessageCircle className="h-2.5 w-2.5" />
-                  Chat
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggleMute()
-                  }}
-                  aria-label="Mute Pip"
-                  title="Mute Pip proactive tips"
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-wash/60 px-2 py-1 text-[10px] font-medium text-mute transition-colors hover:border-ink hover:text-ink"
-                >
-                  <VolumeX className="h-2.5 w-2.5" />
-                  Mute
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Animated Peeping Trench Pilot Coach leaning out from the right screen edge */}
+      {/* Draggable Edge-Snapping Animated AI Coach */}
+      <motion.div
+        initial={false}
+        animate={{ x: currentLeft, y: currentTop }}
+        transition={
+          isDragging || reduced
+            ? { duration: 0 }
+            : { type: 'spring', stiffness: 460, damping: 32, mass: 0.75 }
+        }
+        className="pointer-events-none fixed top-0 left-0 z-40"
+      >
         <motion.button
           type="button"
+          onPointerDown={handlePipPointerDown}
+          onPointerMove={handlePipPointerMove}
+          onPointerUp={finishPipDrag}
+          onPointerCancel={finishPipDrag}
           onClick={() => {
-            if (!suppressed) toggleChat()
+            if (suppressClickRef.current || suppressed) return
+            toggleChat()
           }}
           aria-label={chatOpen ? 'Close Pip chat' : muted ? 'Open Pip chat (muted)' : 'Open Pip chat'}
-          title={chatOpen ? 'Close Pip' : muted ? 'Pip is muted (click to open chat)' : 'Chat with Pip'}
-          initial={reduced ? false : { x: 24, opacity: 0 }}
-          animate={
-            reduced
-              ? { x: 0, opacity: 1 }
-              : chatOpen
-                ? { x: -4, opacity: 1, rotate: 0 }
-                : {
-                    x: [8, 3, 8],
-                    y: [0, -3, 0],
-                    rotate: [-9, -13, -9],
-                    opacity: 1,
-                  }
-          }
-          whileHover={reduced ? undefined : { x: -4, rotate: -4, scale: 1.04 }}
-          whileTap={reduced ? undefined : { scale: 0.96 }}
-          transition={
+          title={
             chatOpen
-              ? { duration: 0.25, ease: EASE }
-              : {
-                  opacity: { duration: 0.35 },
-                  x: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
-                  y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
-                  rotate: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
-                }
+              ? 'Close Pip (drag to move along edges)'
+              : muted
+                ? 'Pip is muted (click to chat, drag to move)'
+                : 'Chat with Pip (drag to move along edges)'
           }
-          className="pointer-events-auto relative -mr-2 flex items-center justify-center focus:outline-none"
+          initial={reduced ? false : { opacity: 0, scale: 0.9 }}
+          animate={
+            isDragging
+              ? { opacity: 1, scale: 1.07 }
+              : { opacity: 1, scale: 1 }
+          }
+          transition={{ duration: 0.16, ease: EASE }}
+          className={`pointer-events-auto relative flex touch-none select-none items-center justify-center focus:outline-none ${
+            isDragging ? 'cursor-grabbing' : 'cursor-grab'
+          } ${
+            !reduced && !isDragging && !chatOpen
+              ? dock.edge === 'left'
+                ? 'animate-pip-left'
+                : 'animate-pip-right'
+              : ''
+          }`}
         >
           <PeepingCoachArt
-            active={chatOpen}
+            active={chatOpen || isDragging}
             reduced={Boolean(reduced)}
+            edge={previewEdge}
             mood={
               busy
                 ? 'thinking'
@@ -1175,7 +1405,9 @@ export function CoachConsole({
           {!suppressed && muted && (
             <span
               aria-hidden="true"
-              className="absolute top-0.5 left-0.5 grid h-4 w-4 place-items-center rounded-full bg-ink text-paper ring-2 ring-paper"
+              className={`absolute top-0.5 grid h-4 w-4 place-items-center rounded-full bg-ink text-paper ring-2 ring-paper ${
+                previewEdge === 'left' ? 'right-0.5' : 'left-0.5'
+              }`}
             >
               <VolumeX className="h-2.5 w-2.5" />
             </span>
@@ -1183,13 +1415,16 @@ export function CoachConsole({
 
           {/* Unread pulse dot when coach has a fresh tip */}
           {!suppressed && !muted && !chatOpen && unread && (
-            <span className="absolute top-1 left-1 flex h-3 w-3">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-signal opacity-80" />
+            <span
+              className={`absolute top-1 flex h-3 w-3 ${
+                previewEdge === 'left' ? 'right-1' : 'left-1'
+              }`}
+            >
               <span className="relative inline-flex h-3 w-3 rounded-full bg-signal ring-2 ring-ink" />
             </span>
           )}
         </motion.button>
-      </div>
+      </motion.div>
     </>
   )
 }
@@ -1197,47 +1432,52 @@ export function CoachConsole({
 type PipTerminalMood = 'idle' | 'happy' | 'warn' | 'danger' | 'thinking' | 'talking'
 
 /**
- * Expressive animated SVG of Pip peeping sideways from the right edge of the terminal,
- * with cursor-tracking LED eyes, dynamic mood states (happy/warn/danger/thinking/talking),
- * radar visor scanline, animated voice bars, and glowing comms beacon.
+ * Lightweight animated SVG of Pip peeping sideways from the docked screen edge,
+ * using pure CSS idle animations (zero idle JS animation frames) and desktop-only throttled gaze.
  */
 function PeepingCoachArt({
   active,
   reduced,
   mood,
+  edge = 'right',
 }: {
   active: boolean
   reduced: boolean
   mood: PipTerminalMood
+  edge?: PipEdge
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [gaze, setGaze] = useState<{ x: number; y: number }>({ x: -1.5, y: 0 })
+  const edgeRef = useRef<PipEdge>(edge)
+  edgeRef.current = edge
 
   useEffect(() => {
-    if (reduced) return
-    let raf = 0
+    if (reduced || typeof window === 'undefined') return
+    // Only track cursor gaze on devices with a real mouse/trackpad (never on touch phones)
+    if (!window.matchMedia('(pointer: fine)').matches) return
+    let lastAt = 0
     const onMove = (e: PointerEvent) => {
-      if (raf) return
-      raf = window.requestAnimationFrame(() => {
-        raf = 0
-        const el = svgRef.current
-        if (!el) return
-        const rect = el.getBoundingClientRect()
-        const dx = e.clientX - (rect.left + rect.width / 2)
-        const dy = e.clientY - (rect.top + rect.height / 2)
-        const dist = Math.hypot(dx, dy) || 1
-        const strength = Math.min(1, dist / 320)
-        setGaze({
-          x: Number(((dx / dist) * 2.8 * strength).toFixed(2)),
-          y: Number(((dy / dist) * 2.0 * strength).toFixed(2)),
-        })
-      })
+      const now = performance.now()
+      if (now - lastAt < 90) return
+      lastAt = now
+      const el = svgRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const dx = e.clientX - (rect.left + rect.width / 2)
+      const dy = e.clientY - (rect.top + rect.height / 2)
+      const dist = Math.hypot(dx, dy) || 1
+      const strength = Math.min(1, dist / 320)
+      const rawX = Number(((dx / dist) * 2.8 * strength).toFixed(1))
+      const nextX = edgeRef.current === 'left' ? -rawX : rawX
+      const nextY = Number(((dy / dist) * 2.0 * strength).toFixed(1))
+      setGaze((prev) =>
+        Math.abs(prev.x - nextX) < 0.25 && Math.abs(prev.y - nextY) < 0.25
+          ? prev
+          : { x: nextX, y: nextY },
+      )
     }
     window.addEventListener('pointermove', onMove, { passive: true })
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      if (raf) window.cancelAnimationFrame(raf)
-    }
+    return () => window.removeEventListener('pointermove', onMove)
   }, [reduced])
 
   const ledColor =
@@ -1247,7 +1487,9 @@ function PeepingCoachArt({
     <svg
       ref={svgRef}
       viewBox="0 0 88 88"
-      className="h-[60px] w-[60px] drop-shadow-[0_10px_18px_rgba(0,0,0,0.2)]"
+      className={`h-[60px] w-[60px] transition-transform duration-150 ${
+        edge === 'left' ? '-scale-x-100' : ''
+      }`}
       aria-hidden="true"
     >
       <defs>
@@ -1265,11 +1507,11 @@ function PeepingCoachArt({
       </defs>
 
       {/* Subtle mood aura behind helmet */}
-      <circle cx="48" cy="46" r="33" fill={ledColor} opacity={active ? 0.32 : 0.18} />
+      <circle cx="48" cy="46" r="33" fill={ledColor} opacity={active ? 0.3 : 0.16} />
 
       {/* Comms arch + glowing signal crest */}
       <path d="M18 44 C18 16, 76 16, 76 44" fill="none" stroke="#0a0b0c" strokeWidth="5" strokeLinecap="round" />
-      <motion.rect
+      <rect
         x="40"
         y="13"
         width="14"
@@ -1278,8 +1520,7 @@ function PeepingCoachArt({
         fill={ledColor}
         stroke="#0a0b0c"
         strokeWidth="2"
-        animate={reduced ? undefined : mood === 'thinking' || mood === 'danger' ? { opacity: [1, 0.45, 1] } : { opacity: 1 }}
-        transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+        className={!reduced && (mood === 'thinking' || mood === 'danger') ? 'animate-blink' : ''}
       />
 
       {/* Ear pods */}
@@ -1299,44 +1540,23 @@ function PeepingCoachArt({
       {/* Curved dark glass visor */}
       <rect x="23" y="34" width="44" height="28" rx="12" fill="url(#pc-visor)" stroke="#0a0b0c" strokeWidth="2" />
 
-      {/* Visor radar scanline when thinking + subtle diagonal glass sheen */}
-      {!reduced && (
+      {/* Visor radar scanline only when actively thinking */}
+      {!reduced && mood === 'thinking' && (
         <g clipPath="url(#pc-visor-clip)">
-          {mood === 'thinking' ? (
-            <motion.rect
-              x="23"
-              width="44"
-              height="3.5"
-              fill={ledColor}
-              opacity="0.35"
-              animate={{ y: [34, 59, 34] }}
-              transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
-            />
-          ) : (
-            <motion.path
-              d="M14 34 L24 34 L16 62 L6 62 Z"
-              fill="#ffffff"
-              opacity="0.12"
-              animate={{ x: [0, 62] }}
-              transition={{ duration: 1.3, repeat: Infinity, repeatDelay: 5.2, ease: 'easeInOut' }}
-            />
-          )}
+          <motion.rect
+            x="23"
+            width="44"
+            height="3.5"
+            fill={ledColor}
+            opacity="0.35"
+            animate={{ y: [34, 59, 34] }}
+            transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+          />
         </g>
       )}
 
-      {/* Expressive cursor-tracking LED eyes */}
-      <motion.g
-        animate={
-          mood === 'thinking' && !reduced
-            ? { x: [-3.2, 3.2, -3.2], y: 0 }
-            : { x: gaze.x, y: gaze.y }
-        }
-        transition={
-          mood === 'thinking'
-            ? { duration: 1.0, repeat: Infinity, ease: 'easeInOut' }
-            : { type: 'spring', stiffness: 250, damping: 24 }
-        }
-      >
+      {/* Expressive LED eyes */}
+      <g style={{ transform: `translate(${gaze.x}px, ${gaze.y}px)`, transition: 'transform 120ms ease-out' }}>
         {mood === 'happy' ? (
           <>
             <path d="M31 48 Q35.5 41 40 48" fill="none" stroke={ledColor} strokeWidth="3.2" strokeLinecap="round" />
@@ -1344,7 +1564,6 @@ function PeepingCoachArt({
           </>
         ) : mood === 'danger' ? (
           <>
-            {/* Focused alert eyes with angled brows */}
             <path d="M31 42 L40 45" stroke={ledColor} strokeWidth="2.4" strokeLinecap="round" />
             <path d="M57 42 L48 45" stroke={ledColor} strokeWidth="2.4" strokeLinecap="round" />
             <rect x="33" y="45" width="5.5" height="6" rx="2.7" fill={ledColor} />
@@ -1352,25 +1571,20 @@ function PeepingCoachArt({
           </>
         ) : mood === 'warn' ? (
           <>
-            {/* Cocked skeptical brow */}
             <path d="M31 42.5 Q35.5 40 40 42.5" fill="none" stroke={ledColor} strokeWidth="2.2" strokeLinecap="round" />
             <rect x="33" y="44.5" width="5.5" height="6.8" rx="2.7" fill={ledColor} />
             <rect x="49.5" y="46.2" width="5.8" height="4.8" rx="2.4" fill={ledColor} />
           </>
         ) : (
-          <motion.g
-            animate={reduced ? undefined : { scaleY: [1, 1, 0.12, 1] }}
-            transition={{ duration: 4.1, repeat: Infinity, times: [0, 0.91, 0.95, 1] }}
-            style={{ transformOrigin: '44px 47px' }}
-          >
+          <g className={reduced ? '' : 'animate-pip-blink'}>
             <rect x="32.5" y="42.5" width="6.4" height="8.6" rx="3.2" fill={ledColor} />
             <rect x="49.1" y="42.5" width="6.4" height="8.6" rx="3.2" fill={ledColor} />
             <circle cx="34.6" cy="44.8" r="1.25" fill="#e6fff4" />
             <circle cx="51.2" cy="44.8" r="1.25" fill="#e6fff4" />
-          </motion.g>
+          </g>
         )}
 
-        {/* Expressive mouth: talking equalizer bars vs smile vs alert line */}
+        {/* Expressive mouth */}
         {mood === 'talking' && !reduced ? (
           <g>
             {[0, 1, 2].map((bar) => (
@@ -1399,22 +1613,13 @@ function PeepingCoachArt({
             strokeLinecap="round"
           />
         )}
-      </motion.g>
+      </g>
 
-      {/* Boom mic with live glowing tip */}
+      {/* Boom mic with glowing tip */}
       <path d="M74 52 C71 62, 62 66, 55 66" fill="none" stroke="#0a0b0c" strokeWidth="2.6" strokeLinecap="round" />
-      <motion.circle
-        cx="54"
-        cy="66"
-        r="2.6"
-        fill={ledColor}
-        stroke="#0a0b0c"
-        strokeWidth="1.4"
-        animate={mood === 'talking' && !reduced ? { r: [2.5, 3.3, 2.5] } : { r: 2.6 }}
-        transition={{ duration: 0.8, repeat: Infinity }}
-      />
+      <circle cx="54" cy="66" r="2.6" fill={ledColor} stroke="#0a0b0c" strokeWidth="1.4" />
 
-      {/* Two little tactical fingers gripping the right edge of the viewport */}
+      {/* Two little tactical fingers gripping the screen edge */}
       <rect x="71" y="61" width="12" height="6.5" rx="3.25" fill="#0a0b0c" stroke={ledColor} strokeWidth="1.3" />
       <rect x="73" y="69" width="11" height="6" rx="3" fill="#0a0b0c" stroke={ledColor} strokeWidth="1.3" />
     </svg>

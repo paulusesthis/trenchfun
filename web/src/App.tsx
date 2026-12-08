@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Moon, Sun, Wallet } from 'lucide-react'
@@ -11,14 +11,28 @@ import { PipWalkthrough, hasCompletedPipTour } from './shared/components/PipWalk
 import { ErrorBoundary } from './shared/components/ErrorBoundary'
 import { MarketProvider, useMarket } from './shared/context/MarketContext'
 
-const Arenas = lazy(() => import('./arenas'))
-const Terminal = lazy(() => import('./terminal'))
-const Agents = lazy(() => import('./agents'))
+const loadArenas = () => import('./arenas')
+const loadTerminal = () => import('./terminal')
+const loadAgents = () => import('./agents')
 
-function RouteFallback() {
+const Arenas = lazy(loadArenas)
+const Terminal = lazy(loadTerminal)
+const Agents = lazy(loadAgents)
+
+function RouteFallback({ dark = false }: { dark?: boolean }) {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center bg-paper px-5">
-      <div className="inline-flex items-center gap-2.5 rounded-full border border-line bg-paper px-4 py-2 font-mono text-xs text-mute shadow-xs">
+    <div
+      className={`flex min-h-[calc(100dvh-56px)] items-center justify-center px-5 ${
+        dark ? 'bg-[#07080c] text-[#f2f4f8]' : 'bg-paper text-ink'
+      }`}
+    >
+      <div
+        className={`inline-flex items-center gap-2.5 rounded-full border px-4 py-2 font-mono text-xs shadow-xs ${
+          dark
+            ? 'border-rule bg-panel text-dim'
+            : 'border-line bg-paper text-mute'
+        }`}
+      >
         <span className="h-2 w-2 animate-pulse rounded-full bg-signal" />
         Loading view...
       </div>
@@ -261,6 +275,39 @@ function AppShell() {
   const darkTerminalActive = isTerminal && terminalDark
   const balanceText = (portfolio?.balanceSol ?? 100).toFixed(2)
 
+  // Keep root html/body, color-scheme, and Safari theme-color matched to dark terminal
+  useLayoutEffect(() => {
+    const topColor = darkTerminalActive ? '#0c0e13' : '#ffffff'
+    const bodyBg = darkTerminalActive ? '#07080c' : '#ffffff'
+    document.documentElement.style.backgroundColor = topColor
+    document.documentElement.style.colorScheme = darkTerminalActive ? 'dark' : 'light'
+    document.body.style.backgroundColor = bodyBg
+
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'theme-color'
+      document.head.appendChild(meta)
+    }
+    meta.content = topColor
+
+    return () => {
+      document.documentElement.style.backgroundColor = ''
+      document.documentElement.style.colorScheme = ''
+      document.body.style.backgroundColor = ''
+      if (meta) meta.content = '#ffffff'
+    }
+  }, [darkTerminalActive])
+
+  // Prefetch the terminal chunk in the background so navigating to /terminal is instant
+  useEffect(() => {
+    if (isTerminal) return
+    const timer = window.setTimeout(() => {
+      void loadTerminal()
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [isTerminal])
+
   return (
     <div
       className={`min-h-full transition-colors duration-200 ${
@@ -350,8 +397,8 @@ function AppShell() {
       />
 
       <div className="overflow-x-clip">
-        <ErrorBoundary resetKey={location.pathname}>
-          <Suspense fallback={<RouteFallback />}>
+        <ErrorBoundary dark={darkTerminalActive} resetKey={location.pathname}>
+          <Suspense fallback={<RouteFallback dark={darkTerminalActive} />}>
             <motion.div
               key={routeKey}
               initial={reduced ? false : { opacity: 0, x: dir * 32 }}

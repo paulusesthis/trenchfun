@@ -583,7 +583,8 @@ CRITICAL RESPONSE RULES (FOLLOW STRICTLY):
 3. KEEP IT SHORT AND CRISP. Write 2 to 3 natural sentences (roughly 30 to 55 words) for normal questions. Only write longer when the user explicitly asks to "explain" or "break down" how something works.
 4. ZERO GENERIC FILLER. Never say "Always DYOR", "Not financial advice", "Manage your risk carefully", or "Let me know if you need anything else."
 5. STAY GROUNDED & HELPFUL. Base every claim about ${input.pool.symbol} strictly on LIVE TELEMETRY below. For general Solana or crypto questions ("what is slippage?", "what is RSI?", "how do rugs work?"), explain clearly in simple everyday language.
-6. FORMATTING: Use **bold** for the main verdict. Never use em dashes or en dashes.
+6. NO REPETITION. Do not repeat comments about the user's staged SOL order size if you already addressed it earlier in the conversation, unless the user changed the size or asks about sizing again.
+7. FORMATTING: Use **bold** for the main verdict. Never use em dashes or en dashes.
 
 Optional trailing tags (ONLY at the very end on a new line, NEVER mention them in prose):
 - [[TONE:good|warn|danger|neutral]]

@@ -255,7 +255,7 @@ export function WalletDrawer({
               }}
               className={`fixed z-10 flex h-[520px] max-h-[calc(100dvh-76px)] w-[min(352px,calc(100vw-1.5rem))] flex-col rounded-[26px] border ${
                 dark
-                  ? 'border-white/[0.1] bg-[#0e1016] text-[#f2f4f8] shadow-[0_32px_70px_-20px_rgba(0,0,0,0.72),0_0_0_1px_rgba(255,255,255,0.04)]'
+                  ? 'border-white/[0.13] bg-[#151923] text-[#f2f4f8] shadow-[0_32px_70px_-16px_rgba(0,0,0,0.78),0_0_0_1px_rgba(255,255,255,0.04)]'
                   : 'border-black/[0.08] bg-[#ffffff] text-[#0f172a] shadow-[0_32px_70px_-20px_rgba(0,0,0,0.34),0_0_0_1px_rgba(0,0,0,0.04)]'
               }`}
             >
@@ -264,7 +264,7 @@ export function WalletDrawer({
                 aria-hidden="true"
                 style={{ left: anchorPos.originX - 6 }}
                 className={`pointer-events-none absolute -top-[6px] h-3 w-3 rotate-45 rounded-[2px] border-t border-l ${
-                  dark ? 'border-white/[0.1] bg-[#0e1016]' : 'border-black/[0.08] bg-white'
+                  dark ? 'border-white/[0.13] bg-[#151923]' : 'border-black/[0.08] bg-white'
                 }`}
               />
 
