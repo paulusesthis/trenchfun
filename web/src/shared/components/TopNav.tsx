@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpRight, Bot, CandlestickChart, Compass, Layers } from 'lucide-react'
+import { ArrowUpRight, Bot, CandlestickChart, Layers } from 'lucide-react'
 
 import { LogoLockup } from './Logos'
 
@@ -23,7 +23,6 @@ const MOBILE_ITEMS: {
 export function TopNav({
   current,
   onNavigate,
-  onStartTour,
   dark = false,
   wide = false,
   right,
@@ -31,7 +30,6 @@ export function TopNav({
 }: {
   current: Page
   onNavigate?: (page: Page) => void
-  onStartTour?: () => void
   onCta?: () => void
   dark?: boolean
   wide?: boolean
@@ -266,42 +264,6 @@ export function TopNav({
                   )
                 })}
               </div>
-
-              {onStartTour && (
-                <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false)
-                      onStartTour()
-                    }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors ${
-                      dark ? 'hover:bg-white/[0.06]' : 'hover:bg-wash'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
-                          dark
-                            ? 'border border-rule bg-void text-signal'
-                            : 'border border-line bg-wash text-ink'
-                        }`}
-                      >
-                        <Compass className="h-3.5 w-3.5" />
-                      </span>
-                      <div>
-                        <div className={`text-xs font-semibold ${dark ? 'text-paper' : 'text-ink'}`}>
-                          Guided Walkthrough
-                        </div>
-                        <div className={`text-[11px] ${dark ? 'text-dim' : 'text-mute'}`}>
-                          6-step tour of Arenas & Terminal
-                        </div>
-                      </div>
-                    </div>
-                    <ArrowUpRight className={`h-3.5 w-3.5 ${dark ? 'text-dim' : 'text-faint'}`} />
-                  </button>
-                </div>
-              )}
 
               {mobileFooter && (
                 <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>

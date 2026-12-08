@@ -1,13 +1,12 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Compass, Moon, Sun, Wallet } from 'lucide-react'
+import { Moon, Sun, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import Landing from './landing'
 import { TopNav, type Page } from './shared/components/TopNav'
 import { WalletDrawer } from './shared/components/WalletDrawer'
-import { PipWalkthrough, hasCompletedPipTour } from './shared/components/PipWalkthrough'
 import { ErrorBoundary } from './shared/components/ErrorBoundary'
 import { MarketProvider, useMarket } from './shared/context/MarketContext'
 
@@ -86,14 +85,13 @@ function ArenasRoute({
   return <Arenas arena={arena} scrollToPools={hasExplicitArena} onNavigate={onNavigate} onTrade={onTrade} />
 }
 
-const TERMINAL_DARK_KEY = 'trenchfun:terminal_dark_v2'
+const TERMINAL_DARK_KEY = 'trenchfun:terminal_dark_v3'
 
 function readTerminalDark(): boolean {
   try {
-    const saved = window.localStorage.getItem(TERMINAL_DARK_KEY)
-    return saved === null ? true : saved === '1'
+    return window.localStorage.getItem(TERMINAL_DARK_KEY) === '1'
   } catch {
-    return true
+    return false
   }
 }
 
@@ -107,11 +105,9 @@ function writeTerminalDark(dark: boolean) {
 
 function TerminalRoute({
   onNavigate,
-  walkthroughActive,
   dark,
 }: {
   onNavigate: (page: Page) => void
-  walkthroughActive: boolean
   dark: boolean
 }) {
   const navigate = useNavigate()
@@ -122,7 +118,6 @@ function TerminalRoute({
     <Terminal
       key={activeQuery ?? 'default'}
       poolQuery={activeQuery}
-      walkthroughActive={walkthroughActive}
       dark={dark}
       onNavigate={onNavigate}
       onSelectPool={(next) => navigate(`/terminal/${encodeURIComponent(next)}`)}
@@ -206,12 +201,10 @@ function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
   const reduced = useReducedMotion()
-  const { portfolio, allPools, arenas } = useMarket()
+  const { portfolio } = useMarket()
   const [walletOpen, setWalletOpen] = useState(false)
-  const [tourActive, setTourActive] = useState(false)
   const [terminalDark, setTerminalDark] = useState<boolean>(() => readTerminalDark())
   const walletBtnRef = useRef<HTMLButtonElement>(null)
-  const tourTriggeredRef = useRef(false)
 
   const toggleTerminalDark = () => {
     const next = !terminalDark
@@ -243,20 +236,6 @@ function AppShell() {
     })
   }
 
-  const maybeStartTour = () => {
-    if (tourTriggeredRef.current || hasCompletedPipTour()) return
-    tourTriggeredRef.current = true
-    window.setTimeout(() => {
-      if (!hasCompletedPipTour()) setTourActive(true)
-    }, 320)
-  }
-
-  const startGuidedTour = () => {
-    setWalletOpen(false)
-    navigate('/arenas?arena=longtail')
-    window.setTimeout(() => setTourActive(true), 160)
-  }
-
   const currentPage = pageFromPath(location.pathname)
   const routeKey = currentPage
 
@@ -270,7 +249,6 @@ function AppShell() {
 
   const handleNavigate = (page: Page) => {
     navigate(PAGE_ROUTES[page])
-    if (page === 'arenas') maybeStartTour()
   }
 
   const handleTrade = (poolOrSymbol: string) => {
@@ -327,27 +305,11 @@ function AppShell() {
       <TopNav
         current={currentPage}
         onNavigate={handleNavigate}
-        onStartTour={startGuidedTour}
         dark={darkTerminalActive}
         wide={isTerminal}
         right={
           isTerminal ? (
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={startGuidedTour}
-                title="Replay guided walkthrough"
-                aria-label="Replay guided walkthrough"
-                className={`hidden h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors md:inline-flex ${
-                  darkTerminalActive
-                    ? 'border-rule bg-panel text-dim hover:border-paper/35 hover:text-paper'
-                    : 'border-line bg-wash/70 text-mute hover:border-ink hover:bg-paper hover:text-ink'
-                }`}
-              >
-                <Compass className="h-3.5 w-3.5" />
-                <span>Tour</span>
-              </button>
-
               <div className="hidden md:block">
                 <TerminalThemeSwitch
                   dark={darkTerminalActive}
@@ -358,7 +320,6 @@ function AppShell() {
 
               <button
                 ref={walletBtnRef}
-                data-tour="terminal-wallet"
                 onClick={() => setWalletOpen((v) => !v)}
                 aria-label="Toggle paper wallet"
                 aria-expanded={walletOpen}
@@ -410,17 +371,6 @@ function AppShell() {
         onSelectSymbol={handleTrade}
       />
 
-      <PipWalkthrough
-        active={tourActive}
-        dark={darkTerminalActive}
-        onFinish={() => setTourActive(false)}
-        onNavigateArenas={(arena) => navigate(arena ? `/arenas?arena=${arena}` : '/arenas')}
-        onNavigateTerminal={(poolAddr) =>
-          navigate(poolAddr ? `/terminal/${encodeURIComponent(poolAddr)}` : '/terminal')
-        }
-        fallbackPoolAddress={arenas?.longtail?.[0]?.poolAddress ?? allPools[0]?.poolAddress}
-      />
-
       <div className="overflow-x-clip">
         <ErrorBoundary dark={darkTerminalActive} resetKey={location.pathname}>
           <Suspense fallback={<RouteFallback dark={darkTerminalActive} />}>
@@ -436,10 +386,7 @@ function AppShell() {
                   element={
                     <Landing
                       onNavigate={handleNavigate}
-                      onEnter={(arena) => {
-                        navigate(arena ? `/arenas?arena=${arena}` : '/arenas')
-                        maybeStartTour()
-                      }}
+                      onEnter={(arena) => navigate(arena ? `/arenas?arena=${arena}` : '/arenas')}
                       onOpenTerminal={(poolAddr) => navigate(poolAddr ? `/terminal/${encodeURIComponent(poolAddr)}` : '/terminal')}
                     />
                   }
@@ -450,11 +397,11 @@ function AppShell() {
                 />
                 <Route
                   path="/terminal"
-                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} dark={terminalDark} />}
+                  element={<TerminalRoute onNavigate={handleNavigate} dark={terminalDark} />}
                 />
                 <Route
                   path="/terminal/:symbol"
-                  element={<TerminalRoute onNavigate={handleNavigate} walkthroughActive={tourActive} dark={terminalDark} />}
+                  element={<TerminalRoute onNavigate={handleNavigate} dark={terminalDark} />}
                 />
                 <Route
                   path="/agents"

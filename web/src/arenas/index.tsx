@@ -152,7 +152,6 @@ export default function Arenas(props: Props) {
             return (
               <div
                 key={a.id}
-                data-tour={`arena-${a.id}`}
                 role="button"
                 tabIndex={0}
                 onClick={() => startTransition(() => setArena(a.id))}
@@ -368,13 +367,10 @@ export default function Arenas(props: Props) {
   )
 }
 
-function Row({ t, isFirst, onTrade }: { t: LivePool; isFirst?: boolean; onTrade?: (poolAddress: string) => void }) {
+function Row({ t, onTrade }: { t: LivePool; isFirst?: boolean; onTrade?: (poolAddress: string) => void }) {
   const up = t.change >= 0
   return (
     <div
-      data-tour={isFirst ? 'first-pool-row' : undefined}
-      data-pool-address={t.poolAddress}
-      data-pool-symbol={t.symbol}
       onClick={() => onTrade?.(t.poolAddress)}
       className="group grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 transition-colors duration-150 ease-out last:border-b-0 hover:bg-wash/70 lg:grid-cols-[1.6fr_1fr_0.8fr_0.9fr_0.9fr_0.6fr_0.9fr_96px]"
     >
