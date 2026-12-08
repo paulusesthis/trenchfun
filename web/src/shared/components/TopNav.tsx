@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpRight, Bot, CandlestickChart, Layers } from 'lucide-react'
+import { ArrowUpRight, Bot, CandlestickChart, Compass, Layers } from 'lucide-react'
 
 import { LogoLockup } from './Logos'
 
@@ -23,6 +23,7 @@ const MOBILE_ITEMS: {
 export function TopNav({
   current,
   onNavigate,
+  onStartTour,
   dark = false,
   wide = false,
   right,
@@ -30,6 +31,7 @@ export function TopNav({
 }: {
   current: Page
   onNavigate?: (page: Page) => void
+  onStartTour?: () => void
   onCta?: () => void
   dark?: boolean
   wide?: boolean
@@ -47,12 +49,10 @@ export function TopNav({
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  const links: { label: string; page?: Page }[] = [
+  const links: { label: string; page: Page }[] = [
     { label: 'Arenas', page: 'arenas' },
     { label: 'Terminal', page: 'terminal' },
     { label: 'Agents', page: 'agents' },
-    { label: 'Leaderboard' },
-    { label: 'Docs' },
   ]
 
   const c = dark
@@ -231,7 +231,9 @@ export function TopNav({
                       <span
                         className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
                           active
-                            ? 'bg-signal text-ink'
+                            ? dark
+                              ? 'bg-void text-signal'
+                              : 'bg-signal text-ink'
                             : dark
                               ? 'border border-rule bg-void text-paper'
                               : 'border border-line bg-paper text-ink'
@@ -251,13 +253,55 @@ export function TopNav({
                       </div>
                       <ArrowUpRight
                         className={`h-4 w-4 shrink-0 ${
-                          active ? 'text-signal' : dark ? 'text-dim group-hover:text-paper' : 'text-faint group-hover:text-ink'
+                          active
+                            ? dark
+                              ? 'text-void'
+                              : 'text-signal'
+                            : dark
+                              ? 'text-dim group-hover:text-paper'
+                              : 'text-faint group-hover:text-ink'
                         }`}
                       />
                     </motion.button>
                   )
                 })}
               </div>
+
+              {onStartTour && (
+                <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      onStartTour()
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors ${
+                      dark ? 'hover:bg-white/[0.06]' : 'hover:bg-wash'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
+                          dark
+                            ? 'border border-rule bg-void text-signal'
+                            : 'border border-line bg-wash text-ink'
+                        }`}
+                      >
+                        <Compass className="h-3.5 w-3.5" />
+                      </span>
+                      <div>
+                        <div className={`text-xs font-semibold ${dark ? 'text-paper' : 'text-ink'}`}>
+                          Guided Walkthrough
+                        </div>
+                        <div className={`text-[11px] ${dark ? 'text-dim' : 'text-mute'}`}>
+                          6-step tour of Arenas & Terminal
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowUpRight className={`h-3.5 w-3.5 ${dark ? 'text-dim' : 'text-faint'}`} />
+                  </button>
+                </div>
+              )}
 
               {mobileFooter && (
                 <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>

@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Moon, Sun, Wallet } from 'lucide-react'
+import { Compass, Moon, Sun, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import Landing from './landing'
@@ -251,6 +251,12 @@ function AppShell() {
     }, 320)
   }
 
+  const startGuidedTour = () => {
+    setWalletOpen(false)
+    navigate('/arenas?arena=longtail')
+    window.setTimeout(() => setTourActive(true), 160)
+  }
+
   const currentPage = pageFromPath(location.pathname)
   const routeKey = currentPage
 
@@ -279,6 +285,7 @@ function AppShell() {
   useLayoutEffect(() => {
     const topColor = darkTerminalActive ? '#0c0e13' : '#ffffff'
     const bodyBg = darkTerminalActive ? '#07080c' : '#ffffff'
+    document.documentElement.classList.toggle('boot-dark', darkTerminalActive)
     document.documentElement.style.backgroundColor = topColor
     document.documentElement.style.colorScheme = darkTerminalActive ? 'dark' : 'light'
     document.body.style.backgroundColor = bodyBg
@@ -292,6 +299,7 @@ function AppShell() {
     meta.content = topColor
 
     return () => {
+      document.documentElement.classList.remove('boot-dark')
       document.documentElement.style.backgroundColor = ''
       document.documentElement.style.colorScheme = ''
       document.body.style.backgroundColor = ''
@@ -319,11 +327,27 @@ function AppShell() {
       <TopNav
         current={currentPage}
         onNavigate={handleNavigate}
+        onStartTour={startGuidedTour}
         dark={darkTerminalActive}
         wide={isTerminal}
         right={
           isTerminal ? (
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={startGuidedTour}
+                title="Replay guided walkthrough"
+                aria-label="Replay guided walkthrough"
+                className={`hidden h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors md:inline-flex ${
+                  darkTerminalActive
+                    ? 'border-rule bg-panel text-dim hover:border-paper/35 hover:text-paper'
+                    : 'border-line bg-wash/70 text-mute hover:border-ink hover:bg-paper hover:text-ink'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" />
+                <span>Tour</span>
+              </button>
+
               <div className="hidden md:block">
                 <TerminalThemeSwitch
                   dark={darkTerminalActive}
@@ -388,6 +412,7 @@ function AppShell() {
 
       <PipWalkthrough
         active={tourActive}
+        dark={darkTerminalActive}
         onFinish={() => setTourActive(false)}
         onNavigateArenas={(arena) => navigate(arena ? `/arenas?arena=${arena}` : '/arenas')}
         onNavigateTerminal={(poolAddr) =>

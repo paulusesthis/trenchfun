@@ -159,7 +159,7 @@ export function TokenSwitcher({
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top left' }}
-            className="absolute top-full left-0 z-40 mt-2 w-[min(390px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line bg-paper text-ink shadow-[0_20px_50px_-20px_rgba(0,0,0,0.22)]"
+            className="absolute top-full left-0 z-40 mt-2 w-[min(390px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_28px_70px_-16px_rgba(0,0,0,0.6)]"
           >
             <label className="flex items-center gap-2 border-b border-line px-3">
               {searching ? (
@@ -252,8 +252,8 @@ function PoolRow({
     <li>
       <button
         onClick={onClick}
-        className={`grid w-full grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-3 px-3 py-2 text-left transition-colors duration-150 hover:bg-wash ${
-          active ? 'bg-wash/80' : ''
+        className={`grid w-full grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-3 px-3 py-2 text-left transition-colors duration-150 hover:bg-[var(--t-elevated-well)] ${
+          active ? 'bg-[var(--t-elevated-well)]' : ''
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">

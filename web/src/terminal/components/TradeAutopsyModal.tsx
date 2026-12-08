@@ -259,7 +259,7 @@ export function TradeAutopsyModal({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.22, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-paper text-ink shadow-[0_32px_90px_-24px_rgba(0,0,0,0.38)]"
+            className="w-full max-w-lg overflow-hidden rounded-3xl border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_32px_90px_-20px_rgba(0,0,0,0.62)]"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-4 border-b border-line bg-wash/50 px-6 py-5">

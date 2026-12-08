@@ -93,7 +93,7 @@ export function RiskBadge({
       {badge}
       <span
         role="tooltip"
-        className={`pointer-events-none absolute top-full z-50 mt-2 w-64 rounded-xl border border-line bg-paper p-3 text-left text-ink opacity-0 shadow-[0_14px_34px_-12px_rgba(0,0,0,0.22)] transition-all duration-150 ease-out group-hover/risk:translate-y-0 group-hover/risk:opacity-100 group-focus-visible/risk:translate-y-0 group-focus-visible/risk:opacity-100 translate-y-1 ${
+        className={`pointer-events-none absolute top-full z-50 mt-2 w-64 rounded-xl border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] p-3 text-left text-ink opacity-0 shadow-[0_18px_44px_-12px_rgba(0,0,0,0.42)] transition-all duration-150 ease-out group-hover/risk:translate-y-0 group-hover/risk:opacity-100 group-focus-visible/risk:translate-y-0 group-focus-visible/risk:opacity-100 translate-y-1 ${
           align === 'right' ? 'right-0' : 'left-0'
         }`}
       >

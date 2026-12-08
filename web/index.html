@@ -18,6 +18,15 @@
         height: 100%;
         margin: 0;
       }
+      html.boot-dark {
+        background-color: #0c0e13 !important;
+        color-scheme: dark;
+      }
+      html.boot-dark body,
+      html.boot-dark #root {
+        background-color: #07080c !important;
+        color: #f2f4f8;
+      }
     </style>
     <script>
       try {
@@ -25,8 +34,7 @@
           window.location.pathname.startsWith('/terminal') &&
           window.localStorage.getItem('trenchfun:terminal_dark_v2') !== '0'
         ) {
-          document.documentElement.style.backgroundColor = '#0c0e13'
-          document.documentElement.style.colorScheme = 'dark'
+          document.documentElement.classList.add('boot-dark')
           var meta = document.querySelector('meta[name="theme-color"]')
           if (meta) meta.setAttribute('content', '#0c0e13')
         }

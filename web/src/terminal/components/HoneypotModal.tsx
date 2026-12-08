@@ -43,7 +43,7 @@ export function HoneypotModal({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.22, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md overflow-hidden rounded-3xl border border-down/35 bg-paper text-ink shadow-[0_30px_80px_-24px_rgba(229,56,59,0.45)]"
+            className="w-full max-w-md overflow-hidden rounded-3xl border border-down/40 bg-[var(--t-elevated)] text-ink shadow-[0_30px_80px_-20px_rgba(229,56,59,0.45)]"
           >
             {/* Dramatic red alert header */}
             <div className="relative bg-down px-6 pt-6 pb-5 text-white">
@@ -101,7 +101,7 @@ export function HoneypotModal({
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-down" />
                 <span>
                   <strong className="font-semibold">Pip's lesson:</strong> Always verify active sell swaps in the
-                  right-hand Live Trades column and inspect the Top 10 Holders dropdown before sizing into fresh mints.
+                  Transactions tab below the chart and inspect the Top 10 Holders dropdown before sizing into fresh mints.
                 </span>
               </div>
 
