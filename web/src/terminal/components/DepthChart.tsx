@@ -55,13 +55,13 @@ export function DepthChart({
         ))}
       </svg>
 
-      <div className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md border border-line bg-paper px-2.5 py-1 text-center font-mono text-[10px] shadow-xs">
+      <div className="absolute top-2 left-1/2 -translate-x-1/2 rounded-md border border-[var(--t-border)] bg-[var(--t-elevated)]/95 px-2.5 py-1 text-center font-mono text-[10px] shadow-xs">
         <div className="text-mute">Mid</div>
         <div className="font-medium text-ink tabular">{fmtPrice(pool.price)}</div>
       </div>
-      <div className="absolute top-2 left-2 rounded-md border border-line bg-paper/90 px-2.5 py-1.5 text-[10px] leading-relaxed">
-        <div className="font-medium text-up">Sell {d2b} SOL to move price −2%</div>
-        <div className="font-medium text-down">Buy {d2} SOL to move price +2%</div>
+      <div className="absolute bottom-7 left-2 rounded-md border border-[var(--t-border)] bg-[var(--t-elevated)]/95 px-2.5 py-1.5 text-[10px] leading-relaxed shadow-xs">
+        <div className="font-medium text-up">Sell {d2b} SOL for −2%</div>
+        <div className="font-medium text-down">Buy {d2} SOL for +2%</div>
       </div>
       <div className="absolute right-2 bottom-1 left-2 flex justify-between font-mono text-[10px] text-mute">
         <span>−10%</span>
@@ -70,8 +70,8 @@ export function DepthChart({
         <span>+2%</span>
         <span>+10%</span>
       </div>
-      <div className="absolute top-2 right-2 text-right font-mono text-[10px] text-mute">
-        Pool reserves
+      <div className="absolute top-2 right-2 rounded-md border border-[var(--t-border)] bg-[var(--t-elevated)]/95 px-2 py-1 text-right font-mono text-[10px] text-mute shadow-xs">
+        Reserves
         <div className="font-medium text-ink tabular">{R.toFixed(1)} SOL</div>
       </div>
     </div>

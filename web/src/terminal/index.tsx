@@ -631,7 +631,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
 
                 {/* Risk badge & Copy CA on mobile top-right */}
                 <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
-                  <RiskBadge pool={activePool} />
+                  <RiskBadge pool={activePool} align="right" />
                   <button
                     type="button"
                     onClick={copyContract}
@@ -737,7 +737,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
 
             {/* Quiet right-side actions: Risk badge, DEX link, Copy CA */}
             <div className="hidden shrink-0 items-center gap-2 lg:flex">
-              <RiskBadge pool={activePool} />
+              <RiskBadge pool={activePool} align="right" />
               <a
                 href={getDexTradeUrl(activePool)}
                 target="_blank"
@@ -921,7 +921,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
                       seriesKey={`${activePool.poolAddress}:${tf}:${chartVersion}`}
                     />
                     {chartLoading && candles.length === 0 && (
-                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-paper/85 backdrop-blur-[2px]">
+                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-paper/90">
                         <TrenchLoader size="md" label="Loading chart history" />
                       </div>
                     )}
@@ -1067,7 +1067,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
             <div
               aria-hidden="true"
               onClick={() => setMobileTradeSheet(null)}
-              className="absolute inset-0 bg-black/55 backdrop-blur-[1px]"
+              className="absolute inset-0 bg-black/60"
             />
             <motion.div
               initial={{ y: '100%' }}
