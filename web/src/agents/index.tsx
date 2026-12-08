@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Swords, Trophy } from 'lucide-react'
 
 import type { Page } from '../shared/components/TopNav'
@@ -6,7 +6,15 @@ import { AgentLogo } from '../shared/components/Logos'
 import { AgentCard } from './components/AgentCard'
 import { ReasoningFeed } from './components/ReasoningFeed'
 import { ContestedPools } from './components/ContestedPools'
-import { trenchApi, type AgentsResponse } from '../shared/api/trenchApi'
+import { BotTradesChart } from './components/BotTradesChart'
+import {
+  DUEL_DURATION_MS,
+  EquityRaceChart,
+  readActiveDuel,
+  saveActiveDuel,
+  type ActiveBotDuel,
+} from './components/EquityRaceChart'
+import { trenchApi, type AgentsResponse, type LiveAgentId } from '../shared/api/trenchApi'
 
 type Props = {
   onNavigate?: (page: Page) => void
@@ -16,6 +24,9 @@ type Props = {
 export default function Agents({ onChallenge }: Props) {
   const [data, setData] = useState<AgentsResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [selectedPoolAddr, setSelectedPoolAddr] = useState<string | null>(null)
+  const [duel, setDuel] = useState<ActiveBotDuel | null>(() => readActiveDuel())
+  const chartSectionRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let active = true
@@ -33,7 +44,9 @@ export default function Agents({ onChallenge }: Props) {
         })
     }
     load()
-    const id = window.setInterval(load, 6000)
+    const id = window.setInterval(() => {
+      if (!document.hidden) load()
+    }, 6000)
     return () => {
       active = false
       window.clearInterval(id)
@@ -42,11 +55,35 @@ export default function Agents({ onChallenge }: Props) {
 
   const agents = data?.agents ?? []
   const leaderboard = data?.leaderboard ?? []
+  const fills = data?.fills ?? []
   const yourPnl = data?.userPnlSol ?? 0
-  const yourRiskIq = data?.userRiskIq ?? 74
   const youUp = yourPnl >= 0
   const bestBotPnl = agents.length ? Math.max(...agents.map((a) => a.pnlSol)) : 0
   const leadPoolAddr = data?.contestedPools[0]?.poolAddress ?? agents[0]?.positions[0]?.poolAddress
+
+  const handleStartDuel = (rivalId: LiveAgentId) => {
+    const rival = agents.find((a) => a.id === rivalId)
+    const now = Date.now()
+    const nextDuel: ActiveBotDuel = {
+      rivalId,
+      startedAt: now,
+      endsAt: now + DUEL_DURATION_MS,
+      userStartPnl: yourPnl,
+      rivalStartPnl: rival?.pnlSol ?? 0,
+    }
+    setDuel(nextDuel)
+    saveActiveDuel(nextDuel)
+  }
+
+  const handleClearDuel = () => {
+    setDuel(null)
+    saveActiveDuel(null)
+  }
+
+  const handleInspectPool = (poolAddress: string) => {
+    setSelectedPoolAddr(poolAddress)
+    chartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   return (
     <div className="min-h-full bg-wash/40 text-ink">
@@ -62,8 +99,8 @@ export default function Agents({ onChallenge }: Props) {
               Beat the bots
             </h1>
             <p className="mt-2.5 max-w-lg text-[15px] leading-relaxed text-mute">
-              Three autonomous AI agents trade the exact same live Solana pools with 100 virtual SOL. Every entry, skip,
-              and exit streams live from CoinGecko data.
+              Three trained AI agents trade live Solana DEX pools with 100 virtual SOL. Inspect their entries on the
+              chart, read every decision live, and duel them head-to-head.
             </p>
           </div>
 
@@ -74,8 +111,6 @@ export default function Agents({ onChallenge }: Props) {
                 {youUp ? '+' : ''}
                 {yourPnl.toFixed(2)} SOL
               </span>
-              <span className="text-line">|</span>
-              <span className="font-mono font-medium text-ink">IQ {yourRiskIq}</span>
               <span className="hidden text-mute sm:inline">
                 · {yourPnl >= bestBotPnl ? 'leading all bots' : `${(bestBotPnl - yourPnl).toFixed(2)} SOL behind #1`}
               </span>
@@ -83,6 +118,7 @@ export default function Agents({ onChallenge }: Props) {
 
             {leadPoolAddr && (
               <button
+                type="button"
                 onClick={() => onChallenge?.(leadPoolAddr)}
                 className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pr-2 pl-4 text-sm font-medium whitespace-nowrap text-paper transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0"
               >
@@ -112,7 +148,7 @@ export default function Agents({ onChallenge }: Props) {
                 return (
                   <div
                     key={row.id}
-                    className={`grid grid-cols-[32px_minmax(0,1fr)_auto_auto] items-center gap-4 px-5 py-3 sm:grid-cols-[36px_minmax(0,1fr)_100px_88px_110px] ${
+                    className={`grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 sm:grid-cols-[36px_minmax(0,1fr)_120px_110px] ${
                       row.isUser ? 'bg-signal/[0.08]' : ''
                     }`}
                   >
@@ -146,9 +182,6 @@ export default function Agents({ onChallenge }: Props) {
                     <div className="hidden text-right font-mono text-xs text-mute tabular sm:block">
                       {row.trades} trades · {row.winRate}%
                     </div>
-                    <div className="text-right font-mono text-xs font-semibold tabular">
-                      <span className="rounded-md border border-line bg-paper px-2 py-0.5">IQ {row.riskIq}</span>
-                    </div>
                     <div className={`text-right font-mono text-sm font-semibold tabular ${up ? 'text-up' : 'text-down'}`}>
                       {up ? '+' : ''}
                       {row.pnlSol.toFixed(2)} SOL
@@ -160,21 +193,64 @@ export default function Agents({ onChallenge }: Props) {
           </section>
         )}
 
+        {/* Live P&L Race Chart + 5-Minute 1v1 Head-to-Head Rival Duel */}
+        {agents.length > 0 && (
+          <EquityRaceChart
+            agents={agents}
+            userPnlSol={yourPnl}
+            duel={duel}
+            onStartDuel={handleStartDuel}
+            onClearDuel={handleClearDuel}
+            onChallenge={onChallenge}
+          />
+        )}
+
         {/* Agent cards */}
         <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
           {loading && agents.length === 0
             ? [0, 1, 2].map((i) => (
-                <div key={i} className="h-[380px] animate-pulse rounded-2xl border border-line bg-paper p-6" />
+                <div key={i} className="h-[410px] animate-pulse rounded-2xl border border-line bg-paper p-6" />
               ))
             : agents.map((a, i) => (
-                <AgentCard key={a.id} agent={a} rank={i + 1} loading={loading} onChallenge={onChallenge} />
+                <AgentCard
+                  key={a.id}
+                  agent={a}
+                  rank={i + 1}
+                  loading={loading}
+                  isRival={duel?.rivalId === a.id}
+                  onStartDuel={handleStartDuel}
+                  onInspectPool={handleInspectPool}
+                  onChallenge={onChallenge}
+                />
               ))}
+        </div>
+
+        {/* Interactive Live Bot Trades on Candlestick Chart */}
+        <div ref={chartSectionRef}>
+          <BotTradesChart
+            contestedPools={data?.contestedPools ?? []}
+            agents={agents}
+            fills={fills}
+            selectedPoolAddress={selectedPoolAddr}
+            onSelectPool={setSelectedPoolAddr}
+            onChallenge={onChallenge}
+          />
         </div>
 
         {/* Live reasoning feed + contested pools */}
         <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
-          <ReasoningFeed entries={data?.feed ?? []} loading={loading} onChallenge={onChallenge} />
-          <ContestedPools pools={data?.contestedPools ?? []} onChallenge={onChallenge} />
+          <ReasoningFeed
+            entries={data?.feed ?? []}
+            loading={loading}
+            onInspectPool={handleInspectPool}
+            onChallenge={onChallenge}
+          />
+          <ContestedPools
+            pools={data?.contestedPools ?? []}
+            selectedPoolAddress={selectedPoolAddr}
+            onInspectPool={handleInspectPool}
+            onChallenge={onChallenge}
+          />
         </div>
       </div>
     </div>

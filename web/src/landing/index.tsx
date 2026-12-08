@@ -389,7 +389,7 @@ export default function Landing(props: Props) {
               Practice on live Solana pools before risking real SOL
             </h2>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/75">
-              Claim 100 virtual SOL, compete head-to-head against 3 autonomous AI agents, and earn your Risk IQ score.
+              Claim 100 virtual SOL, compete head-to-head against 3 autonomous AI agents, and sharpen your edge on live markets.
             </p>
             <button
               onClick={() => onEnter?.()}

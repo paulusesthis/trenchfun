@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Loader2, Lock, Sparkles } from 'lucide-react'
+import { Loader2, Lock, Share2 } from 'lucide-react'
 
 import { useMarket } from '../../shared/context/MarketContext'
 import type { ClosedTrade, EnrichedPosition, LivePool } from '../../shared/api/trenchApi'
@@ -57,19 +57,19 @@ function fmtUsdShort(usd: number): string {
 
 /**
  * Bottom exchange ledger dock: Open Positions, closed Trade History with
- * one-click Trade Autopsy inspection, and Bots active in the current pool.
+ * shareable PnL cards, and Bots active in the current pool.
  */
 export function ActivityTabs({
   pool,
   onPick,
   onOpenAgents,
-  onInspectAutopsy,
+  onSharePnl,
   onPositionClosed,
 }: {
   pool: LivePool
   onPick?: (poolAddress: string) => void
   onOpenAgents?: () => void
-  onInspectAutopsy?: (trade: ClosedTrade) => void
+  onSharePnl?: (trade: ClosedTrade) => void
   onPositionClosed?: (kind: 'fill' | 'trap', text: string) => void
 }) {
   const { portfolio, allPools, solPriceUsd, executeTrade } = useMarket()
@@ -132,8 +132,8 @@ export function ActivityTabs({
       const res = await executeTrade({ pool: targetPool, side: 'sell', amountSol: sellSol, slippagePct: 15 })
       if (res.ok) {
         onPositionClosed?.('fill', res.message || (pct === 100 ? `Closed ${pos.symbol}.` : `Sold 50% of ${pos.symbol}.`))
-        if (res.closedTrade?.autopsy) {
-          onInspectAutopsy?.(res.closedTrade)
+        if (res.closedTrade) {
+          onSharePnl?.(res.closedTrade)
         }
       } else {
         onPositionClosed?.('trap', res.error || `Could not sell ${pos.symbol}.`)
@@ -399,7 +399,7 @@ export function ActivityTabs({
           <div className="px-4 py-11 text-center">
             <div className="text-[13px] font-medium text-ink">No closed transactions yet</div>
             <p className="mt-1 text-xs text-[var(--t-muted)]">
-              Close a holding to see realized P&amp;L and Pip&apos;s Autopsy breakdown.
+              Close a holding to see realized P&amp;L and shareable PnL cards here.
             </p>
           </div>
         ) : (
@@ -409,11 +409,12 @@ export function ActivityTabs({
               <span className="text-right">Size</span>
               <span className="text-right">Entry → Exit</span>
               <span className="text-right">Realized P&amp;L</span>
-              <span className="w-[88px] text-right">Review</span>
+              <span className="w-[88px] text-right">Share</span>
             </div>
 
             <div className="subtle-scroll max-h-[320px] divide-y divide-[var(--t-border-soft)] overflow-y-auto">
               {closedTrades.slice(0, 25).map((trade) => {
+                const isBuy = trade.side === 'buy'
                 const up = trade.pnlSol >= 0
                 const meta = resolveMeta(trade.poolAddress, trade.symbol)
                 const logoUrl = trade.imageUrl ?? meta?.imageUrl ?? null
@@ -436,9 +437,18 @@ export function ActivityTabs({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <TokenAvatar src={logoUrl} symbol={trade.symbol} />
                         <div className="min-w-0">
-                          <div className="truncate text-[13px] font-semibold text-ink">{trade.symbol}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-[13px] font-semibold text-ink">{trade.symbol}</span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                isBuy ? 'bg-up/12 text-up' : 'bg-[var(--t-well-alt)] text-[var(--t-muted)]'
+                              }`}
+                            >
+                              {isBuy ? 'Buy' : 'Closed'}
+                            </span>
+                          </div>
                           <div className="font-mono text-[10px] text-[var(--t-muted)] tabular">
-                            Closed {age ? `${age} ago` : 'recently'}
+                            {isBuy ? 'Bought' : 'Closed'} {age ? `${age} ago` : 'recently'}
                           </div>
                         </div>
                       </div>
@@ -448,35 +458,60 @@ export function ActivityTabs({
                       </div>
 
                       <div className="hidden text-right font-mono text-[11px] text-[var(--t-muted)] tabular md:block">
-                        {fmtPrice(trade.entryPrice)} → {fmtPrice(trade.exitPrice)}
+                        {isBuy ? fmtPrice(trade.entryPrice) : `${fmtPrice(trade.entryPrice)} → ${fmtPrice(trade.exitPrice)}`}
                       </div>
 
-                      <div className="text-right font-mono tabular">
-                        <div className={`text-[12.5px] font-semibold ${up ? 'text-up' : 'text-down'}`}>
-                          {up ? '+' : ''}
-                          {trade.pnlSol.toFixed(3)} SOL
-                        </div>
-                        <div className={`text-[10.5px] ${up ? 'text-up/85' : 'text-down/85'}`}>
-                          {up ? '+' : ''}
-                          {trade.pnlPct.toFixed(1)}%
-                        </div>
+                      <div className="flex items-center justify-end gap-2">
+                        {isBuy ? (
+                          <div className="text-right font-mono tabular">
+                            <div className="text-[12.5px] font-semibold text-ink">{trade.sizeSol.toFixed(2)} SOL</div>
+                            <div className="text-[10.5px] text-[var(--t-muted)]">{fmtPrice(trade.entryPrice)}</div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="text-right font-mono tabular">
+                              <div className={`text-[12.5px] font-semibold ${up ? 'text-up' : 'text-down'}`}>
+                                {up ? '+' : ''}
+                                {trade.pnlSol.toFixed(3)} SOL
+                              </div>
+                              <div className={`text-[10.5px] ${up ? 'text-up/85' : 'text-down/85'}`}>
+                                {up ? '+' : ''}
+                                {trade.pnlPct.toFixed(1)}%
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onSharePnl?.(trade)
+                              }}
+                              title={`Share ${trade.symbol} PnL card`}
+                              aria-label={`Share ${trade.symbol} PnL card`}
+                              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 text-[11px] font-medium whitespace-nowrap text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)] active:scale-[0.98] md:hidden"
+                            >
+                              <Share2 className="h-3 w-3 text-[var(--t-muted)]" />
+                              <span>Share</span>
+                            </button>
+                          </>
+                        )}
                       </div>
 
-                      <div className="hidden w-[88px] justify-end md:flex">
-                        {trade.autopsy ? (
+                      <div className="hidden w-[88px] items-center justify-end md:flex">
+                        {!isBuy ? (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              onInspectAutopsy?.(trade)
+                              onSharePnl?.(trade)
                             }}
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--t-border-strong)] bg-paper px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+                            title={`Share ${trade.symbol} PnL card`}
+                            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 text-[11px] font-medium whitespace-nowrap text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-[var(--t-hover)] active:scale-[0.98]"
                           >
-                            <Sparkles className="h-3 w-3" />
-                            <span>Autopsy</span>
+                            <Share2 className="h-3 w-3 text-[var(--t-muted)]" />
+                            <span>Share</span>
                           </button>
                         ) : (
-                          <span className="font-mono text-[10px] text-[var(--t-subtle)]">Done</span>
+                          <span className="font-mono text-[10px] text-[var(--t-subtle)]">Entry</span>
                         )}
                       </div>
                     </div>

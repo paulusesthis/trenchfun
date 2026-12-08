@@ -99,7 +99,7 @@ export type AutopsyDimension = {
 }
 
 export type TradeAutopsy = {
-  riskIq: number
+  score?: number
   grade: 'S' | 'A' | 'B' | 'C' | 'D'
   dnaTitle: string
   summary: string
@@ -108,7 +108,7 @@ export type TradeAutopsy = {
 }
 
 export type SessionCoachSummary = {
-  riskIq: number
+  score?: number
   grade: 'S' | 'A' | 'B' | 'C' | 'D'
   dnaTitle: string
   dnaTagline: string
@@ -191,6 +191,7 @@ export type LiveAgentPosition = {
   dex: string
   entryPrice: number
   markPrice: number
+  peakPct?: number
   sizeSol: number
   tokens: number
   pnlSol: number
@@ -198,11 +199,26 @@ export type LiveAgentPosition = {
   openedAt: number
 }
 
+export type AgentTradeFill = {
+  id: string
+  agent: LiveAgentId
+  poolAddress: string
+  symbol: string
+  side: 'buy' | 'sell'
+  sol: number
+  price: number
+  pnlSol?: number
+  pnlPct?: number
+  timestamp: number
+  why: string
+}
+
 export type LiveAgentSnapshot = {
   id: LiveAgentId
   name: string
   glyph: string
   style: string
+  rules?: string[]
   status: 'In position' | 'Scanning' | 'Exiting'
   balanceSol: number
   equitySol: number
@@ -210,7 +226,7 @@ export type LiveAgentSnapshot = {
   pnlPct: number
   winRate: number
   trades: number
-  riskIq: number
+  avgImpactPct?: number
   positions: LiveAgentPosition[]
   curve: number[]
 }
@@ -226,6 +242,12 @@ export type AgentReasoningEntry = {
   price: number
   why: string
   metrics: string[]
+  sizeSol?: number
+  impactPct?: number
+  confidence?: number
+  pnlSol?: number
+  pnlPct?: number
+  ruleTag?: string
 }
 
 export type ContestedPool = {
@@ -248,17 +270,16 @@ export type LeaderboardRow = {
   equitySol: number
   winRate: number
   trades: number
-  riskIq: number
   dnaTitle: string
 }
 
 export type AgentsResponse = {
   agents: LiveAgentSnapshot[]
   feed: AgentReasoningEntry[]
+  fills?: AgentTradeFill[]
   contestedPools: ContestedPool[]
   leaderboard: LeaderboardRow[]
   userPnlSol: number
-  userRiskIq: number
   updatedAt: number
 }
 

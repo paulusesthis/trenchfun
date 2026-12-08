@@ -1,11 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
 import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { useMarket } from '../shared/context/MarketContext'
-import { trenchApi, type ClosedTrade, type EnrichedPosition, type OhlcvCandle, type PoolTrade } from '../shared/api/trenchApi'
+import {
+  trenchApi,
+  type AgentTradeFill,
+  type ClosedTrade,
+  type EnrichedPosition,
+  type LiveAgentId,
+  type OhlcvCandle,
+  type PoolTrade,
+} from '../shared/api/trenchApi'
 import { wsClient } from '../shared/api/wsClient'
 import { fmtPrice, fmtPriceSol, fmtChange } from '../shared/data/tokens'
 import { getDexTradeUrl } from '../shared/utils/dexLinks'
@@ -18,7 +26,7 @@ import { ActivityTabs } from './components/ActivityTabs'
 import { PoolHealth } from './components/PoolHealth'
 import { FlowBar } from './components/FlowBar'
 import { HoneypotModal, type HoneypotEvent } from './components/HoneypotModal'
-import { TradeAutopsyModal } from './components/TradeAutopsyModal'
+import { PnlCardModal } from '../shared/components/PnlCardModal'
 import { CoachConsole, type CoachAction, type CoachTradeEvent } from './components/CoachConsole'
 
 type Props = {
@@ -151,6 +159,8 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
   const [mobileTradeSheet, setMobileTradeSheet] = useState<'buy' | 'sell' | null>(null)
   const [metric, setMetric] = useState<ChartMetric>('price')
   const [showPnlOverlay, setShowPnlOverlay] = useState(true)
+  const [showBotMarkers, setShowBotMarkers] = useState(true)
+  const [botFills, setBotFills] = useState<AgentTradeFill[]>([])
   const [candles, setCandles] = useState<OhlcvCandle[]>([])
   const [chartVersion, setChartVersion] = useState(0)
   const [chartLoading, setChartLoading] = useState(false)
@@ -171,7 +181,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
   const [copiedCa, setCopiedCa] = useState(false)
   const [top10Pct, setTop10Pct] = useState<number | null>(null)
   const [honeypotEvent, setHoneypotEvent] = useState<HoneypotEvent | null>(null)
-  const [autopsyTrade, setAutopsyTrade] = useState<ClosedTrade | null>(null)
+  const [pnlCardTrade, setPnlCardTrade] = useState<ClosedTrade | null>(null)
   const [toast, setToast] = useState<null | { kind: 'fill' | 'trap'; text: string }>(null)
   const oldestTsRef = useRef<number>(0)
   const loadingMoreRef = useRef(false)
@@ -503,15 +513,64 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
       })()
     : undefined
 
-  // Derive persistent Buy & Sell chart markers directly from saved portfolio fills
-  const persistedMarkers: ProChartMarker[] = (portfolio?.fills ?? [])
-    .filter((f) => f.poolAddress.toLowerCase() === activePool.poolAddress.toLowerCase())
-    .map((f) => ({
+  // Poll live bot fills calmly (every 15s when visible) so users can see bot entries/exits on the chart
+  useEffect(() => {
+    let active = true
+    const loadBots = () => {
+      trenchApi
+        .getAgents()
+        .then((res) => {
+          if (active && Array.isArray(res?.fills)) {
+            setBotFills(res.fills)
+          }
+        })
+        .catch(() => {})
+    }
+    loadBots()
+    const id = window.setInterval(() => {
+      if (!document.hidden) loadBots()
+    }, 15_000)
+    return () => {
+      active = false
+      window.clearInterval(id)
+    }
+  }, [pool?.poolAddress])
+
+  // Derive persistent Buy & Sell chart markers from user fills + live autonomous bot fills
+  const poolBotFills = useMemo(() => {
+    const addr = activePool.poolAddress.toLowerCase()
+    return botFills.filter((f) => f.poolAddress.toLowerCase() === addr)
+  }, [botFills, activePool.poolAddress])
+
+  const persistedMarkers: ProChartMarker[] = useMemo(() => {
+    const addr = activePool.poolAddress.toLowerCase()
+    const botGlyph: Record<LiveAgentId, string> = { quant: 'Q', degen: 'M', whale: 'W' }
+    const botColor: Record<LiveAgentId, string> = {
+      quant: '#0ea5e9',
+      degen: '#f59e0b',
+      whale: '#a855f7',
+    }
+    const userList: ProChartMarker[] = (portfolio?.fills ?? [])
+      .filter((f) => f.poolAddress.toLowerCase() === addr)
+      .map((f) => ({
+        id: f.id,
+        time: f.timestamp,
+        side: f.side,
+        label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
+      }))
+    if (!showBotMarkers || poolBotFills.length === 0) return userList
+    const botList: ProChartMarker[] = poolBotFills.map((f) => ({
       id: f.id,
       time: f.timestamp,
       side: f.side,
-      label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
+      color: botColor[f.agent],
+      label:
+        f.side === 'buy'
+          ? `${botGlyph[f.agent]} Buy ${f.sol}`
+          : `${botGlyph[f.agent]} Exit${f.pnlPct != null ? ` ${f.pnlPct >= 0 ? '+' : ''}${f.pnlPct.toFixed(0)}%` : ''}`,
     }))
+    return [...userList, ...botList]
+  }, [portfolio?.fills, activePool.poolAddress, showBotMarkers, poolBotFills])
 
   const handleCoachAction = (action: CoachAction) => {
     if (action.kind === 'set_size') {
@@ -862,28 +921,50 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowPnlOverlay((v) => !v)}
-                    aria-pressed={showPnlOverlay}
-                    aria-label={showPnlOverlay ? 'Hide P&L overlay on chart' : 'Show P&L overlay on chart'}
-                    title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
-                    className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
-                      showPnlOverlay
-                        ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
-                        : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
-                    }`}
-                  >
-                    {showPnlOverlay ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                    <span>P&amp;L</span>
-                    {livePosition && (
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          livePosition.pnlSol >= 0 ? 'bg-up' : 'bg-down'
-                        }`}
-                      />
-                    )}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowBotMarkers((v) => !v)}
+                      aria-pressed={showBotMarkers}
+                      title={showBotMarkers ? 'Hide bot trade markers on chart' : 'Show bot trade markers on chart'}
+                      className={`inline-flex h-6 items-center gap-1 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
+                        showBotMarkers
+                          ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
+                          : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
+                      }`}
+                    >
+                      <Bot className="h-3 w-3" />
+                      <span>Bots</span>
+                      {poolBotFills.length > 0 && (
+                        <span className="rounded bg-[var(--t-well-alt)] px-1 font-mono text-[9.5px] text-up tabular">
+                          {poolBotFills.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPnlOverlay((v) => !v)}
+                      aria-pressed={showPnlOverlay}
+                      aria-label={showPnlOverlay ? 'Hide P&L overlay on chart' : 'Show P&L overlay on chart'}
+                      title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
+                      className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
+                        showPnlOverlay
+                          ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
+                          : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
+                      }`}
+                    >
+                      {showPnlOverlay ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                      <span>P&amp;L</span>
+                      {livePosition && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            livePosition.pnlSol >= 0 ? 'bg-up' : 'bg-down'
+                          }`}
+                        />
+                      )}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -988,7 +1069,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
               pool={activePool}
               onPick={pick}
               onOpenAgents={() => onNavigate?.('agents')}
-              onInspectAutopsy={(trade) => setAutopsyTrade(trade)}
+              onSharePnl={(trade) => setPnlCardTrade(trade)}
               onPositionClosed={(kind, text) => setToast({ kind, text })}
             />
           </div>
@@ -1010,7 +1091,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
                   onFill={handleTradeFill}
                   onTrap={(text) => setToast({ kind: 'trap', text })}
                   onHoneypot={(ev) => setHoneypotEvent(ev)}
-                  onAutopsy={(trade) => setAutopsyTrade(trade)}
+                  onAutopsy={(trade) => setPnlCardTrade(trade)}
                 />
               </aside>
             )}
@@ -1104,7 +1185,10 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
                   setMobileTradeSheet(null)
                   setHoneypotEvent(ev)
                 }}
-                onAutopsy={(trade) => setAutopsyTrade(trade)}
+                onAutopsy={(trade) => {
+                  setMobileTradeSheet(null)
+                  setPnlCardTrade(trade)
+                }}
               />
             </motion.div>
           </motion.div>
@@ -1129,8 +1213,19 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
       {/* Dramatic Honeypot Triggered Educational Modal */}
       <HoneypotModal event={honeypotEvent} onClose={() => setHoneypotEvent(null)} />
 
-      {/* 4-Axis AI Trade Autopsy & Shareable Trader DNA Card Modal */}
-      <TradeAutopsyModal trade={autopsyTrade} onClose={() => setAutopsyTrade(null)} />
+      {/* Shareable PnL Card Modal */}
+      <PnlCardModal
+        trade={pnlCardTrade}
+        tokenLogoUrl={
+          pnlCardTrade
+            ? pnlCardTrade.imageUrl ??
+              allPools.find((p) => p.poolAddress === pnlCardTrade.poolAddress)?.imageUrl ??
+              allPools.find((p) => p.symbol === pnlCardTrade.symbol)?.imageUrl ??
+              null
+            : null
+        }
+        onClose={() => setPnlCardTrade(null)}
+      />
 
       {/* Toast (elevated above mobile floating Buy/Sell dock, docked bottom-left on desktop) */}
       <AnimatePresence>

@@ -221,7 +221,7 @@ export function TradePanel({
           })
           if (execSide === 'sell') {
             setAmount('0')
-            if (res.closedTrade?.autopsy) {
+            if (res.closedTrade) {
               onAutopsy?.(res.closedTrade)
             }
           }
