@@ -402,7 +402,6 @@ app.get('/api/agents', async (req, res) => {
         equitySol: userEquity,
         winRate: userWinRate,
         trades: portfolio.history.length,
-        riskIq: coach.riskIq,
         dnaTitle: coach.dnaTitle,
       },
       ...snap.agents.map((a) => ({
@@ -413,7 +412,6 @@ app.get('/api/agents', async (req, res) => {
         equitySol: a.equitySol,
         winRate: a.winRate,
         trades: a.trades,
-        riskIq: a.riskIq,
         dnaTitle: a.id === 'quant' ? 'Strict Risk Quant' : a.id === 'degen' ? 'Momentum Chaser' : 'Whale Follower',
       })),
     ].sort((x, y) => y.pnlSol - x.pnlSol)
@@ -422,7 +420,6 @@ app.get('/api/agents', async (req, res) => {
       ...snap,
       leaderboard,
       userPnlSol,
-      userRiskIq: coach.riskIq,
     })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load live agents' })
@@ -552,7 +549,6 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     otherOpenSymbols,
     closedTradesCount: closedSells.length,
     winRatePct,
-    riskIq: coachSummary.riskIq,
     avgImpactPct: coachSummary.avgImpactPct,
     dnaTitle: coachSummary.dnaTitle,
     recentClosed,

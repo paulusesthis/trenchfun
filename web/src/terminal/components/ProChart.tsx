@@ -29,6 +29,7 @@ export type ProChartMarker = {
   time: number
   side: 'buy' | 'sell'
   label: string
+  color?: string
 }
 
 export type ChartLivePosition = {
@@ -672,24 +673,32 @@ export const ProChart = React.memo(function ProChart({
     const firstTime = times[0]
     const barStep = times.length >= 2 ? Math.max(1, times[times.length - 1] - times[times.length - 2]) : 300
     const mapped: SeriesMarker<Time>[] = markers
-      .filter((m) => m.time >= firstTime - barStep)
+      .map((m) => ({
+        ...m,
+        sec: m.time > 1e12 ? Math.floor(m.time / 1000) : Math.floor(m.time),
+      }))
+      .filter((m) => m.sec >= firstTime - barStep)
       .map((m) => {
-        // Snap marker to the candle covering m.time (latest candle with t <= m.time, or nearest)
-        let nearest = times[times.length - 1]
-        let bestDiff = Infinity
-        for (const t of times) {
-          const diff = Math.abs(t - m.time)
-          if (diff < bestDiff) {
-            bestDiff = diff
-            nearest = t
+        // Snap marker to the candle open time covering m.sec (largest t <= m.sec), else nearest candle
+        let targetTime = times[0]
+        if (m.sec >= times[times.length - 1]) {
+          targetTime = times[times.length - 1]
+        } else if (m.sec <= times[0]) {
+          targetTime = times[0]
+        } else {
+          for (let i = times.length - 1; i >= 0; i -= 1) {
+            if (times[i] <= m.sec) {
+              targetTime = times[i]
+              break
+            }
           }
         }
         const isBuy = m.side === 'buy'
         return {
-          time: nearest as UTCTimestamp,
+          time: targetTime as UTCTimestamp,
           position: (isBuy ? 'belowBar' : 'aboveBar') as 'belowBar' | 'aboveBar',
           shape: (isBuy ? 'arrowUp' : 'arrowDown') as 'arrowUp' | 'arrowDown',
-          color: isBuy ? '#0a9a58' : '#e5383b',
+          color: m.color ?? (isBuy ? '#0a9a58' : '#e5383b'),
           text: m.label,
         }
       })

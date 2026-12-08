@@ -488,7 +488,7 @@ export function executePaperTrade(params: {
     pnlPct: Number(pnlPct.toFixed(1)),
     autopsy,
     closedTrade,
-    message: `Sold ${pool.symbol} for ${solOut.toFixed(3)} SOL (${pnlSol >= 0 ? '+' : ''}${pnlSol.toFixed(3)} SOL) · Risk IQ ${autopsy.riskIq}/100.`,
+    message: `Sold ${pool.symbol} for ${solOut.toFixed(3)} SOL (${pnlSol >= 0 ? '+' : ''}${pnlSol.toFixed(3)} SOL) · Grade ${autopsy.grade}.`,
     portfolio: state,
   }
 }

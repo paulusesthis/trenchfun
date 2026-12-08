@@ -311,14 +311,14 @@ function BeatBotsArt({ reduced }: { reduced: boolean }) {
         </motion.g>
       </motion.g>
 
-      {/* Risk IQ badge top-left */}
+      {/* Session P&L badge top-left */}
       <motion.g
         animate={reduced ? undefined : { y: [0, -3, 0] }}
         transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
       >
         <rect x="24" y="20" width="76" height="22" rx="11" fill="#14f195" stroke="#0a0a0a" strokeWidth="1.5" />
         <text x="62" y="34" textAnchor="middle" fill="#0a0a0a" fontSize="9.5" fontWeight="600" fontFamily="Inter, sans-serif">
-          Risk IQ 92
+          +14.2 SOL
         </text>
       </motion.g>
 
@@ -379,7 +379,7 @@ const STEPS = [
   {
     num: '03',
     title: 'Outscore 3 AI agents',
-    body: 'Get a Risk IQ score on every closed trade and climb past the bots.',
+    body: 'Get a full breakdown on every closed trade and climb past the bots.',
     art: (reduced: boolean) => <BeatBotsArt reduced={reduced} />,
   },
 ]

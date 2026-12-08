@@ -1,0 +1,479 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Check, Copy, Download, X } from 'lucide-react'
+
+import type { ClosedTrade } from '../api/trenchApi'
+import { fmtPrice } from '../data/tokens'
+import { TrenchMark } from './Logos'
+import { DEGEN_ARTS, PnlDegenArt, getDegenArtSvg } from './PnlDegenArt'
+
+const EASE = [0.22, 1, 0.36, 1] as const
+const CARD_BG = '#090b0c'
+
+/** Deterministic random graphic index 0..9 seeded from the trade id. */
+export function pickArtIndexForTrade(tradeId: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < tradeId.length; i += 1) {
+    hash ^= tradeId.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return Math.abs(hash) % DEGEN_ARTS.length
+}
+
+function getTrenchFunLink(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname
+    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.startsWith('192.168.')) {
+      return host
+    }
+  }
+  return 'trenchfun.vercel.app'
+}
+
+function fmtSignedPct(n: number): string {
+  const sign = n >= 0 ? '+' : ''
+  const abs = Math.abs(n)
+  if (abs >= 1000) return `${sign}${n.toFixed(0)}%`
+  return `${sign}${n.toFixed(1)}%`
+}
+
+function fmtSignedSol(n: number): string {
+  const sign = n >= 0 ? '+' : '-'
+  const abs = Math.abs(n)
+  const digits = abs >= 10 ? 2 : 3
+  return `${sign}${abs.toFixed(digits)} SOL`
+}
+
+function loadImage(src: string, crossOrigin?: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    if (crossOrigin) img.crossOrigin = crossOrigin
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+/**
+ * Renders a crisp 1200x1040 PNG of the black TrenchFun PnL Card
+ * with airy editorial spacing, crisp typography, and subtle emerald ambient light.
+ */
+async function renderPnlCardCanvas(
+  trade: ClosedTrade,
+  artId: string,
+  tokenLogoUrl: string | null,
+): Promise<HTMLCanvasElement> {
+  const W = 1200
+  const H = 960
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')!
+
+  const up = trade.pnlSol >= 0
+  const pnlColor = up ? '#14f195' : '#f24957'
+  const linkHost = getTrenchFunLink()
+
+  // 1. Pure obsidian-black backdrop
+  ctx.fillStyle = CARD_BG
+  ctx.fillRect(0, 0, W, H)
+
+  // 2. Subtle touch of TrenchFun emerald-green ambient glow around the right-side graphic
+  const rightGlow = ctx.createRadialGradient(W * 0.78, H * 0.60, 20, W * 0.78, H * 0.60, 390)
+  rightGlow.addColorStop(0, 'rgba(20, 241, 149, 0.19)')
+  rightGlow.addColorStop(0.5, 'rgba(20, 241, 149, 0.05)')
+  rightGlow.addColorStop(1, 'rgba(9, 11, 12, 0)')
+  ctx.fillStyle = rightGlow
+  ctx.fillRect(0, 0, W, H)
+
+  const floorGlow = ctx.createRadialGradient(W * 0.78, H * 0.86, 10, W * 0.78, H * 0.86, 230)
+  floorGlow.addColorStop(0, 'rgba(20, 241, 149, 0.13)')
+  floorGlow.addColorStop(1, 'rgba(9, 11, 12, 0)')
+  ctx.fillStyle = floorGlow
+  ctx.fillRect(W * 0.48, H * 0.64, W * 0.52, H * 0.36)
+
+  // 3. Draw the chosen degen graphic crisply on the right side
+  const svgStr = getDegenArtSvg(artId)
+  const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
+  const svgUrl = URL.createObjectURL(svgBlob)
+  try {
+    const artImg = await loadImage(svgUrl)
+    if (artImg) {
+      const size = 510
+      ctx.drawImage(artImg, W - size - 44, H - size - 68, size, size)
+    }
+  } finally {
+    URL.revokeObjectURL(svgUrl)
+  }
+
+  const padX = 78
+
+  // 4. Top-left TrenchFun Logo Lockup
+  ctx.save()
+  ctx.translate(padX, 68)
+  ctx.scale(1.85, 1.85)
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.moveTo(3.2, 4.5)
+  ctx.lineTo(21.4, 4.5)
+  ctx.lineTo(19.8, 8.3)
+  ctx.lineTo(2.2, 8.3)
+  ctx.closePath()
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(9.1, 8.3)
+  ctx.lineTo(13.1, 8.3)
+  ctx.lineTo(10.4, 19.5)
+  ctx.lineTo(6.4, 19.5)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = '#0ecb81'
+  ctx.beginPath()
+  ctx.moveTo(14.1, 11.4)
+  ctx.lineTo(20.4, 11.4)
+  ctx.lineTo(19.1, 14.8)
+  ctx.lineTo(12.8, 14.8)
+  ctx.closePath()
+  ctx.fill()
+  ctx.restore()
+
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '700 34px Inter, system-ui, sans-serif'
+  ctx.fillText('Trench', padX + 54, 102)
+  const trenchW = ctx.measureText('Trench').width
+  ctx.fillStyle = 'rgba(255,255,255,0.46)'
+  ctx.font = '500 34px Inter, system-ui, sans-serif'
+  ctx.fillText('Fun', padX + 54 + trenchW, 102)
+
+  // 5. Generous gap -> Token row: circular avatar + SYMBOL + single Paper SOL pill
+  const tokenY = 232
+  const avatarR = 21
+  const tokenImg = tokenLogoUrl ? await loadImage(tokenLogoUrl, 'anonymous') : null
+  if (tokenImg) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(padX + avatarR, tokenY - 11, avatarR, 0, Math.PI * 2)
+    ctx.closePath()
+    ctx.clip()
+    ctx.drawImage(tokenImg, padX, tokenY - 11 - avatarR, avatarR * 2, avatarR * 2)
+    ctx.restore()
+  } else {
+    ctx.fillStyle = '#f5a524'
+    ctx.beginPath()
+    ctx.arc(padX + avatarR, tokenY - 11, avatarR, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#090b0c'
+    ctx.font = '800 18px "JetBrains Mono", monospace'
+    const initials = trade.symbol.slice(0, 2).toUpperCase()
+    const iw = ctx.measureText(initials).width
+    ctx.fillText(initials, padX + avatarR - iw / 2, tokenY - 5)
+  }
+
+  const symText = trade.symbol.toUpperCase()
+  ctx.fillStyle = '#ffffff'
+  ctx.font = '700 34px Inter, system-ui, sans-serif'
+  const symX = padX + avatarR * 2 + 16
+  ctx.fillText(symText, symX, tokenY)
+  const symW = ctx.measureText(symText).width
+
+  const badgeText = 'Paper SOL'
+  ctx.font = '600 21px Inter, system-ui, sans-serif'
+  const badgeTw = ctx.measureText(badgeText).width
+  const badgeX = symX + symW + 18
+  const badgeW = badgeTw + 28
+  const badgeH = 38
+  ctx.fillStyle = 'rgba(20, 241, 149, 0.14)'
+  ctx.beginPath()
+  ctx.roundRect(badgeX, tokenY - 30, badgeW, badgeH, 9)
+  ctx.fill()
+  ctx.fillStyle = '#14f195'
+  ctx.fillText(badgeText, badgeX + 14, tokenY - 4)
+
+  // 6. Hero PnL Percentage + Realized SOL
+  const pctStr = fmtSignedPct(trade.pnlPct)
+  const heroFontSize = pctStr.length >= 7 ? 96 : 112
+  ctx.fillStyle = pnlColor
+  ctx.font = `700 ${heroFontSize}px Inter, system-ui, sans-serif`
+  ctx.fillText(pctStr, padX - 3, 384)
+
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.font = '600 34px Inter, system-ui, sans-serif'
+  ctx.fillText(fmtSignedSol(trade.pnlSol), padX, 450)
+
+  // 7. Clean break -> Entry / Exit / Size aligned rows
+  const rowStartY = 564
+  const rowGap = 56
+  const labelW = 132
+
+  const rows: Array<[string, string]> = [
+    ['Entry', fmtPrice(trade.entryPrice)],
+    ['Exit', fmtPrice(trade.exitPrice)],
+    ['Size', `${trade.sizeSol.toFixed(2)} SOL`],
+  ]
+
+  rows.forEach(([k, v], idx) => {
+    const y = rowStartY + idx * rowGap
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'
+    ctx.font = '500 28px Inter, system-ui, sans-serif'
+    ctx.fillText(k, padX, y)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '600 28px "JetBrains Mono", monospace'
+    ctx.fillText(v, padX + labelW, y)
+  })
+
+  // 8. Clean bottom-left TrenchFun link & zero-risk note
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.font = '600 25px Inter, system-ui, sans-serif'
+  ctx.fillText(linkHost, padX, 836)
+
+  ctx.fillStyle = 'rgba(255,255,255,0.46)'
+  ctx.font = '400 21px Inter, system-ui, sans-serif'
+  ctx.fillText('Trade live Solana pools, risk zero SOL.', padX, 874)
+
+  return canvas
+}
+
+/**
+ * Compact dark-and-emerald Shareable PnL Card Modal shown when closing a trade
+ * and accessible from every closed trade in History and the Wallet Drawer.
+ */
+export function PnlCardModal({
+  trade,
+  tokenLogoUrl,
+  onClose,
+}: {
+  trade: ClosedTrade | null
+  tokenLogoUrl?: string | null
+  onClose: () => void
+}) {
+  const [artIdx, setArtIdx] = useState(0)
+  const [downloaded, setDownloaded] = useState(false)
+  const [copiedImg, setCopiedImg] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [logoFailed, setLogoFailed] = useState(false)
+
+  useEffect(() => {
+    if (!trade) return
+    setArtIdx(pickArtIndexForTrade(trade.id))
+    setDownloaded(false)
+    setCopiedImg(false)
+    setLogoFailed(false)
+  }, [trade?.id])
+
+  useEffect(() => {
+    if (!trade) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [trade, onClose])
+
+  const art = DEGEN_ARTS[artIdx] ?? DEGEN_ARTS[0]
+  const resolvedLogo = !logoFailed ? trade?.imageUrl ?? tokenLogoUrl ?? null : null
+  const linkHost = useMemo(() => getTrenchFunLink(), [])
+
+  const handleDownload = async () => {
+    if (!trade || busy) return
+    setBusy(true)
+    try {
+      const canvas = await renderPnlCardCanvas(trade, art.id, resolvedLogo)
+      const link = document.createElement('a')
+      link.download = `trenchfun-${trade.symbol.toLowerCase()}-pnl.png`
+      link.href = canvas.toDataURL('image/png')
+      link.click()
+      setDownloaded(true)
+      window.setTimeout(() => setDownloaded(false), 1800)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCopyImage = async () => {
+    if (!trade || busy) return
+    setBusy(true)
+    try {
+      const canvas = await renderPnlCardCanvas(trade, art.id, resolvedLogo)
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (blob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        setCopiedImg(true)
+        window.setTimeout(() => setCopiedImg(false), 1800)
+      } else {
+        const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper SOL) on TrenchFun · https://${linkHost}`
+        await navigator.clipboard?.writeText(summary)
+        setCopiedImg(true)
+        window.setTimeout(() => setCopiedImg(false), 1800)
+      }
+    } catch {
+      const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper SOL) on TrenchFun · https://${linkHost}`
+      navigator.clipboard?.writeText(summary).catch(() => {})
+      setCopiedImg(true)
+      window.setTimeout(() => setCopiedImg(false), 1800)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const up = (trade?.pnlSol ?? 0) >= 0
+
+  return (
+    <AnimatePresence>
+      {trade && (
+        <motion.div
+          key="pnl-card-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, pointerEvents: 'none' }}
+          transition={{ duration: 0.16 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Share ${trade.symbol} PnL card`}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] overflow-hidden rounded-[22px] border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_28px_80px_-20px_rgba(0,0,0,0.72)]"
+          >
+            {/* Slim modal header */}
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-ink">Share PnL</span>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close PnL card"
+                className="grid h-7 w-7 place-items-center rounded-full border border-line bg-paper text-mute transition-colors hover:border-ink hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="px-3.5 pb-3.5">
+              {/* Compact Landscape Pure-Black PnL Card with balanced proportions and crisp alignment */}
+              <div
+                style={{ backgroundColor: CARD_BG }}
+                className="relative flex min-h-[300px] w-full flex-col justify-between overflow-hidden rounded-[18px] p-5 text-white ring-1 ring-white/[0.08] select-none sm:min-h-[326px] sm:p-6"
+              >
+                {/* Soft touch of TrenchFun emerald green glow behind right-side graphic */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 78% 60%, rgba(20, 241, 149, 0.19) 0%, rgba(20, 241, 149, 0.05) 36%, rgba(9, 11, 12, 0) 68%)',
+                  }}
+                  className="pointer-events-none absolute inset-0"
+                />
+
+                {/* Right-side random degen graphic */}
+                <PnlDegenArt
+                  id={art.id}
+                  className="absolute right-[3%] bottom-[6%] aspect-square w-[43%] max-w-[172px] object-contain"
+                />
+
+                {/* Top content block */}
+                <div className="relative z-10 max-w-[64%]">
+                  {/* Brand lockup */}
+                  <div className="flex items-center gap-1.5 text-white">
+                    <TrenchMark className="h-[15px] w-[15px] shrink-0 text-white" />
+                    <span className="text-[13.5px] leading-none tracking-[-0.025em]">
+                      <span className="font-bold text-white">Trench</span>
+                      <span className="font-medium text-white/45">Fun</span>
+                    </span>
+                  </div>
+
+                  {/* Clean break -> Token + single Paper SOL badge */}
+                  <div className="mt-5 flex items-center gap-2 sm:mt-6">
+                    {resolvedLogo ? (
+                      <img
+                        src={resolvedLogo}
+                        alt={trade.symbol}
+                        onError={() => setLogoFailed(true)}
+                        className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-white/15"
+                      />
+                    ) : (
+                      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#f5a524] font-mono text-[9px] font-extrabold text-[#090b0c]">
+                        {trade.symbol.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="truncate text-[13.5px] leading-none font-bold tracking-[0.01em] text-white">
+                      {trade.symbol.toUpperCase()}
+                    </span>
+                    <span className="shrink-0 rounded-[5px] bg-[#14f195]/14 px-1.5 py-[3px] text-[10px] leading-none font-semibold text-[#14f195]">
+                      Paper SOL
+                    </span>
+                  </div>
+
+                  {/* Hero PnL % + realized SOL */}
+                  <div
+                    className={`mt-2.5 text-[34px] leading-[1.02] font-bold tracking-[-0.03em] tabular sm:text-[38px] ${
+                      up ? 'text-[#14f195]' : 'text-[#f24957]'
+                    }`}
+                  >
+                    {fmtSignedPct(trade.pnlPct)}
+                  </div>
+                  <div className="mt-1.5 text-[13px] leading-none font-semibold tracking-[-0.01em] text-white/90 tabular sm:text-[13.5px]">
+                    {fmtSignedSol(trade.pnlSol)}
+                  </div>
+
+                  {/* Clean break -> Grid-aligned Entry / Exit / Size */}
+                  <dl className="mt-4 space-y-1.5 text-[12px] leading-tight sm:mt-5">
+                    <div className="grid grid-cols-[44px_minmax(0,1fr)] items-baseline gap-2">
+                      <dt className="font-medium text-white/45">Entry</dt>
+                      <dd className="truncate font-mono font-semibold text-white tabular">{fmtPrice(trade.entryPrice)}</dd>
+                    </div>
+                    <div className="grid grid-cols-[44px_minmax(0,1fr)] items-baseline gap-2">
+                      <dt className="font-medium text-white/45">Exit</dt>
+                      <dd className="truncate font-mono font-semibold text-white tabular">{fmtPrice(trade.exitPrice)}</dd>
+                    </div>
+                    <div className="grid grid-cols-[44px_minmax(0,1fr)] items-baseline gap-2">
+                      <dt className="font-medium text-white/45">Size</dt>
+                      <dd className="truncate font-mono font-semibold text-white tabular">{trade.sizeSol.toFixed(2)} SOL</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* Bottom TrenchFun link */}
+                <div className="relative z-10 mt-5 max-w-[62%] sm:mt-6">
+                  <div className="text-[11px] leading-tight font-semibold text-white/90">{linkHost}</div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-white/45">
+                    Trade live Solana pools, risk zero SOL.
+                  </div>
+                </div>
+              </div>
+
+              {/* Compact action bar */}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleDownload()}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-ink px-3.5 text-xs font-semibold whitespace-nowrap text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {downloaded ? <Check className="h-3.5 w-3.5 text-signal" /> : <Download className="h-3.5 w-3.5" />}
+                  <span>{downloaded ? 'Saved' : 'Download'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleCopyImage()}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-paper px-3.5 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-ink disabled:opacity-50"
+                >
+                  {copiedImg ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedImg ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}

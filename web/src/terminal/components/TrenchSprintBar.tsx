@@ -26,13 +26,11 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
   const [finishedReport, setFinishedReport] = useState<{
     deltaSol: number
     tradesDone: number
-    riskIq: number
     rank: number | null
   } | null>(null)
 
   const currentEquity = portfolio?.totalEquitySol ?? 100
   const totalTrades = (portfolio?.history.length ?? 0) + (portfolio?.positions.length ?? 0)
-  const riskIq = portfolio?.coachSummary?.riskIq ?? 74
   const avgImpact = portfolio?.coachSummary?.avgImpactPct ?? 0
   const trapsTriggered = portfolio?.coachSummary?.trapsTriggered ?? 0
 
@@ -46,7 +44,6 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
           setFinishedReport({
             deltaSol: Number((currentEquity - startEquity).toFixed(3)),
             tradesDone: Math.max(0, totalTrades - startTradesCount),
-            riskIq,
             rank: userRank,
           })
           return 0
@@ -55,7 +52,7 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
       })
     }, 1000)
     return () => window.clearInterval(id)
-  }, [active, currentEquity, startEquity, totalTrades, startTradesCount, riskIq, userRank])
+  }, [active, currentEquity, startEquity, totalTrades, startTradesCount, userRank])
 
   // Poll live rank vs the 3 bots during an active sprint
   useEffect(() => {
@@ -92,7 +89,6 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
     setFinishedReport({
       deltaSol: Number((currentEquity - startEquity).toFixed(3)),
       tradesDone: Math.max(0, totalTrades - startTradesCount),
-      riskIq,
       rank: userRank,
     })
   }
@@ -121,8 +117,7 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
             </strong>
           </span>
           <span className="text-xs text-paper/70">
-            · {finishedReport.tradesDone} {finishedReport.tradesDone === 1 ? 'trade' : 'trades'} · Risk IQ{' '}
-            <strong className="font-mono text-paper">{finishedReport.riskIq}/100</strong>
+            · {finishedReport.tradesDone} {finishedReport.tradesDone === 1 ? 'trade' : 'trades'}
             {finishedReport.rank ? ` · Rank #${finishedReport.rank} vs Bots` : ''}
           </span>
         </div>
@@ -158,9 +153,6 @@ export function TrenchSprintBar({ onOpenAgents }: { onOpenAgents?: () => void })
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="hidden rounded-full border border-line bg-wash/50 px-2.5 py-1 font-mono text-[10px] font-semibold text-ink sm:inline-flex">
-            Risk IQ {riskIq}/100
-          </span>
           <button
             onClick={startSprint}
             className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-paper transition-opacity hover:opacity-90"

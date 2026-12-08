@@ -186,7 +186,6 @@ export type CoachWalletSummary = {
   otherOpenSymbols: string[]
   closedTradesCount: number
   winRatePct: number
-  riskIq: number
   avgImpactPct: number
   dnaTitle: string
   recentClosed?: Array<{ symbol: string; pnlSol: number; pnlPct: number }>
@@ -443,7 +442,7 @@ function buildPreDigestedBriefing(params: {
       parts.push(`also holding ${walletSummary.otherOpenSymbols.slice(0, 3).join(', ')}`)
     }
     if (walletSummary.closedTradesCount > 0) {
-      parts.push(`${walletSummary.winRatePct}% WR, Risk IQ ${walletSummary.riskIq}/100`)
+      parts.push(`${walletSummary.winRatePct}% WR`)
     }
     lines.push(`Wallet: ${parts.join('; ')}.`)
   }
@@ -637,7 +636,7 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
     text =
       position.pnlPct >= 0
         ? `**Take 50% profit now.** You're up **+${position.pnlPct.toFixed(1)}%**, so banking half locks the win while keeping upside.`
-        : `**Cut it if momentum stays weak.** You're down **${position.pnlPct.toFixed(1)}%** and protecting capital keeps your Risk IQ intact.`
+        : `**Cut it if momentum stays weak.** You're down **${position.pnlPct.toFixed(1)}%** and protecting capital keeps your bankroll intact.`
   } else if (buyPct >= 55 && pool.reserveUsd >= 15_000) {
     text = `**Yes, small starter (\`${safe1} SOL\`).** Buyers control **${buyPct}%** of hourly flow on **${pool.liq}** depth, and \`${safe1} SOL\` keeps entry slippage under 1%.`
   } else {
@@ -811,7 +810,7 @@ export async function streamNvidiaCoach(
 
 /**
  * Optionally enriches a closed trade's coachTip using the fast NIM tier while preserving
- * exact deterministic 4-axis Risk IQ scores.
+ * exact deterministic 4-axis execution scores.
  */
 export async function enrichAutopsyWithNvidia(params: {
   symbol: string
@@ -841,7 +840,7 @@ export async function enrichAutopsyWithNvidia(params: {
       },
       {
         role: 'user',
-        content: `Closed ${params.symbol} (${params.sizeSol.toFixed(2)} SOL) for ${params.pnlSol >= 0 ? '+' : ''}${params.pnlSol.toFixed(3)} SOL (${params.pnlPct >= 0 ? '+' : ''}${params.pnlPct.toFixed(1)}%). Entry impact ${params.entryImpactPct}%, exit impact ${params.exitImpactPct}%, pool reserves $${Math.round(params.reserveUsd)}. Risk IQ ${params.autopsy.riskIq}/100 (${dims}).`,
+        content: `Closed ${params.symbol} (${params.sizeSol.toFixed(2)} SOL) for ${params.pnlSol >= 0 ? '+' : ''}${params.pnlSol.toFixed(3)} SOL (${params.pnlPct >= 0 ? '+' : ''}${params.pnlPct.toFixed(1)}%). Entry impact ${params.entryImpactPct}%, exit impact ${params.exitImpactPct}%, pool reserves $${Math.round(params.reserveUsd)}. Grade ${params.autopsy.grade} (${dims}).`,
       },
     ],
   })

@@ -36,54 +36,54 @@ const STEPS: TourStep[] = [
   {
     id: 'longtail',
     target: 'arena-longtail',
-    title: 'Hi, I am Pip! Start with an arena',
+    title: 'Pick your risk lane',
     body: () =>
-      'Each arena groups live Solana DEX pools from CoinGecko by liquidity and risk. Long Tail is great for practicing real volatility.',
-    cta: 'Browse pools',
+      'Thinner liquidity means sharper swings and heavier slippage. Start in Long Tail for real movement without instant rugs.',
+    cta: 'See pools',
     route: 'arenas',
   },
   {
     id: 'pool-row',
     target: 'first-pool-row',
-    title: 'Pick any live pool',
+    title: 'Check liquidity before price',
     body: ({ symbol }) =>
-      `${symbol ? `${symbol}/SOL` : 'Every row'} shows live 24h movement, liquidity, and a safety check. Tap a row or paste any Solana CA to open it.`,
-    cta: 'Open terminal',
+      `On ${symbol ? `${symbol}/SOL` : 'any pool'}, weigh 24h volume against liquidity and check the risk badge before opening.`,
+    cta: 'Open chart',
     route: 'arenas',
   },
   {
     id: 'chart',
     target: 'terminal-chart',
-    title: 'Read the live chart & swaps',
-    body: ({ symbol }) =>
-      `Watch real-time candles${symbol ? ` for ${symbol}` : ''} in Price or Market Cap view, inspect AMM depth, and follow live wallet swaps below.`,
+    title: 'Read candles with live flow',
+    body: () =>
+      'Rallies hold when live buyers stay ahead. Check the Depth tab to see how much SOL it takes to move price.',
     cta: 'Next',
     route: 'terminal',
   },
   {
     id: 'trade',
     target: 'terminal-trade',
-    title: 'Practice fills with real slippage',
+    title: 'Watch slippage before buying',
     body: () =>
-      'Tap a SOL quick-buy preset or type any amount. Every order simulates real pool price impact with zero real SOL at risk.',
+      'Check the price impact % before you click Buy. In thin pools, smaller clips get much cleaner entries.',
     cta: 'Next',
     route: 'terminal',
   },
   {
     id: 'health',
     target: 'terminal-health',
-    title: 'Always check safety first',
+    title: 'Check safety before entry',
     body: () =>
-      'Scan Pool Health and top holders before buying. Flagged honeypot traps let you buy in, then lock your exit so you learn safely.',
+      'Inspect mint authority, freeze risk, and top-holder share here. Honeypots let you buy in, then lock your sell.',
     cta: 'Next',
     route: 'terminal',
   },
   {
     id: 'wallet',
     target: 'terminal-wallet',
-    title: 'Your 100 virtual SOL & Pip',
+    title: 'Track your 100 virtual SOL',
     body: () =>
-      'Track your paper balance and positions up here. You can drag me to either edge of the screen anytime you want quick advice.',
+      'View your paper balance and open positions here. Tap me anytime for a quick risk check before a trade.',
     cta: 'Start trading',
     route: 'terminal',
   },
@@ -120,7 +120,10 @@ export function PipWalkthrough({
     setStepIdx(0)
     setRect(null)
     onFinish()
-  }, [onFinish])
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: reduced ? 'auto' : 'smooth' })
+    })
+  }, [onFinish, reduced])
 
   useEffect(() => {
     if (active) setStepIdx(0)
@@ -353,23 +356,47 @@ export function PipWalkthrough({
             className="pointer-events-none absolute bottom-9 -left-[6px] h-3 w-3 rotate-45 rounded-[2px] border-b border-l border-black/[0.09] bg-white"
           />
 
-          {/* Top row: step counter + close */}
+          {/* Top row: progress dots + step count + close */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-black/45">
-              Step {stepIdx + 1} of {STEPS.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1" role="tablist" aria-label="Walkthrough steps">
+                {STEPS.map((s, i) => {
+                  const isCurrent = i === stepIdx
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      aria-label={`Step ${i + 1}: ${s.title}`}
+                      onClick={() => jumpToStep(i)}
+                      className={`h-1.5 rounded-full transition-all duration-200 ${
+                        isCurrent
+                          ? 'w-4 bg-[#0a0a0a]'
+                          : i < stepIdx
+                            ? 'w-1.5 bg-black/35 hover:bg-black/55'
+                            : 'w-1.5 bg-black/15 hover:bg-black/35'
+                      }`}
+                    />
+                  )
+                })}
+              </div>
+              <span className="font-mono text-[10.5px] font-medium text-black/45 tabular">
+                {stepIdx + 1}/{STEPS.length}
+              </span>
+            </div>
             <button
               type="button"
               onClick={finish}
               aria-label="Close walkthrough"
-              className="grid h-6 w-6 place-items-center rounded-full text-black/40 transition-colors hover:bg-black/[0.06] hover:text-[#0a0a0a]"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-black/40 transition-colors hover:bg-black/[0.06] hover:text-[#0a0a0a]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {/* Title & friendly explanation */}
-          <div className="mt-1.5 min-h-[66px]">
+          {/* Concise teaching title & specific lesson */}
+          <div className="mt-2 min-h-[54px]">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={step.id}
@@ -378,70 +405,45 @@ export function PipWalkthrough({
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: -3 }}
                 transition={{ duration: 0.15, ease: EASE }}
               >
-                <h3 className="text-[15px] leading-snug font-semibold tracking-[-0.015em] text-[#0a0a0a]">
+                <h3 className="text-[14.5px] leading-snug font-semibold tracking-[-0.015em] text-[#0a0a0a]">
                   {step.title}
                 </h3>
-                <p className="mt-1 text-[13px] leading-[1.52] text-black/62">
+                <p className="mt-1 text-[12.5px] leading-[1.48] text-black/65">
                   {step.body({ symbol: pickedPool?.symbol ?? null })}
                 </p>
               </motion.div>
             </AnimatePresence>
           </div>
 
-          {/* Simple footer: step dots + Back / Skip + Next */}
-          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
-            <div className="flex items-center gap-1.5" role="tablist" aria-label="Walkthrough steps">
-              {STEPS.map((s, i) => {
-                const isCurrent = i === stepIdx
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCurrent}
-                    aria-label={`Step ${i + 1}: ${s.title}`}
-                    onClick={() => jumpToStep(i)}
-                    className={`h-1.5 rounded-full transition-all duration-200 ${
-                      isCurrent
-                        ? 'w-4 bg-[#0a0a0a]'
-                        : i < stepIdx
-                          ? 'w-1.5 bg-black/35 hover:bg-black/55'
-                          : 'w-1.5 bg-black/15 hover:bg-black/35'
-                    }`}
-                  />
-                )
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {stepIdx > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-black/55 transition-colors hover:bg-black/[0.05] hover:text-[#0a0a0a]"
-                >
-                  <ArrowLeft className="h-3 w-3" />
-                  <span>Back</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={finish}
-                  className="h-8 rounded-full px-2.5 text-xs font-medium text-black/45 transition-colors hover:bg-black/[0.05] hover:text-[#0a0a0a]"
-                >
-                  Skip
-                </button>
-              )}
-
+          {/* Clean single-line action buttons */}
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
+            {stepIdx > 0 ? (
               <button
                 type="button"
-                onClick={handleNext}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#0a0a0a] pr-3 pl-3.5 text-xs font-semibold text-white transition-colors hover:bg-black/85 active:scale-[0.97]"
+                onClick={handleBack}
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-black/12 bg-white px-3 text-xs font-medium whitespace-nowrap text-black/70 transition-colors hover:border-black/25 hover:bg-black/[0.03] hover:text-[#0a0a0a]"
               >
-                <span>{step.cta}</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowLeft className="h-3 w-3 shrink-0" />
+                <span>Back</span>
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={finish}
+                className="inline-flex h-8 shrink-0 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-black/45 transition-colors hover:bg-black/[0.05] hover:text-[#0a0a0a]"
+              >
+                Skip tour
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleNext}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#0a0a0a] px-3.5 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-black/85 active:scale-[0.97]"
+            >
+              <span>{step.cta}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+            </button>
           </div>
         </div>
       </motion.div>

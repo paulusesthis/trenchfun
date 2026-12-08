@@ -8,7 +8,7 @@ export type AutopsyDimension = {
 }
 
 export type TradeAutopsy = {
-  riskIq: number // 0-100
+  score: number // 0-100
   grade: 'S' | 'A' | 'B' | 'C' | 'D'
   dnaTitle: string
   summary: string
@@ -17,7 +17,7 @@ export type TradeAutopsy = {
 }
 
 export type SessionCoachSummary = {
-  riskIq: number
+  score: number
   grade: 'S' | 'A' | 'B' | 'C' | 'D'
   dnaTitle: string
   dnaTagline: string
@@ -45,7 +45,7 @@ export function gradeFromScore(score: number): 'S' | 'A' | 'B' | 'C' | 'D' {
 }
 
 export function classifyTraderDna(params: {
-  riskIq: number
+  score: number
   avgImpactPct: number
   rugScore: number
   exitScore: number
@@ -58,7 +58,7 @@ export function classifyTraderDna(params: {
       tagline: 'Caught a live honeypot in simulation instead of burning real SOL.',
     }
   }
-  if (params.riskIq >= 84 && params.avgImpactPct <= 1.2) {
+  if (params.score >= 84 && params.avgImpactPct <= 1.2) {
     return {
       title: 'Surgical Sniper',
       tagline: 'Clean pool selection, disciplined sizing, and sharp execution.',
@@ -183,12 +183,12 @@ export function buildTradeAutopsy(input: {
         ? `Cut the loser early (${input.pnlPct.toFixed(1)}%), protecting your virtual bankroll.`
         : `Held through a ${input.pnlPct.toFixed(1)}% slide before exiting.`
 
-  const riskIq = clamp(
+  const score = clamp(
     entryTiming * 0.25 + liquidityAwareness * 0.3 + rugAvoidance * 0.25 + exitDiscipline * 0.2,
   )
-  const grade = gradeFromScore(riskIq)
+  const grade = gradeFromScore(score)
   const dna = classifyTraderDna({
-    riskIq,
+    score,
     avgImpactPct: totalImpact / 2,
     rugScore: rugAvoidance,
     exitScore: exitDiscipline,
@@ -205,15 +205,15 @@ export function buildTradeAutopsy(input: {
 
   const summary =
     input.pnlSol >= 0
-      ? `Closed ${input.symbol} for +${input.pnlSol.toFixed(3)} SOL (${input.pnlPct >= 0 ? '+' : ''}${input.pnlPct.toFixed(1)}%) with a ${riskIq}/100 Risk IQ.`
-      : `Closed ${input.symbol} at ${input.pnlSol.toFixed(3)} SOL (${input.pnlPct.toFixed(1)}%), ${riskIq}/100 Risk IQ.`
+      ? `Closed ${input.symbol} for +${input.pnlSol.toFixed(3)} SOL (${input.pnlPct >= 0 ? '+' : ''}${input.pnlPct.toFixed(1)}%) · Grade ${grade}.`
+      : `Closed ${input.symbol} at ${input.pnlSol.toFixed(3)} SOL (${input.pnlPct.toFixed(1)}%) · Grade ${grade}.`
 
   return {
-    riskIq,
+    score,
     grade,
     dnaTitle: dna.title,
     summary,
-    coachTip: riskIq >= 82 ? `Strong execution across all 4 axes. Keep sizing consistently to real pool depth.` : weakest.tip,
+    coachTip: score >= 82 ? `Strong execution across all 4 axes. Keep sizing consistently to real pool depth.` : weakest.tip,
     dimensions: [
       { key: 'entryTiming', label: 'Entry Timing', score: entryTiming, note: entryNote },
       { key: 'liquidityAwareness', label: 'Liquidity Awareness', score: liquidityAwareness, note: liqNote },
@@ -234,9 +234,9 @@ export function buildSessionCoachSummary(params: {
 
   if (autopsies.length === 0) {
     const baseRug = trapsTriggered > 0 ? Math.max(25, 75 - trapsTriggered * 25) : 80
-    const baseIq = trapsTriggered > 0 ? 52 : 74
+    const baseScore = trapsTriggered > 0 ? 52 : 74
     const dna = classifyTraderDna({
-      riskIq: baseIq,
+      score: baseScore,
       avgImpactPct: 0.8,
       rugScore: baseRug,
       exitScore: 72,
@@ -244,8 +244,8 @@ export function buildSessionCoachSummary(params: {
       trapsTriggered,
     })
     return {
-      riskIq: baseIq,
-      grade: gradeFromScore(baseIq),
+      score: baseScore,
+      grade: gradeFromScore(baseScore),
       dnaTitle: dna.title,
       dnaTagline: dna.tagline,
       trapsTriggered,
@@ -269,12 +269,12 @@ export function buildSessionCoachSummary(params: {
   const liquidityAwareness = avgDim('liquidityAwareness')
   const rugAvoidance = clamp(avgDim('rugAvoidance') - trapsTriggered * 12)
   const exitDiscipline = avgDim('exitDiscipline')
-  const riskIq = clamp(entryTiming * 0.25 + liquidityAwareness * 0.3 + rugAvoidance * 0.25 + exitDiscipline * 0.2)
+  const score = clamp(entryTiming * 0.25 + liquidityAwareness * 0.3 + rugAvoidance * 0.25 + exitDiscipline * 0.2)
   const impacts = params.history.map((h) => h.entryImpactPct ?? 0.5)
   const avgImpactPct = Number((impacts.reduce((s, v) => s + v, 0) / Math.max(1, impacts.length)).toFixed(2))
 
   const dna = classifyTraderDna({
-    riskIq,
+    score,
     avgImpactPct,
     rugScore: rugAvoidance,
     exitScore: exitDiscipline,
@@ -283,8 +283,8 @@ export function buildSessionCoachSummary(params: {
   })
 
   return {
-    riskIq,
-    grade: gradeFromScore(riskIq),
+    score,
+    grade: gradeFromScore(score),
     dnaTitle: dna.title,
     dnaTagline: dna.tagline,
     trapsTriggered,
