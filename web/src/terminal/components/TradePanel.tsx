@@ -68,7 +68,7 @@ export function TradePanel({
   embedded?: boolean
   sheetMode?: boolean
   initialSide?: 'buy' | 'sell'
-  onOrderChange?: (state: { sol: number; impact: number }) => void
+  onOrderChange?: (state: { sol: number; impact: number; userEdited: boolean }) => void
   onFill?: (
     text: string,
     fill: { side: 'buy' | 'sell'; sol: number; market: boolean; impactPct: number; pnlSol?: number; pnlPct?: number },
@@ -83,6 +83,7 @@ export function TradePanel({
   const [amount, setAmount] = useState(() =>
     initialSide === 'sell' ? (position ? fmtTokenInput(position.tokens) : '0') : '1',
   )
+  const [orderEdited, setOrderEdited] = useState(false)
   const [slip, setSlip] = useState(5)
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -141,11 +142,13 @@ export function TradePanel({
   const overBalance = isBuy ? sol > maxBuySol + 0.0001 : position ? sellTokens > position.tokens * 1.0005 : false
 
   const applyBuyPreset = useCallback((val: number) => {
+    setOrderEdited(true)
     setAmount(String(val))
   }, [])
 
   const applySellPct = useCallback(
     (pct: number) => {
+      setOrderEdited(true)
       if (maxSellTokens <= 0 || pct <= 0) {
         setAmount('0')
         return
@@ -156,12 +159,17 @@ export function TradePanel({
   )
 
   useEffect(() => {
-    onOrderChange?.({ sol, impact })
-  }, [sol, impact, onOrderChange])
+    setOrderEdited(false)
+  }, [pool.poolAddress])
+
+  useEffect(() => {
+    onOrderChange?.({ sol, impact, userEdited: orderEdited })
+  }, [sol, impact, orderEdited, onOrderChange])
 
   const pickSide = (s: 'buy' | 'sell') => {
     setSide(s)
     setEditingPresets(false)
+    setOrderEdited(false)
     setAmount(s === 'buy' ? String(buyPresets[2] ?? 1) : position ? fmtTokenInput(position.tokens) : '0')
   }
 
@@ -257,6 +265,7 @@ export function TradePanel({
     if (externalCommand.kind === 'set_size') {
       const nextSide = externalCommand.side ?? 'buy'
       setSide(nextSide)
+      setOrderEdited(false)
       if (nextSide === 'sell' && priceInSol > 0) {
         setAmount(fmtTokenInput(externalCommand.value / priceInSol))
       } else {
@@ -354,7 +363,10 @@ export function TradePanel({
             <input
               id="trade-amount-input"
               value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+              onChange={(e) => {
+                setOrderEdited(true)
+                setAmount(e.target.value.replace(/[^0-9.]/g, ''))
+              }}
               inputMode="decimal"
               placeholder="0.0"
               className="min-w-0 flex-1 bg-transparent font-mono text-[16px] leading-tight font-medium tracking-[-0.01em] text-ink tabular outline-none placeholder:text-[var(--t-subtle)]"

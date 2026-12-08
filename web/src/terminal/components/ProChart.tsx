@@ -102,7 +102,7 @@ type HoverInfo = {
  * - Crosshair OHLCV + timestamp + % change HUD
  * - Color-coded volume histogram, entry price line & buy/sell trade markers
  */
-export function ProChart({
+export const ProChart = React.memo(function ProChart({
   candles,
   tf,
   metric,
@@ -160,6 +160,7 @@ export function ProChart({
   const darkRef = useRef(dark)
   const prevSeriesKeyRef = useRef<string>('')
   const prevScaleKeyRef = useRef<string>('')
+  const prevFormatKeyRef = useRef<string>('')
   const prevCountRef = useRef<number>(0)
   const prevFirstTimeRef = useRef<number>(0)
   const candleMapRef = useRef<Map<number, HoverInfo>>(new Map())
@@ -310,7 +311,14 @@ export function ProChart({
         vertTouchDrag: false,
       },
       handleScale: {
-        axisPressedMouseMove: true,
+        axisPressedMouseMove: {
+          time: true,
+          price: true,
+        },
+        axisDoubleClickReset: {
+          time: true,
+          price: true,
+        },
         mouseWheel: true,
         pinch: true,
       },
@@ -365,9 +373,32 @@ export function ProChart({
         requestAnimationFrame(() => syncEntryOverlayRef.current())
       }
     }
+    // Enable vertical touch-drag scaling specifically when dragging the right price axis on mobile,
+    // while keeping normal page scroll over the main candle area
+    const onTouchStartAxis = (e: TouchEvent) => {
+      markUserInteraction()
+      const touch = e.touches[0]
+      if (!touch) return
+      const rect = el.getBoundingClientRect()
+      const axisWidth = Math.max(chart.priceScale('right').width(), 64)
+      const onPriceAxis = touch.clientX >= rect.right - axisWidth - 6
+      chart.applyOptions({ handleScroll: { vertTouchDrag: onPriceAxis } })
+      el.style.touchAction = onPriceAxis ? 'none' : ''
+    }
+    const onTouchMoveAxis = () => {
+      requestAnimationFrame(() => syncEntryOverlayRef.current())
+    }
+    const onTouchEndAxis = () => {
+      el.style.touchAction = ''
+      chart.applyOptions({ handleScroll: { vertTouchDrag: false } })
+      requestAnimationFrame(() => syncEntryOverlayRef.current())
+    }
     el.addEventListener('pointerdown', markUserInteraction, { passive: true })
     el.addEventListener('pointermove', onPointerMoveAxis, { passive: true })
-    el.addEventListener('touchstart', markUserInteraction, { passive: true })
+    el.addEventListener('touchstart', onTouchStartAxis, { capture: true, passive: true })
+    el.addEventListener('touchmove', onTouchMoveAxis, { passive: true })
+    el.addEventListener('touchend', onTouchEndAxis, { passive: true })
+    el.addEventListener('touchcancel', onTouchEndAxis, { passive: true })
     el.addEventListener('wheel', markUserInteraction, { passive: true })
 
     // Track panning left to trigger historical pagination + "Jump to live" button
@@ -395,9 +426,13 @@ export function ProChart({
     ro.observe(el)
 
     return () => {
+      el.style.touchAction = ''
       el.removeEventListener('pointerdown', markUserInteraction)
       el.removeEventListener('pointermove', onPointerMoveAxis)
-      el.removeEventListener('touchstart', markUserInteraction)
+      el.removeEventListener('touchstart', onTouchStartAxis, true)
+      el.removeEventListener('touchmove', onTouchMoveAxis)
+      el.removeEventListener('touchend', onTouchEndAxis)
+      el.removeEventListener('touchcancel', onTouchEndAxis)
       el.removeEventListener('wheel', markUserInteraction)
       ro.disconnect()
       markersPlugin.detach()
@@ -410,6 +445,7 @@ export function ProChart({
       // Reset series tracking refs so React StrictMode re-mounts always call full setData()
       prevSeriesKeyRef.current = ''
       prevScaleKeyRef.current = ''
+      prevFormatKeyRef.current = ''
       prevCountRef.current = 0
       prevFirstTimeRef.current = 0
     }
@@ -496,17 +532,21 @@ export function ProChart({
       return
     }
 
-    // Apply exact formatter & minMove before pushing data so ultra-low-price coins never flatten
+    // Only re-apply priceFormat when metric or minMove precision actually changes
     const sampleVal = candleData[candleData.length - 1].close
     const { minMove } = computePrecision(sampleVal, metric)
-    candleSeries.applyOptions({
-      priceFormat: {
-        type: 'custom',
-        minMove,
-        formatter: (priceValue: number) =>
-          metric === 'mcap' ? fmtMcapAxis(priceValue) : fmtChartPrice(priceValue),
-      },
-    })
+    const formatKey = `${metric}:${minMove}`
+    if (prevFormatKeyRef.current !== formatKey) {
+      prevFormatKeyRef.current = formatKey
+      candleSeries.applyOptions({
+        priceFormat: {
+          type: 'custom',
+          minMove,
+          formatter: (priceValue: number) =>
+            metric === 'mcap' ? fmtMcapAxis(priceValue) : fmtChartPrice(priceValue),
+        },
+      })
+    }
 
     const firstTime = Number(candleData[0].time)
     const prevCount = prevCountRef.current
@@ -720,7 +760,7 @@ export function ProChart({
     <div className="relative w-full select-none" style={{ height }}>
       {/* Live Crosshair OHLCV + Timestamp HUD */}
       {hud && (
-        <div className="pointer-events-none absolute top-2 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-paper/88 px-2.5 py-1 font-mono text-[10px] text-mute backdrop-blur-xs tabular">
+        <div className="pointer-events-none absolute top-2 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-paper/94 px-2.5 py-1 font-mono text-[10px] text-mute tabular">
           <span className="font-medium text-ink">{fmtCandleTime(hud.t, tf === '1s')}</span>
           <span>
             O <span className="text-ink">{fmtVal(hud.o)}</span>
@@ -838,7 +878,7 @@ export function ProChart({
             <ArrowRight className="h-3 w-3 text-signal" />
           </button>
         )}
-        <div className="flex items-center overflow-hidden rounded-lg border border-line bg-paper/92 shadow-xs backdrop-blur-xs">
+        <div className="flex items-center overflow-hidden rounded-lg border border-line bg-paper/95 shadow-xs">
           <button
             onClick={() => zoom(0.75)}
             title="Zoom in"
@@ -867,4 +907,4 @@ export function ProChart({
       </div>
     </div>
   )
-}
+})

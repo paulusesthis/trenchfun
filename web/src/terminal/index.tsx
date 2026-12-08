@@ -161,7 +161,11 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
   const prevTickRef = useRef<{ pool: string; price: number } | null>(null)
   const [liveFlow, setLiveFlow] = useState<{ buysH1: number; sellsH1: number } | null>(null)
   const [latestTrade, setLatestTrade] = useState<PoolTrade | null>(null)
-  const [orderPreview, setOrderPreview] = useState<{ sol: number; impact: number }>({ sol: 1, impact: 0 })
+  const [orderPreview, setOrderPreview] = useState<{ sol: number; impact: number; userEdited: boolean }>({
+    sol: 1,
+    impact: 0,
+    userEdited: false,
+  })
   const [tradeCommand, setTradeCommand] = useState<TradePanelCommand | null>(null)
   const [lastTradeEvent, setLastTradeEvent] = useState<CoachTradeEvent | null>(null)
   const [copiedCa, setCopiedCa] = useState(false)
@@ -235,14 +239,21 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
     return () => window.clearTimeout(id)
   }, [activeTickPoolAddr, activeTickPrice])
 
+  const lastTitleAtRef = useRef(0)
+
   useEffect(() => {
     if (!activeTickSymbol || !activeTickPrice || activeTickPrice <= 0) return
-    const prevTitle = document.title
+    const now = Date.now()
+    if (now - lastTitleAtRef.current < 2000 && document.title.includes(activeTickSymbol)) return
+    lastTitleAtRef.current = now
     document.title = `${fmtPrice(activeTickPrice)} · ${activeTickSymbol} | TrenchFun`
-    return () => {
-      document.title = prevTitle
-    }
   }, [activeTickSymbol, activeTickPrice])
+
+  useEffect(() => {
+    return () => {
+      document.title = 'TrenchFun | Solana Paper Trading Arena'
+    }
+  }, [])
 
   // Fetch initial deep REST OHLCV history (300 bars) + subscribe to live CoinGecko WS (G2, G3, G5)
   useEffect(() => {
@@ -276,50 +287,106 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
 
     wsClient.watchPool(poolAddress, tf)
 
-    const unsubscribe = wsClient.subscribe((event) => {
+    // Coalesce high-frequency WebSocket ticks (~3Hz max) so active Solana pools never thrash CPU/GPU
+    let pendingOhlcv: OhlcvCandle | null = null
+    let pendingTrade: PoolTrade | null = null
+    let pendingTradeUsd = 0
+    let pendingFlow: { buysH1: number; sellsH1: number } | null = null
+    let tickFlushTimer: number | null = null
+
+    const flushTicks = () => {
+      tickFlushTimer = null
       if (!active) return
+
+      const nextOhlcv = pendingOhlcv
+      const nextTrade = pendingTrade
+      const addedUsd = pendingTradeUsd
+      const nextFlow = pendingFlow
+      pendingOhlcv = null
+      pendingTrade = null
+      pendingTradeUsd = 0
+      pendingFlow = null
+
+      if (nextFlow) {
+        setLiveFlow(nextFlow)
+      }
+      if (nextTrade) {
+        setLatestTrade(nextTrade)
+      }
+
+      const nextPrice =
+        nextTrade && Number.isFinite(nextTrade.price) && nextTrade.price > 0
+          ? nextTrade.price
+          : nextOhlcv && Number.isFinite(nextOhlcv.c) && nextOhlcv.c > 0
+            ? nextOhlcv.c
+            : null
+
+      if (nextPrice !== null) {
+        setLivePrice(nextPrice)
+      }
+
+      if (restReadyRef.current && (nextOhlcv || nextTrade)) {
+        setCandles((prev) => {
+          let cur = prev
+          if (nextOhlcv) {
+            if (cur.length === 0) {
+              cur = [nextOhlcv]
+            } else {
+              const last = cur[cur.length - 1]
+              if (!(last.c > 0 && (nextOhlcv.c > last.c * 5 || nextOhlcv.c < last.c * 0.2))) {
+                if (nextOhlcv.t === last.t) {
+                  cur = [...cur.slice(0, -1), nextOhlcv]
+                } else if (nextOhlcv.t > last.t) {
+                  cur = [...cur, nextOhlcv]
+                }
+              }
+            }
+          }
+          if (nextTrade && cur.length > 0 && Number.isFinite(nextTrade.price) && nextTrade.price > 0) {
+            const px = nextTrade.price
+            const last = cur[cur.length - 1]
+            if (!(last.c > 0 && (px > last.c * 2.5 || px < last.c * 0.4))) {
+              const updated = {
+                ...last,
+                c: px,
+                h: Math.max(last.h, px),
+                l: Math.min(last.l, px),
+                v: last.v + addedUsd,
+              }
+              cur = [...cur.slice(0, -1), updated]
+            }
+          }
+          return cur
+        })
+      }
+    }
+
+    const scheduleFlush = () => {
+      if (tickFlushTimer === null) {
+        tickFlushTimer = window.setTimeout(flushTicks, 350)
+      }
+    }
+
+    const unsubscribe = wsClient.subscribe((event) => {
+      if (!active || document.hidden) return
       if (event.type === 'ohlcv' && event.poolAddress.toLowerCase() === target && event.interval === tf) {
-        const incoming = event.candle
-        if (!Number.isFinite(incoming.c) || incoming.c <= 0) return
-        setLivePrice(incoming.c)
-        if (!restReadyRef.current) return
-        setCandles((prev) => {
-          if (prev.length === 0) return [incoming]
-          const last = prev[prev.length - 1]
-          // Sanity check against extreme bogus outliers
-          if (last.c > 0 && (incoming.c > last.c * 5 || incoming.c < last.c * 0.2)) return prev
-          if (incoming.t === last.t) {
-            return [...prev.slice(0, -1), incoming]
-          }
-          if (incoming.t > last.t) {
-            return [...prev, incoming]
-          }
-          return prev
-        })
+        if (!Number.isFinite(event.candle.c) || event.candle.c <= 0) return
+        pendingOhlcv = event.candle
+        scheduleFlush()
       } else if (event.type === 'trade' && event.poolAddress.toLowerCase() === target) {
-        const px = event.trade.price
-        setLatestTrade(event.trade)
-        if (!Number.isFinite(px) || px <= 0) return
-        setCandles((prev) => {
-          if (!restReadyRef.current || prev.length === 0) return prev
-          const last = { ...prev[prev.length - 1] }
-          // Guard against inverted-quote or MEV outlier trade ticks that would crush the chart Y-axis
-          if (last.c > 0 && (px > last.c * 2.5 || px < last.c * 0.4)) return prev
-          setLivePrice(px)
-          last.c = px
-          last.h = Math.max(last.h, px)
-          last.l = Math.min(last.l, px)
-          last.v = last.v + event.trade.usd
-          return [...prev.slice(0, -1), last]
-        })
+        pendingTrade = event.trade
+        pendingTradeUsd += event.trade.usd || 0
+        scheduleFlush()
       } else if (event.type === 'pool_stats' && event.poolAddress.toLowerCase() === target) {
-        setLiveFlow({ buysH1: event.buysH1, sellsH1: event.sellsH1 })
+        pendingFlow = { buysH1: event.buysH1, sellsH1: event.sellsH1 }
+        scheduleFlush()
       }
     })
 
     return () => {
       active = false
       restReadyRef.current = false
+      if (tickFlushTimer !== null) window.clearTimeout(tickFlushTimer)
       unsubscribe()
       wsClient.unwatch()
     }
@@ -367,15 +434,22 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
 
   if ((loading || resolving) && !pool) {
     return (
-      <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] px-4 py-16 text-center text-sm text-mute`}>
-        {resolving ? 'Looking up live Solana pool on CoinGecko…' : 'Connecting to live CoinGecko Solana pools…'}
+      <div
+        className={`${dark ? 'terminal-dark ' : ''}flex min-h-[calc(100dvh-56px)] items-center justify-center bg-[var(--t-gutter)] px-4`}
+      >
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-[var(--t-border)] bg-paper px-4 py-2 font-mono text-xs text-mute">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-signal" />
+          {resolving ? 'Looking up live Solana pool…' : 'Connecting to live Solana pools…'}
+        </div>
       </div>
     )
   }
 
   if (!pool) {
     return (
-      <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] px-4 py-20 text-center text-ink`}>
+      <div
+        className={`${dark ? 'terminal-dark ' : ''}min-h-[calc(100dvh-56px)] bg-[var(--t-gutter)] px-4 py-20 text-center text-ink`}
+      >
         <p className="text-base font-semibold text-down">
           {notFoundQuery ? 'Solana pool not found' : 'Live CoinGecko data unavailable'}
         </p>
@@ -952,7 +1026,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
       {!isDesktop && (
         <div
           data-tour="terminal-trade"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/95 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/98 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
             <button
@@ -1043,6 +1117,7 @@ export default function Terminal({ poolQuery, walkthroughActive = false, dark = 
         solPriceUsd={solPriceUsd}
         orderSol={orderPreview.sol}
         orderImpact={orderPreview.impact}
+        orderUserEdited={orderPreview.userEdited}
         top10Pct={top10Pct}
         position={livePosition}
         latestTrade={latestTrade}

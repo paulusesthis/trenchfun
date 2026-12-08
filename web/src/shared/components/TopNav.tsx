@@ -57,14 +57,14 @@ export function TopNav({
 
   const c = dark
     ? {
-        bar: 'border-rule bg-void/95',
+        bar: 'border-rule bg-void',
         on: 'text-paper',
         off: 'text-dim hover:text-paper',
         icon: 'border-rule text-dim hover:border-paper/40 hover:text-paper',
         toggle: 'border-rule bg-panel text-paper',
       }
     : {
-        bar: 'border-line bg-paper/90',
+        bar: 'border-line bg-paper/98',
         on: 'text-ink',
         off: 'text-mute hover:text-ink',
         icon: 'border-line text-mute hover:border-ink hover:text-ink',
@@ -77,7 +77,7 @@ export function TopNav({
   }
 
   return (
-    <header className={`sticky top-0 z-30 border-b backdrop-blur transition-colors duration-200 ${c.bar}`}>
+    <header className={`sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] transition-colors duration-200 ${c.bar}`}>
       <div
         className={`relative mx-auto flex h-14 items-center justify-between gap-4 px-4 transition-[max-width] duration-200 sm:px-5 ${
           wide ? 'max-w-[1640px]' : 'max-w-6xl'

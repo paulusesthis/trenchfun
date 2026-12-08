@@ -48,6 +48,9 @@
   --t-border-strong: rgba(10, 10, 10, 0.14);
   --t-muted: rgba(10, 10, 10, 0.5);
   --t-subtle: rgba(10, 10, 10, 0.32);
+  --t-elevated: #ffffff;
+  --t-elevated-well: #f4f5f7;
+  --t-elevated-border: rgba(10, 10, 10, 0.1);
 }
 
 .terminal-dark {
@@ -71,6 +74,9 @@
   --t-border-strong: rgba(255, 255, 255, 0.14);
   --t-muted: rgba(235, 240, 250, 0.56);
   --t-subtle: rgba(235, 240, 250, 0.34);
+  --t-elevated: #151923;
+  --t-elevated-well: #1d2331;
+  --t-elevated-border: rgba(255, 255, 255, 0.13);
   color-scheme: dark;
 }
 
@@ -148,6 +154,45 @@ html.theme-switching *::after {
   50% { opacity: 0.25; }
 }
 .animate-blink { animation: blink 1.4s linear infinite; }
+
+@keyframes pip-float-right {
+  0%, 100% { transform: translate3d(4px, 0, 0) rotate(-9deg); }
+  50% { transform: translate3d(-1px, -3px, 0) rotate(-13deg); }
+}
+@keyframes pip-float-left {
+  0%, 100% { transform: translate3d(-4px, 0, 0) rotate(9deg); }
+  50% { transform: translate3d(1px, -3px, 0) rotate(13deg); }
+}
+@keyframes pip-blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+@keyframes trade-flash-buy {
+  0% { background-color: rgba(47, 227, 160, 0.16); }
+  100% { background-color: transparent; }
+}
+@keyframes trade-flash-sell {
+  0% { background-color: rgba(242, 73, 87, 0.14); }
+  100% { background-color: transparent; }
+}
+.animate-pip-right {
+  animation: pip-float-right 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+.animate-pip-left {
+  animation: pip-float-left 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+.animate-pip-blink {
+  transform-origin: 44px 47px;
+  animation: pip-blink 4.2s ease-in-out infinite;
+}
+.animate-trade-buy {
+  animation: trade-flash-buy 360ms ease-out;
+}
+.animate-trade-sell {
+  animation: trade-flash-sell 360ms ease-out;
+}
 
 @keyframes draw-path {
   from { stroke-dashoffset: 1; }
@@ -322,6 +367,11 @@ html.theme-switching *::after {
 @media (prefers-reduced-motion: reduce) {
   .animate-ticker,
   .animate-blink,
+  .animate-pip-right,
+  .animate-pip-left,
+  .animate-pip-blink,
+  .animate-trade-buy,
+  .animate-trade-sell,
   .animate-draw-path,
   .tf-slice-top,
   .tf-slice-mid,

@@ -197,8 +197,8 @@ export default function Landing(props: Props) {
             transition={{ duration: 0.56, delay: 0.1, ease: EASE }}
             className="mx-auto mt-5 max-w-xl text-[15px] leading-relaxed text-mute"
           >
-            Practice on fresh Solana DEX launches, micro-caps, and tokenized RWAs using real CoinGecko
-            reserves, live slippage, honeypot traps, and <span className="font-medium text-ink">Pip</span> watching every fill.
+            Explore newly launched Solana tokens and live DEX markets with real-time prices, realistic slippage,
+            and real market risks, all without risking real SOL.
           </motion.p>
           <motion.div
             initial={reduced ? false : { opacity: 0, y: 10 }}

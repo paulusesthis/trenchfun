@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 
 import { trenchApi, type LivePool, type PoolTrade } from '../../shared/api/trenchApi'
@@ -74,12 +73,15 @@ export function MarketTradesPanel({
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const [trades, setTrades] = useState<PoolTrade[]>([])
   const [loading, setLoading] = useState(true)
+  const freshIdsRef = useRef<Set<string>>(new Set())
 
-  // Tick relative ages every second while Age mode is active
+  // Tick relative ages calmly every 5s (paused when tab is hidden)
   useEffect(() => {
     if (timeMode !== 'age') return
     setNowMs(Date.now())
-    const id = window.setInterval(() => setNowMs(Date.now()), 1_000)
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now())
+    }, 5_000)
     return () => window.clearInterval(id)
   }, [timeMode])
 
@@ -87,6 +89,7 @@ export function MarketTradesPanel({
     let active = true
     setLoading(true)
     setTrades([])
+    freshIdsRef.current.clear()
 
     trenchApi
       .getTrades(pool.poolAddress)
@@ -100,19 +103,41 @@ export function MarketTradesPanel({
       })
 
     const target = pool.poolAddress.toLowerCase()
-    const unsubscribe = wsClient.subscribe((event) => {
-      if (event.type !== 'trade' || event.poolAddress.toLowerCase() !== target) return
-      const incoming = event.trade
+    let pending: PoolTrade[] = []
+    let flushTimer: number | null = null
+
+    const flushPending = () => {
+      flushTimer = null
+      if (!active || pending.length === 0) return
+      const batch = pending
+      pending = []
       setNowMs(Date.now())
       setTrades((prev) => {
-        if (incoming.txHash && prev.some((t) => t.txHash === incoming.txHash)) return prev
-        return [incoming, ...prev].slice(0, MAX_TRADES)
+        const seenHashes = new Set(prev.map((t) => t.txHash).filter(Boolean))
+        const uniqueNew: PoolTrade[] = []
+        for (const item of batch) {
+          if (item.txHash && seenHashes.has(item.txHash)) continue
+          if (item.txHash) seenHashes.add(item.txHash)
+          freshIdsRef.current.add(item.id)
+          uniqueNew.push(item)
+        }
+        if (uniqueNew.length === 0) return prev
+        return [...uniqueNew.reverse(), ...prev].slice(0, MAX_TRADES)
       })
       setLoading(false)
+    }
+
+    const unsubscribe = wsClient.subscribe((event) => {
+      if (event.type !== 'trade' || event.poolAddress.toLowerCase() !== target) return
+      pending.push(event.trade)
+      if (flushTimer === null) {
+        flushTimer = window.setTimeout(flushPending, 400)
+      }
     })
 
     return () => {
       active = false
+      if (flushTimer !== null) window.clearTimeout(flushTimer)
       unsubscribe()
     }
   }, [pool.poolAddress])
@@ -241,8 +266,7 @@ export function MarketTradesPanel({
           </div>
         ) : (
           <ul className="divide-y divide-[var(--t-border-soft)]">
-            <AnimatePresence initial={false}>
-              {filteredTrades.map((t) => {
+            {filteredTrades.map((t) => {
                 const isBuy = t.side === 'buy'
                 const whale = isWhaleTrade(t)
                 const barPct = Math.min(100, Math.max(3, (t.sol / maxTradeSol) * 100))
@@ -341,19 +365,14 @@ export function MarketTradesPanel({
                 )
 
                 const whaleEdge = whale ? (isBuy ? 'border-l-2 border-l-up' : 'border-l-2 border-l-down') : ''
+                const flashCls = freshIdsRef.current.has(t.id)
+                  ? isBuy
+                    ? 'animate-trade-buy'
+                    : 'animate-trade-sell'
+                  : ''
 
                 return (
-                  <motion.li
-                    key={t.id}
-                    layout="position"
-                    initial={{
-                      opacity: 0,
-                      backgroundColor: isBuy ? 'rgba(20, 241, 149, 0.20)' : 'rgba(229, 56, 59, 0.15)',
-                    }}
-                    animate={{ opacity: 1, backgroundColor: 'rgba(0, 0, 0, 0)' }}
-                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    className={whaleEdge}
-                  >
+                  <li key={t.id} className={`${whaleEdge} ${flashCls}`}>
                     {t.txHash ? (
                       <a
                         href={`https://solscan.io/tx/${t.txHash}`}
@@ -378,10 +397,9 @@ export function MarketTradesPanel({
                         </div>
                       </div>
                     )}
-                  </motion.li>
+                  </li>
                 )
               })}
-            </AnimatePresence>
           </ul>
         )}
       </div>

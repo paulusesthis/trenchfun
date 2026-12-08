@@ -23,12 +23,14 @@ export function AgentsInPool({
       trenchApi
         .getAgents()
         .then((res) => {
-          if (active) setSnap(res)
+          if (active && res && Array.isArray(res.agents)) setSnap(res)
         })
         .catch(() => {})
     }
     load()
-    const id = window.setInterval(load, 10_000)
+    const id = window.setInterval(() => {
+      if (!document.hidden) load()
+    }, 20_000)
     return () => {
       active = false
       window.clearInterval(id)
@@ -36,14 +38,14 @@ export function AgentsInPool({
   }, [pool.poolAddress])
 
   const holders = (snap?.agents ?? []).flatMap((agent) => {
-    const pos = agent.positions.find(
-      (p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase(),
+    const pos = (agent.positions ?? []).find(
+      (p) => p.poolAddress?.toLowerCase() === pool.poolAddress.toLowerCase(),
     )
     return pos ? [{ agent, pos }] : []
   })
 
-  const recentNote = snap?.feed.find(
-    (f) => f.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase(),
+  const recentNote = (snap?.feed ?? []).find(
+    (f) => f.poolAddress?.toLowerCase() === pool.poolAddress.toLowerCase(),
   )
 
   return (
