@@ -29,32 +29,82 @@ type Props = Partial<typeof args> & {
 const EASE = [0.16, 1, 0.3, 1] as const
 const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'USD1', 'USDS', 'PYUSD', 'DAI', 'FDUSD', 'USDE'])
 const HERO_CANDLE_LIMIT = 104
+const MIN_HERO_CANDLES = 75
+const MIN_HERO_AGE_MS = 10 * 60 * 60 * 1000 // >= 10h old so 5m OHLCV fills the entire chart width
+
+function isMaturePool(createdAt: string | null): boolean {
+  if (!createdAt) return true
+  const ms = Date.parse(createdAt)
+  return Number.isFinite(ms) && Date.now() - ms >= MIN_HERO_AGE_MS
+}
+
+/** Rejects half-empty, flatlined, or single-wick outlier charts that crush the Y-axis. */
+function isReadableHeroChart(candles: OhlcvCandle[]): boolean {
+  if (candles.length < MIN_HERO_CANDLES) return false
+  const slice = candles.slice(-HERO_CANDLE_LIMIT)
+  const highs = slice.map((c) => c.h).filter((v) => Number.isFinite(v) && v > 0)
+  const lows = slice.map((c) => c.l).filter((v) => Number.isFinite(v) && v > 0)
+  if (highs.length < MIN_HERO_CANDLES || lows.length < MIN_HERO_CANDLES) return false
+
+  const sortedH = [...highs].sort((a, b) => a - b)
+  const sortedL = [...lows].sort((a, b) => a - b)
+  const maxH = sortedH[sortedH.length - 1]
+  const minL = sortedL[0]
+  const totalSpan = maxH - minL
+  if (totalSpan <= 0) return false
+
+  // Ensure the middle 80% of candles aren't squashed into a flat line by a single outlier spike
+  const p90H = sortedH[Math.floor(sortedH.length * 0.9)]
+  const p10L = sortedL[Math.floor(sortedL.length * 0.1)]
+  const coreSpan = p90H - p10L
+  if (coreSpan / totalSpan < 0.25) return false
+
+  // Reject if a single candle dominates > 55% of the entire chart height
+  const maxSingleBar = Math.max(...slice.map((c) => Math.max(0, c.h - c.l)))
+  if (maxSingleBar / totalSpan > 0.55) return false
+
+  // Require real candle movement rather than flat zero-range ticks
+  const activeBars = slice.filter((c) => c.c > 0 && (c.h - c.l) / c.c > 0.0005).length
+  return activeBars / slice.length >= 0.45
+}
 
 export default function Landing(props: Props) {
   const { headline, startingBalance, onEnter, onOpenTerminal, onNavigate } = { ...args, ...props }
   const reduced = useReducedMotion()
   const { arenas, allPools, loading } = useMarket()
 
-  // Pin the highest-velocity live Solana pool once loaded so background refreshes don't jump the chart
-  const [pinnedHeroAddr, setPinnedHeroAddr] = useState<string | null>(null)
+  // Pin a ranked list of mature, high-velocity pools once loaded so background refreshes don't jump the chart
+  const [heroQueue, setHeroQueue] = useState<string[]>([])
+  const [heroQueueIdx, setHeroQueueIdx] = useState(0)
   const [heroCandles, setHeroCandles] = useState<OhlcvCandle[]>([])
   const [liveHeroPrice, setLiveHeroPrice] = useState<number | null>(null)
   const [tickPulse, setTickPulse] = useState<'up' | 'down' | null>(null)
   const pulseTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
-    if (pinnedHeroAddr || allPools.length === 0) return
-    const activeCandidates = [...(arenas?.longtail ?? []), ...(arenas?.fresh ?? [])].filter(
-      (p) => !STABLE_SYMBOLS.has(p.symbol.toUpperCase()),
+    if (heroQueue.length > 0 || allPools.length === 0) return
+    const established = [...(arenas?.longtail ?? []), ...(arenas?.rwa ?? [])].filter(
+      (p) => !STABLE_SYMBOLS.has(p.symbol.toUpperCase()) && p.risk !== 'trap' && isMaturePool(p.createdAt),
     )
-    const poolSet = activeCandidates.length > 0 ? activeCandidates : allPools
-    const hottest = [...poolSet].sort((a, b) => {
-      const txDiff = b.buysH1 + b.sellsH1 - (a.buysH1 + a.sellsH1)
-      if (txDiff !== 0) return txDiff
-      return b.vol24h - a.vol24h
-    })[0]
-    if (hottest) setPinnedHeroAddr(hottest.poolAddress)
-  }, [arenas, allPools, pinnedHeroAddr])
+    const fallbackMature = allPools.filter(
+      (p) => !STABLE_SYMBOLS.has(p.symbol.toUpperCase()) && p.risk !== 'trap' && isMaturePool(p.createdAt),
+    )
+    const poolSet = established.length > 0 ? established : fallbackMature.length > 0 ? fallbackMature : allPools
+    const ranked = [...poolSet]
+      .sort((a, b) => {
+        const txDiff = b.buysH1 + b.sellsH1 - (a.buysH1 + a.sellsH1)
+        if (txDiff !== 0) return txDiff
+        return b.vol24h - a.vol24h
+      })
+      .slice(0, 12)
+      .map((p) => p.poolAddress)
+    if (ranked.length > 0) {
+      setHeroQueue(ranked)
+      setHeroQueueIdx(0)
+    }
+  }, [arenas, allPools, heroQueue.length])
+
+  const pinnedHeroAddr = heroQueue[heroQueueIdx] ?? null
 
   const heroPool = useMemo(() => {
     if (pinnedHeroAddr) {
@@ -64,7 +114,7 @@ export default function Landing(props: Props) {
   }, [pinnedHeroAddr, allPools, arenas])
 
   useEffect(() => {
-    const addr = heroPool?.poolAddress
+    const addr = pinnedHeroAddr
     if (!addr) return
     let active = true
     setLiveHeroPrice(null)
@@ -74,11 +124,21 @@ export default function Landing(props: Props) {
     trenchApi
       .getOhlcv(addr, '5m')
       .then((res) => {
-        if (active && res.candles.length > 0) {
+        if (!active) return
+        // Skip sparse, flatlined, or outlier-wick charts if another mature candidate exists
+        if (!isReadableHeroChart(res.candles) && heroQueueIdx + 1 < heroQueue.length) {
+          setHeroQueueIdx((i) => i + 1)
+          return
+        }
+        if (res.candles.length > 0) {
           setHeroCandles(res.candles.slice(-HERO_CANDLE_LIMIT))
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active && heroQueueIdx + 1 < heroQueue.length) {
+          setHeroQueueIdx((i) => i + 1)
+        }
+      })
 
     // Stream matching 5m CoinGecko OHLCV + live G2 swaps bucketed into the active 5m candle
     wsClient.watchPool(addr, '5m')
@@ -89,10 +149,12 @@ export default function Landing(props: Props) {
 
       if (event.type === 'ohlcv' && event.poolAddress.toLowerCase() === target && event.interval === '5m') {
         const incoming = event.candle
-        if (incoming.c > 0) setLiveHeroPrice(incoming.c)
         setHeroCandles((prev) => {
-          if (prev.length === 0) return [incoming]
+          if (prev.length === 0) return prev
           const last = prev[prev.length - 1]
+          // Guard against corrupted/MEV outlier wicks that would crush the hero chart Y-axis
+          if (last.c > 0 && (incoming.h > last.c * 2.2 || incoming.l < last.c * 0.45)) return prev
+          if (incoming.c > 0) setLiveHeroPrice(incoming.c)
           if (incoming.t === last.t) {
             return [...prev.slice(0, -1), incoming]
           }
@@ -155,7 +217,7 @@ export default function Landing(props: Props) {
       unsubscribe()
       wsClient.unwatch()
     }
-  }, [heroPool?.poolAddress])
+  }, [pinnedHeroAddr, heroQueueIdx, heroQueue.length])
 
   const liveArenas = useMemo(() => {
     return ARENA_DEFS.map((def) => {
