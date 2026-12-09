@@ -3,6 +3,8 @@ import { ArrowUpRight, Swords, Trophy } from 'lucide-react'
 
 import type { Page } from '../shared/components/TopNav'
 import { AgentLogo } from '../shared/components/Logos'
+import { useAuth } from '../shared/context/AuthContext'
+import { TraderAvatar } from '../shared/data/avatars'
 import { AgentCard } from './components/AgentCard'
 import { ReasoningFeed } from './components/ReasoningFeed'
 import { ContestedPools } from './components/ContestedPools'
@@ -22,6 +24,7 @@ type Props = {
 }
 
 export default function Agents({ onChallenge }: Props) {
+  const { user } = useAuth()
   const [data, setData] = useState<AgentsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedPoolAddr, setSelectedPoolAddr] = useState<string | null>(null)
@@ -51,7 +54,7 @@ export default function Agents({ onChallenge }: Props) {
       active = false
       window.clearInterval(id)
     }
-  }, [])
+  }, [user?.id])
 
   const agents = data?.agents ?? []
   const leaderboard = data?.leaderboard ?? []
@@ -105,8 +108,18 @@ export default function Agents({ onChallenge }: Props) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-xs shadow-[0_2px_8px_-6px_rgba(0,0,0,0.08)]">
-              <span className="text-mute">You</span>
+            <div className="flex items-center gap-2 rounded-full border border-line bg-paper py-1.5 pr-4 pl-2 text-xs shadow-[0_2px_8px_-6px_rgba(0,0,0,0.08)]">
+              {user ? (
+                <>
+                  <TraderAvatar
+                    avatarId={user.avatar}
+                    className="h-5 w-5 shrink-0 rounded-full ring-1 ring-inset ring-black/10"
+                  />
+                  <span className="max-w-[110px] truncate font-medium text-ink">@{user.username}</span>
+                </>
+              ) : (
+                <span className="pl-2 text-mute">You</span>
+              )}
               <span className={`font-mono font-semibold tabular ${youUp ? 'text-up' : 'text-down'}`}>
                 {youUp ? '+' : ''}
                 {yourPnl.toFixed(2)} SOL
@@ -161,15 +174,22 @@ export default function Agents({ onChallenge }: Props) {
                     </span>
                     <div className="flex min-w-0 items-center gap-2.5">
                       {row.isUser ? (
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-ink font-mono text-[10px] font-bold text-signal">
-                          YOU
-                        </span>
+                        user ? (
+                          <TraderAvatar
+                            avatarId={user.avatar}
+                            className="h-7 w-7 shrink-0 rounded-xl ring-1 ring-inset ring-black/10"
+                          />
+                        ) : (
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-ink font-mono text-[10px] font-bold text-signal">
+                            YOU
+                          </span>
+                        )
                       ) : (
                         <AgentLogo id={row.id as 'quant' | 'degen' | 'whale'} className="h-7 w-7 shrink-0" />
                       )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 truncate text-xs font-semibold">
-                          <span className="truncate">{row.name}</span>
+                          <span className="truncate">{row.isUser && user ? `@${user.username}` : row.name}</span>
                           {row.isUser && (
                             <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[9px] font-medium text-signal">
                               YOU
@@ -198,6 +218,8 @@ export default function Agents({ onChallenge }: Props) {
           <EquityRaceChart
             agents={agents}
             userPnlSol={yourPnl}
+            userAvatarId={user?.avatar}
+            userName={user?.username}
             duel={duel}
             onStartDuel={handleStartDuel}
             onClearDuel={handleClearDuel}

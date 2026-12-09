@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Loader2, RefreshCw, X } from 'lucide-react'
+import { Check, Copy, KeyRound, Loader2, X } from 'lucide-react'
 
 export function RecoveryCodeModal({
   open,
@@ -94,138 +94,144 @@ export function RecoveryCodeModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`animate-modal-snap w-full max-w-[384px] overflow-hidden rounded-[22px] border p-5 shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
+        className={`animate-modal-snap relative w-full max-w-[316px] overflow-hidden rounded-[20px] border p-5 text-center shadow-[0_24px_64px_-20px_rgba(0,0,0,0.55)] ${
           dark
             ? 'border-white/[0.1] bg-[#10131a] text-paper'
             : 'border-black/[0.08] bg-white text-ink'
         }`}
       >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${
-                    dark
-                      ? 'border-white/[0.1] bg-white/[0.04] text-signal'
-                      : 'border-black/[0.08] bg-[#f4f5f7] text-ink'
-                  }`}
-                >
-                  <KeyRound className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 id="recovery-modal-title" className="text-[15px] leading-tight font-semibold">
-                    Recovery code
-                  </h2>
-                  <p className={`mt-0.5 text-[12px] ${dark ? 'text-dim' : 'text-mute'}`}>@{username}</p>
-                </div>
-              </div>
+        <button
+          type="button"
+          onClick={() => !generating && onClose()}
+          aria-label="Close"
+          className={`absolute top-3 right-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors ${
+            dark
+              ? 'text-dim hover:bg-white/[0.08] hover:text-paper'
+              : 'text-mute hover:bg-black/[0.05] hover:text-ink'
+          }`}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
 
+        <div className="mt-0.5 flex justify-center">
+          <span
+            className={`grid h-10 w-10 place-items-center rounded-xl ${
+              dark
+                ? 'bg-white/[0.06] text-signal'
+                : 'bg-[#f2f3f5] text-ink'
+            }`}
+          >
+            <KeyRound className="h-4.5 w-4.5" />
+          </span>
+        </div>
+
+        <h2
+          id="recovery-modal-title"
+          className="mt-3 text-[19px] leading-[1.15] font-bold tracking-[-0.02em]"
+        >
+          {code ? 'Save your code' : 'Recovery code'}
+        </h2>
+
+        <p className={`mx-auto mt-1.5 max-w-[240px] text-[12.5px] leading-[1.45] ${dark ? 'text-dim' : 'text-mute'}`}>
+          {code
+            ? 'Shown once. Keep it safe to reset your password.'
+            : `Generate a new code for @${username}. Replaces your old one.`}
+        </p>
+
+        {code && (
+          <div
+            className={`mt-3.5 rounded-[12px] border p-2.5 text-left ${
+              dark ? 'border-white/[0.1] bg-white/[0.03]' : 'border-black/[0.08] bg-[#f4f5f7]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className={`text-[10.5px] font-medium ${dark ? 'text-dim' : 'text-mute'}`}>
+                New code
+              </span>
               <button
                 type="button"
-                onClick={() => !generating && onClose()}
-                aria-label="Close"
-                className={`grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full transition-colors ${
+                onClick={() => void handleCopy()}
+                className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-semibold transition-colors ${
                   dark
-                    ? 'text-dim hover:bg-white/[0.08] hover:text-paper'
-                    : 'text-mute hover:bg-black/[0.05] hover:text-ink'
+                    ? 'border-white/[0.12] bg-[#181d27] text-paper hover:border-white/25'
+                    : 'border-black/[0.08] bg-white text-ink hover:border-black/25'
                 }`}
               >
-                <X className="h-3.5 w-3.5" />
+                {copied ? (
+                  <>
+                    <Check className="h-3 w-3 text-[#0bb874]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>Copy</span>
+                  </>
+                )}
               </button>
             </div>
+            <div
+              className={`mt-2 select-all rounded-[8px] px-2.5 py-2 text-center font-mono text-[14px] font-semibold tracking-[0.08em] ${
+                dark
+                  ? 'bg-[#090b0f] text-paper ring-1 ring-white/[0.08]'
+                  : 'bg-white text-ink ring-1 ring-black/[0.06]'
+              }`}
+            >
+              {code}
+            </div>
+          </div>
+        )}
 
-            <p className={`mt-4 text-[13px] leading-relaxed ${dark ? 'text-dim' : 'text-mute'}`}>
-              {code
-                ? 'Save this new code somewhere safe. It replaces any previous recovery code and will not be shown again.'
-                : 'Recovery codes are hashed and only shown once. Generate a fresh code if you lost your previous one or created your account before recovery codes were added.'}
-            </p>
+        {error && (
+          <div
+            role="alert"
+            className="mt-2.5 rounded-[9px] border border-down/20 bg-down/[0.06] px-2.5 py-1.5 text-[11.5px] font-medium text-down"
+          >
+            {error}
+          </div>
+        )}
 
-            {code && (
-              <div
-                className={`mt-4 rounded-[14px] border p-3 ${
-                  dark ? 'border-white/[0.1] bg-white/[0.03]' : 'border-black/[0.08] bg-[#f4f5f7]'
-                }`}
+        <div className="mt-4 space-y-1.5">
+          {code ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[10px] bg-signal px-4 text-[13.5px] font-semibold text-[#0a0a0a] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.99]"
+            >
+              Done
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => void handleGenerate()}
+                className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-signal px-4 text-[13.5px] font-semibold text-[#0a0a0a] transition-[filter,transform,opacity] duration-150 hover:brightness-95 active:scale-[0.99] disabled:opacity-60"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[11px] font-medium ${dark ? 'text-dim' : 'text-mute'}`}>
-                    New recovery code
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopy()}
-                    className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-[11.5px] font-semibold transition-colors ${
-                      dark
-                        ? 'border-white/[0.12] bg-[#181d27] text-paper hover:border-white/25'
-                        : 'border-black/[0.08] bg-white text-ink hover:border-black/25'
-                    }`}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-3 w-3 text-[#0bb874]" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <div
-                  className={`mt-2 select-all rounded-[9px] px-3 py-2.5 text-center font-mono text-[15px] font-semibold tracking-[0.08em] ${
-                    dark
-                      ? 'bg-[#090b0f] text-paper ring-1 ring-white/[0.08]'
-                      : 'bg-white text-ink ring-1 ring-black/[0.06]'
-                  }`}
-                >
-                  {code}
-                </div>
-              </div>
-            )}
-
-            {error && (
-              <div
-                role="alert"
-                className="mt-3 rounded-[10px] border border-down/20 bg-down/[0.06] px-3 py-2 text-[12px] font-medium text-down"
-              >
-                {error}
-              </div>
-            )}
-
-            <div className="mt-5 flex items-center justify-end gap-2">
+                {generating ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Generating...</span>
+                  </>
+                ) : (
+                  <span>Generate code</span>
+                )}
+              </button>
               <button
                 type="button"
                 disabled={generating}
                 onClick={onClose}
-                className={`h-9 cursor-pointer rounded-[10px] px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50 ${
+                className={`inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-[10px] text-[13px] font-medium transition-colors duration-150 disabled:opacity-50 ${
                   dark
                     ? 'text-dim hover:bg-white/[0.06] hover:text-paper'
                     : 'text-mute hover:bg-black/[0.04] hover:text-ink'
                 }`}
               >
-                {code ? 'Done' : 'Cancel'}
+                Cancel
               </button>
-              {!code && (
-                <button
-                  type="button"
-                  disabled={generating}
-                  onClick={() => void handleGenerate()}
-                  className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-signal px-4 text-[13px] font-semibold text-[#0a0a0a] transition-[filter] duration-150 hover:brightness-95 disabled:opacity-60"
-                >
-                  {generating ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Generating...</span>
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Generate code</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

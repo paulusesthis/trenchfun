@@ -438,6 +438,37 @@ html.theme-switching *::after {
   will-change: transform, opacity;
 }
 
+/* Zero-JS compositor keyframes for Leaderboard ambient floaters */
+@keyframes lb-coin-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -7px, 0); }
+}
+
+@keyframes lb-crown-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+
+@keyframes lb-dizzy-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.lb-coin-float {
+  animation: lb-coin-float 3.6s ease-in-out infinite;
+}
+.lb-crown-bob {
+  animation: lb-crown-bob 1.5s ease-in-out infinite;
+}
+.lb-dizzy-spin {
+  animation: lb-dizzy-spin 1.6s linear infinite;
+}
+.lb-paused .lb-coin-float,
+.lb-paused .lb-crown-bob,
+.lb-paused .lb-dizzy-spin {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ticker,
   .animate-blink,
@@ -458,7 +489,10 @@ html.theme-switching *::after {
   .tf-auth-stem,
   .tf-auth-fbar,
   .tf-auth-sheen,
-  .animate-modal-snap {
+  .animate-modal-snap,
+  .lb-coin-float,
+  .lb-crown-bob,
+  .lb-dizzy-spin {
     animation: none;
   }
 }
