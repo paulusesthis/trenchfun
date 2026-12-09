@@ -24,6 +24,8 @@ import {
 import {
   initAuth,
   loginUser,
+  regenerateRecoveryCode,
+  resetPasswordWithRecoveryCode,
   signupUser,
   updateUserAvatar,
   userSessionId,
@@ -101,14 +103,19 @@ app.use((req, res, next) => {
 })
 
 // Lightweight per-client sliding-window rate limiter to protect NVIDIA NIM & trade routes
-function createRateLimiter(opts: { windowMs: number; maxRequests: number; message: string }) {
+function createRateLimiter(opts: {
+  windowMs: number
+  maxRequests: number
+  message: string
+  keyBy?: 'ip_and_session' | 'ip'
+}) {
   const buckets = new Map<string, number[]>()
 
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const now = Date.now()
     const cutoff = now - opts.windowMs
-    const sessionKey = getSessionId(req) || 'anon'
-    const key = `${req.ip || 'unknown'}:${sessionKey}`
+    const ip = req.ip || 'unknown'
+    const key = opts.keyBy === 'ip' ? ip : `${ip}:${getSessionId(req) || 'anon'}`
 
     const timestamps = (buckets.get(key) ?? []).filter((ts) => ts > cutoff)
     if (timestamps.length >= opts.maxRequests) {
@@ -150,6 +157,7 @@ const authRateLimit = createRateLimiter({
   windowMs: 60_000,
   maxRequests: 20,
   message: 'Too many auth attempts. Please wait a moment and try again.',
+  keyBy: 'ip',
 })
 
 function getAuthUser(req: express.Request): PublicUser | null {
@@ -212,8 +220,21 @@ app.post('/api/auth/signup', authRateLimit, async (req, res) => {
       res.status(result.status).json({ ok: false, error: result.error })
       return
     }
-    await migratePortfolioSession(getGuestSessionId(req), userSessionId(result.user.id))
-    res.status(201).json({ ok: true, user: result.user, token: result.token })
+    try {
+      await migratePortfolioSession(getGuestSessionId(req), userSessionId(result.user.id))
+    } catch (migErr) {
+      console.warn(
+        '[Auth] Guest portfolio migration failed after signup:',
+        migErr instanceof Error ? migErr.message : migErr,
+      )
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({
+      ok: true,
+      user: result.user,
+      token: result.token,
+      recoveryCode: result.recoveryCode,
+    })
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Signup failed' })
   }
@@ -227,9 +248,55 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
       res.status(result.status).json({ ok: false, error: result.error })
       return
     }
+    res.setHeader('Cache-Control', 'no-store')
     res.json({ ok: true, user: result.user, token: result.token })
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Login failed' })
+  }
+})
+
+app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
+  try {
+    const { username, recoveryCode, newPassword } = req.body ?? {}
+    const result = await resetPasswordWithRecoveryCode(username, recoveryCode, newPassword)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      user: result.user,
+      token: result.token,
+      recoveryCode: result.recoveryCode,
+    })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Password reset failed' })
+  }
+})
+
+app.post('/api/auth/recovery-code', authRateLimit, async (req, res) => {
+  try {
+    const auth = req.header('authorization')
+    const token = auth && auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : null
+    const verified = await verifyAuthTokenStrict(token)
+    if (verified.status === 'unavailable') {
+      res.status(503).json({ ok: false, error: 'Database temporarily unavailable. Please retry.' })
+      return
+    }
+    if (verified.status === 'unauthorized') {
+      res.status(401).json({ ok: false, error: 'Not authenticated' })
+      return
+    }
+    const result = await regenerateRecoveryCode(verified.user.id)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, recoveryCode: result.recoveryCode })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Could not generate recovery code' })
   }
 })
 
@@ -268,6 +335,7 @@ app.patch('/api/auth/profile', authRateLimit, async (req, res) => {
       res.status(result.status).json({ ok: false, error: result.error })
       return
     }
+    res.setHeader('Cache-Control', 'no-store')
     res.json({ ok: true, user: result.user })
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Profile update failed' })

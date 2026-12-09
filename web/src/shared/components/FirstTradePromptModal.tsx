@@ -1,10 +1,7 @@
 import React, { useEffect } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Check, X } from 'lucide-react'
 
 import { TrenchMark } from './Logos'
-
-const EASE = [0.22, 1, 0.36, 1] as const
 
 /**
  * Shown once to logged-out guest users right after completing their first trade,
@@ -23,8 +20,6 @@ export function FirstTradePromptModal({
   onLogin: () => void
   onDismiss: () => void
 }) {
-  const reduced = useReducedMotion()
-
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -34,33 +29,24 @@ export function FirstTradePromptModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onDismiss])
 
+  if (!open) return null
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="first-trade-prompt-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, pointerEvents: 'none' }}
-          transition={{ duration: 0.18 }}
-          onClick={onDismiss}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="first-trade-prompt-title"
-        >
-          <motion.div
-            initial={reduced ? false : { opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.22, ease: EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-w-[368px] overflow-hidden rounded-[22px] border p-6 text-center shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
-              dark
-                ? 'border-white/[0.1] bg-[#10131a] text-paper'
-                : 'border-black/[0.08] bg-white text-ink'
-            }`}
-          >
+    <div
+      onClick={onDismiss}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="first-trade-prompt-title"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`animate-modal-snap relative w-full max-w-[368px] overflow-hidden rounded-[22px] border p-6 text-center shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
+          dark
+            ? 'border-white/[0.1] bg-[#10131a] text-paper'
+            : 'border-black/[0.08] bg-white text-ink'
+        }`}
+      >
             <button
               type="button"
               onClick={onDismiss}
@@ -137,9 +123,7 @@ export function FirstTradePromptModal({
                 Log in
               </button>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }

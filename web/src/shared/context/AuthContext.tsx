@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { getAuthToken, resetGuestSessionId, setAuthToken, trenchApi, type AuthUser } from '../api/trenchApi'
 import { DEFAULT_AVATAR_ID } from '../data/avatars'
@@ -42,8 +42,14 @@ function saveUser(user: AuthUser | null) {
 type AuthContextValue = {
   user: AuthUser | null
   initializing: boolean
-  signup: (username: string, password: string, avatar?: string) => Promise<AuthUser>
+  signup: (username: string, password: string, avatar?: string) => Promise<{ user: AuthUser; recoveryCode?: string }>
   login: (username: string, password: string) => Promise<AuthUser>
+  resetPassword: (
+    username: string,
+    recoveryCode: string,
+    newPassword: string,
+  ) => Promise<{ user: AuthUser; recoveryCode?: string }>
+  regenerateRecoveryCode: () => Promise<string>
   updateAvatar: (avatar: string) => Promise<AuthUser>
   logout: () => void
 }
@@ -53,6 +59,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => readSavedUser())
   const [initializing, setInitializing] = useState(() => Boolean(getAuthToken()))
+  const authGenRef = useRef(0)
 
   useEffect(() => {
     const token = getAuthToken()
@@ -61,10 +68,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return
     }
     let active = true
+    const startGen = authGenRef.current
     trenchApi
       .getMe()
       .then(({ user: freshUser, unauthorized }) => {
-        if (!active) return
+        if (!active || authGenRef.current !== startGen || getAuthToken() !== token) return
         if (unauthorized) {
           setAuthToken(null)
           saveUser(null)
@@ -87,29 +95,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signup = useCallback(async (username: string, password: string, avatar?: string) => {
     const res = await trenchApi.signup(username, password, avatar)
+    authGenRef.current += 1
     resetGuestSessionId()
     setAuthToken(res.token)
     saveUser(res.user)
     setUser(res.user)
-    return res.user
+    return { user: res.user, recoveryCode: res.recoveryCode }
   }, [])
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await trenchApi.login(username, password)
+    authGenRef.current += 1
     setAuthToken(res.token)
     saveUser(res.user)
     setUser(res.user)
     return res.user
   }, [])
 
+  const resetPassword = useCallback(async (username: string, recoveryCode: string, newPassword: string) => {
+    const res = await trenchApi.resetPassword(username, recoveryCode, newPassword)
+    authGenRef.current += 1
+    setAuthToken(res.token)
+    saveUser(res.user)
+    setUser(res.user)
+    return { user: res.user, recoveryCode: res.recoveryCode }
+  }, [])
+
+  const regenerateRecoveryCode = useCallback(async () => {
+    const res = await trenchApi.regenerateRecoveryCode()
+    return res.recoveryCode
+  }, [])
+
   const updateAvatar = useCallback(async (avatar: string) => {
     const updated = await trenchApi.updateAvatar(avatar)
+    authGenRef.current += 1
     saveUser(updated)
     setUser(updated)
     return updated
   }, [])
 
   const logout = useCallback(() => {
+    authGenRef.current += 1
     void trenchApi.logout()
     resetGuestSessionId()
     setAuthToken(null)
@@ -123,10 +149,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initializing,
       signup,
       login,
+      resetPassword,
+      regenerateRecoveryCode,
       updateAvatar,
       logout,
     }),
-    [user, initializing, signup, login, updateAvatar, logout],
+    [user, initializing, signup, login, resetPassword, regenerateRecoveryCode, updateAvatar, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

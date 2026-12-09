@@ -421,6 +421,23 @@ html.theme-switching *::after {
   will-change: transform, opacity;
 }
 
+/* Crisp 110ms micro-snap entrance for dialogs (sharp, zero floaty fade) */
+@keyframes modal-snap {
+  from {
+    opacity: 0.72;
+    transform: translate3d(0, 5px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-modal-snap {
+  animation: modal-snap 110ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ticker,
   .animate-blink,
@@ -440,7 +457,8 @@ html.theme-switching *::after {
   .tf-auth-top,
   .tf-auth-stem,
   .tf-auth-fbar,
-  .tf-auth-sheen {
+  .tf-auth-sheen,
+  .animate-modal-snap {
     animation: none;
   }
 }

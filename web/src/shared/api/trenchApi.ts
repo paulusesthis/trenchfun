@@ -305,6 +305,7 @@ export type AuthResponse = {
   ok: true
   user: AuthUser
   token: string
+  recoveryCode?: string
 }
 
 const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || ''
@@ -313,11 +314,29 @@ export const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '')
 const SESSION_ID_KEY = 'trenchfun:guest_session_v1'
 const AUTH_TOKEN_KEY = 'trenchfun:auth_token_v1'
 
+function isTokenUnexpired(token: string): boolean {
+  const dot = token.indexOf('.')
+  if (dot <= 0) return false
+  try {
+    let b64 = token.slice(0, dot).replace(/-/g, '+').replace(/_/g, '/')
+    while (b64.length % 4) b64 += '='
+    const payload = JSON.parse(window.atob(b64)) as { exp?: unknown }
+    return typeof payload?.exp === 'number' && payload.exp > Date.now()
+  } catch {
+    return false
+  }
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null
   try {
-    const t = window.localStorage.getItem(AUTH_TOKEN_KEY)
-    return t && t.trim() ? t.trim() : null
+    const t = window.localStorage.getItem(AUTH_TOKEN_KEY)?.trim()
+    if (!t) return null
+    if (!isTokenUnexpired(t)) {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY)
+      return null
+    }
+    return t
   } catch {
     return null
   }
@@ -638,6 +657,42 @@ export const trenchApi = {
       throw new Error(body.error || 'Invalid username or password.')
     }
     return body as AuthResponse
+  },
+  resetPassword: async (
+    username: string,
+    recoveryCode: string,
+    newPassword: string,
+  ): Promise<AuthResponse> => {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/auth/reset-password'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, recoveryCode, newPassword }),
+      },
+      15_000,
+    )
+    const body = (await res.json().catch(() => ({}))) as Partial<AuthResponse> & { error?: string }
+    if (!res.ok || !body.ok || !body.user || !body.token) {
+      throw new Error(body.error || 'Could not reset your password.')
+    }
+    return body as AuthResponse
+  },
+  regenerateRecoveryCode: async (): Promise<{ recoveryCode: string }> => {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/auth/recovery-code'),
+      { method: 'POST' },
+      12_000,
+    )
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean
+      recoveryCode?: string
+      error?: string
+    }
+    if (!res.ok || !body.ok || !body.recoveryCode) {
+      throw new Error(body.error || 'Could not generate a new recovery code.')
+    }
+    return { recoveryCode: body.recoveryCode }
   },
   getMe: async (): Promise<{ user: AuthUser | null; unauthorized: boolean }> => {
     const res = await fetchWithTimeout(apiUrl('/api/auth/me'), undefined, 10_000)

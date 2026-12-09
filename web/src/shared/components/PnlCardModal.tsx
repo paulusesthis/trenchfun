@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Copy, Download, X } from 'lucide-react'
 
 import type { ClosedTrade } from '../api/trenchApi'
@@ -10,14 +9,12 @@ import {
   PnlDegenArt,
   WIN_ARTS,
   getCachedPnlArtImage,
-  getDegenArtSvg,
   isPnlArtReady,
   preloadPnlArt,
   warmPnlPepeCache,
   type DegenArtItem,
 } from './PnlDegenArt'
 
-const EASE = [0.22, 1, 0.36, 1] as const
 const CARD_BG = '#090b0d'
 
 /** Deterministic random graphic seeded from the trade id, matched to profit (happy) vs loss (sad) mood. */
@@ -89,48 +86,33 @@ async function renderPnlCardCanvas(
   ctx.fillStyle = CARD_BG
   ctx.fillRect(0, 0, W, H)
 
-  // 2. Draw the chosen Pepe or degen graphic crisply on the right side
-  if (art.kind === 'image' && art.src) {
-    const pepeImg = getCachedPnlArtImage(art.src) ?? (await preloadPnlArt(art.src)) ?? (await loadImage(art.src))
-    if (pepeImg) {
-      const size = 600
-      const off = document.createElement('canvas')
-      off.width = size
-      off.height = size
-      const octx = off.getContext('2d')!
-      octx.drawImage(pepeImg, 0, 0, size, size)
+  // 2. Draw the chosen Pepe graphic crisply on the right side
+  const pepeImg = getCachedPnlArtImage(art.src) ?? (await preloadPnlArt(art.src)) ?? (await loadImage(art.src))
+  if (pepeImg) {
+    const size = 600
+    const off = document.createElement('canvas')
+    off.width = size
+    off.height = size
+    const octx = off.getContext('2d')!
+    octx.drawImage(pepeImg, 0, 0, size, size)
 
-      // Softly feather left and top edges so the image dissolves seamlessly into #090b0d
-      octx.globalCompositeOperation = 'destination-in'
-      const hMask = octx.createLinearGradient(0, 0, size, 0)
-      hMask.addColorStop(0, 'rgba(0,0,0,0)')
-      hMask.addColorStop(0.18, 'rgba(0,0,0,1)')
-      hMask.addColorStop(1, 'rgba(0,0,0,1)')
-      octx.fillStyle = hMask
-      octx.fillRect(0, 0, size, size)
+    // Softly feather left and top edges so the image dissolves seamlessly into #090b0d
+    octx.globalCompositeOperation = 'destination-in'
+    const hMask = octx.createLinearGradient(0, 0, size, 0)
+    hMask.addColorStop(0, 'rgba(0,0,0,0)')
+    hMask.addColorStop(0.18, 'rgba(0,0,0,1)')
+    hMask.addColorStop(1, 'rgba(0,0,0,1)')
+    octx.fillStyle = hMask
+    octx.fillRect(0, 0, size, size)
 
-      const vMask = octx.createLinearGradient(0, 0, 0, size)
-      vMask.addColorStop(0, 'rgba(0,0,0,0)')
-      vMask.addColorStop(0.08, 'rgba(0,0,0,1)')
-      vMask.addColorStop(1, 'rgba(0,0,0,1)')
-      octx.fillStyle = vMask
-      octx.fillRect(0, 0, size, size)
+    const vMask = octx.createLinearGradient(0, 0, 0, size)
+    vMask.addColorStop(0, 'rgba(0,0,0,0)')
+    vMask.addColorStop(0.08, 'rgba(0,0,0,1)')
+    vMask.addColorStop(1, 'rgba(0,0,0,1)')
+    octx.fillStyle = vMask
+    octx.fillRect(0, 0, size, size)
 
-      ctx.drawImage(off, W - size - 14, H - size - 6)
-    }
-  } else {
-    const svgStr = getDegenArtSvg(art.id)
-    const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
-    const svgUrl = URL.createObjectURL(svgBlob)
-    try {
-      const artImg = await loadImage(svgUrl)
-      if (artImg) {
-        const size = 510
-        ctx.drawImage(artImg, W - size - 44, H - size - 68, size, size)
-      }
-    } finally {
-      URL.revokeObjectURL(svgUrl)
-    }
+    ctx.drawImage(off, W - size - 14, H - size - 6)
   }
 
   // 3. Subtle touch of TrenchFun emerald-green (profit) or coral-red (loss) ambient glow around the graphic
@@ -166,8 +148,8 @@ async function renderPnlCardCanvas(
   ctx.closePath()
   ctx.fill()
   ctx.beginPath()
-  ctx.moveTo(9.1, 8.3)
-  ctx.lineTo(13.1, 8.3)
+  ctx.moveTo(9.2, 7.9)
+  ctx.lineTo(13.2, 7.9)
   ctx.lineTo(10.4, 19.5)
   ctx.lineTo(6.4, 19.5)
   ctx.closePath()
@@ -374,52 +356,50 @@ export function PnlCardModal({
   const handleCopyImage = async () => {
     if (!trade || busy) return
     setBusy(true)
+    const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
+    let copied = false
     try {
       const canvas = await renderPnlCardCanvas(trade, art, resolvedLogo)
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
       if (blob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        setCopiedImg(true)
-        window.setTimeout(() => setCopiedImg(false), 1800)
-      } else {
-        const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
-        await navigator.clipboard?.writeText(summary)
+        copied = true
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summary)
+        copied = true
+      }
+    } catch {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(summary)
+          copied = true
+        }
+      } catch {
+        copied = false
+      }
+    } finally {
+      if (copied) {
         setCopiedImg(true)
         window.setTimeout(() => setCopiedImg(false), 1800)
       }
-    } catch {
-      const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
-      navigator.clipboard?.writeText(summary).catch(() => {})
-      setCopiedImg(true)
-      window.setTimeout(() => setCopiedImg(false), 1800)
-    } finally {
       setBusy(false)
     }
   }
 
+  if (!showModal || !trade) return null
+
   return (
-    <AnimatePresence>
-      {showModal && trade && (
-        <motion.div
-          key="pnl-card-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, pointerEvents: 'none' }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Share ${trade.symbol} PnL card`}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 6 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] overflow-hidden rounded-[22px] border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_28px_80px_-20px_rgba(0,0,0,0.72)]"
-          >
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Share ${trade.symbol} PnL card`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-modal-snap w-full max-w-[440px] overflow-hidden rounded-[22px] border border-[var(--t-elevated-border)] bg-[var(--t-elevated)] text-ink shadow-[0_28px_80px_-20px_rgba(0,0,0,0.72)]"
+      >
             {/* Slim modal header */}
             <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
               <span className="text-xs font-semibold text-ink">Share PnL</span>
@@ -440,14 +420,10 @@ export function PnlCardModal({
                 style={{ backgroundColor: CARD_BG }}
                 className="relative flex min-h-[300px] w-full flex-col justify-between overflow-hidden rounded-[18px] p-5 text-white ring-1 ring-white/[0.08] select-none sm:min-h-[326px] sm:p-6"
               >
-                {/* Right-side random Pepe or degen graphic */}
+                {/* Right-side random Pepe graphic */}
                 <PnlDegenArt
                   art={art}
-                  className={
-                    art.kind === 'image'
-                      ? 'absolute right-0 bottom-0 aspect-square w-[50%] max-w-[205px] object-contain'
-                      : 'absolute right-[3%] bottom-[6%] aspect-square w-[43%] max-w-[172px] object-contain'
-                  }
+                  className="absolute right-0 bottom-0 aspect-square w-[50%] max-w-[205px] object-contain"
                 />
 
                 {/* Soft touch of TrenchFun emerald green (win) or coral red (loss) glow around right-side graphic */}
@@ -555,9 +531,7 @@ export function PnlCardModal({
                 </button>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }

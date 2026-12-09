@@ -1,5 +1,4 @@
-import React from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import React, { useEffect } from 'react'
 import { Lock, ShieldAlert, X } from 'lucide-react'
 
 export type HoneypotEvent = {
@@ -13,8 +12,6 @@ export type HoneypotEvent = {
   message: string
 }
 
-const EASE = [0.22, 1, 0.36, 1] as const
-
 /** Dramatic educational honeypot modal triggered when a trapped position fails to sell. */
 export function HoneypotModal({
   event,
@@ -23,28 +20,30 @@ export function HoneypotModal({
   event: HoneypotEvent | null
   onClose: () => void
 }) {
-  const savedUsd = event && event.solPriceUsd > 0 ? event.lockedSol * event.solPriceUsd : 0
+  useEffect(() => {
+    if (!event) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [event, onClose])
+
+  if (!event) return null
+  const savedUsd = event.solPriceUsd > 0 ? event.lockedSol * event.solPriceUsd : 0
 
   return (
-    <AnimatePresence>
-      {event && (
-        <motion.div
-          key="honeypot-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, pointerEvents: 'none' }}
-          transition={{ duration: 0.18 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.22, ease: EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md overflow-hidden rounded-3xl border border-down/40 bg-[var(--t-elevated)] text-ink shadow-[0_30px_80px_-20px_rgba(229,56,59,0.45)]"
-          >
+    <div
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="honeypot-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-modal-snap w-full max-w-md overflow-hidden rounded-3xl border border-down/40 bg-[var(--t-elevated)] text-ink shadow-[0_30px_80px_-20px_rgba(229,56,59,0.45)]"
+      >
             {/* Dramatic red alert header */}
             <div className="relative bg-down px-6 pt-6 pb-5 text-white">
               <button
@@ -58,7 +57,7 @@ export function HoneypotModal({
                 <Lock className="h-3 w-3" />
                 Sell locked on chain
               </div>
-              <h2 className="mt-3 text-xl leading-tight font-semibold tracking-tight">
+              <h2 id="honeypot-modal-title" className="mt-3 text-xl leading-tight font-semibold tracking-tight">
                 HONEYPOT TRIGGERED
               </h2>
               <p className="mt-1.5 text-sm leading-snug text-white/90">
@@ -112,9 +111,7 @@ export function HoneypotModal({
                 Got it, keep paper trading
               </button>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }
