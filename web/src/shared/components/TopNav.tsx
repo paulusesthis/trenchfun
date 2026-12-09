@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpRight, Bot, CandlestickChart, Layers } from 'lucide-react'
+import { ArrowUpRight, Bot, CandlestickChart, Layers, Trophy } from 'lucide-react'
 
 import { LogoLockup } from './Logos'
 
-export type Page = 'landing' | 'arenas' | 'terminal' | 'agents' | 'login' | 'signup'
+export type Page = 'landing' | 'arenas' | 'terminal' | 'agents' | 'leaderboard' | 'login' | 'signup'
 
 const NAV_ITEMS: {
   page: Page
@@ -15,6 +15,7 @@ const NAV_ITEMS: {
   { page: 'arenas', label: 'Arenas', desc: 'Fresh Mints, Long Tail & Real Yield pools', icon: Layers },
   { page: 'terminal', label: 'Terminal', desc: 'Live CoinGecko charts, depth & paper fills', icon: CandlestickChart },
   { page: 'agents', label: 'Agents', desc: 'Compete against 3 autonomous bots live', icon: Bot },
+  { page: 'leaderboard', label: 'Leaderboard', desc: 'Season rankings & USDC rewards', icon: Trophy },
 ]
 
 /**

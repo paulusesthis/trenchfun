@@ -6,6 +6,7 @@ import { LiveCandles } from '../shared/components/LiveCandles'
 import { LogoLockup } from '../shared/components/Logos'
 import { Pill } from '../shared/components/Pill'
 import { Sparkline } from '../shared/components/Sparkline'
+import type { Page } from '../shared/components/TopNav'
 import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { AgentsShowcase } from './components/AgentsShowcase'
 import { PipLetterO } from './components/PipHeroTease'
@@ -22,7 +23,7 @@ type ArenaId = 'fresh' | 'longtail' | 'rwa'
 type Props = Partial<typeof args> & {
   onEnter?: (arena?: ArenaId) => void
   onOpenTerminal?: (poolAddress?: string) => void
-  onNavigate?: (page: 'landing' | 'arenas' | 'terminal' | 'agents') => void
+  onNavigate?: (page: Page) => void
 }
 
 const EASE = [0.16, 1, 0.3, 1] as const
@@ -169,6 +170,40 @@ export default function Landing(props: Props) {
     })
   }, [arenas, loading])
 
+  const marketsCarouselRef = useRef<HTMLDivElement>(null)
+  const [marketMobileIdx, setMarketMobileIdx] = useState(0)
+
+  const handleMarketsScroll = () => {
+    const el = marketsCarouselRef.current
+    if (!el) return
+    const cards = Array.from(el.children) as HTMLElement[]
+    if (cards.length === 0) return
+    const scrollCenter = el.scrollLeft + el.clientWidth / 2
+    let nearest = 0
+    let bestDist = Infinity
+    cards.forEach((card, idx) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2
+      const dist = Math.abs(cardCenter - scrollCenter)
+      if (dist < bestDist) {
+        bestDist = dist
+        nearest = idx
+      }
+    })
+    setMarketMobileIdx(nearest)
+  }
+
+  const scrollToMarketCard = (idx: number) => {
+    const el = marketsCarouselRef.current
+    if (!el) return
+    const card = el.children[idx] as HTMLElement | undefined
+    if (!card) return
+    el.scrollTo({
+      left: Math.max(0, card.offsetLeft - 16),
+      behavior: reduced ? 'auto' : 'smooth',
+    })
+    setMarketMobileIdx(idx)
+  }
+
   return (
     <div className="min-h-full bg-paper text-ink">
       {/* Hero */}
@@ -304,7 +339,77 @@ export default function Landing(props: Props) {
             subtitle="Switch between fresh DEX launches, active micro-caps, and deeper tokenized assets streaming live."
           />
 
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:mt-14 md:grid-cols-3">
+          {/* Mobile: horizontal swipeable market cards with next card peeking from the right */}
+          <div className="mt-8 md:hidden">
+            <div
+              ref={marketsCarouselRef}
+              onScroll={handleMarketsScroll}
+              className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {liveArenas.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => onEnter?.(a.id)}
+                  className="group flex w-[82vw] max-w-[336px] shrink-0 snap-start scroll-ml-4 flex-col rounded-2xl border border-line bg-paper p-5 text-left shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] transition-[border-color,transform] duration-200 active:scale-[0.99]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-lg font-semibold tracking-tight">{a.name}</span>
+                      <div className="mt-1.5 flex items-center gap-2 text-[11px] text-mute">
+                        <span className="flex gap-0.5" aria-hidden="true">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <span
+                              key={n}
+                              className={`h-2.5 w-1 rounded-[1px] ${
+                                n <= a.level ? (a.level >= 4 ? 'bg-down' : 'bg-ink') : 'bg-line'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                        {a.risk}
+                      </div>
+                    </div>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line text-mute transition-colors duration-200 group-hover:border-ink group-hover:bg-ink group-hover:text-signal">
+                      <ArrowUpRight className="h-4 w-4" />
+                    </span>
+                  </div>
+
+                  <p className="mt-4 text-sm leading-relaxed text-mute">{a.line}</p>
+
+                  <div className="mt-5 flex items-end justify-between gap-4 border-t border-line pt-4">
+                    <div>
+                      <div className="font-mono text-[11px] text-mute">{a.tag}</div>
+                      <div className="mt-0.5 font-mono text-sm font-medium tabular">{a.count}</div>
+                    </div>
+                    <Sparkline values={a.spark} className="h-9 w-28" up={a.up} live />
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3.5 flex items-center justify-center gap-1.5" role="tablist" aria-label="Live market slides">
+              {liveArenas.map((a, idx) => {
+                const active = idx === marketMobileIdx
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`Show ${a.name}`}
+                    onClick={() => scrollToMarketCard(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-200 ${
+                      active ? 'w-5 bg-ink' : 'w-1.5 bg-black/15'
+                    }`}
+                  />
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Desktop: 3-column grid */}
+          <div className="mt-14 hidden gap-6 md:grid md:grid-cols-3">
             {liveArenas.map((a, idx) => (
               <motion.div
                 key={a.id}
@@ -486,7 +591,7 @@ export default function Landing(props: Props) {
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => onNavigate?.('agents')} className="transition-colors hover:text-mute">
+                  <button onClick={() => onNavigate?.('leaderboard')} className="transition-colors hover:text-mute">
                     Leaderboard
                   </button>
                 </li>

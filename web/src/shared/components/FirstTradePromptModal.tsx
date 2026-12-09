@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react'
-import { ArrowRight, Check, X } from 'lucide-react'
+import { useReducedMotion } from 'framer-motion'
+import { ArrowRight, X } from 'lucide-react'
 
-import { TrenchMark } from './Logos'
+import { AnimatedTrenchMark } from './Logos'
 
 /**
  * Shown once to logged-out guest users right after completing their first trade,
@@ -20,6 +21,8 @@ export function FirstTradePromptModal({
   onLogin: () => void
   onDismiss: () => void
 }) {
+  const reduced = useReducedMotion()
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -41,88 +44,85 @@ export function FirstTradePromptModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`animate-modal-snap relative w-full max-w-[368px] overflow-hidden rounded-[22px] border p-6 text-center shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
+        className={`animate-modal-snap relative w-full max-w-[324px] overflow-hidden rounded-[20px] border p-5 text-center shadow-[0_24px_64px_-20px_rgba(0,0,0,0.55)] ${
           dark
-            ? 'border-white/[0.1] bg-[#10131a] text-paper'
-            : 'border-black/[0.08] bg-white text-ink'
+            ? 'border-white/[0.1] bg-[#10131a] text-[#f2f4f8]'
+            : 'border-black/[0.08] bg-white text-[#0a0a0a]'
         }`}
       >
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label="Dismiss"
-              className={`absolute top-3.5 right-3.5 grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors ${
-                dark
-                  ? 'text-dim hover:bg-white/[0.08] hover:text-paper'
-                  : 'text-mute hover:bg-black/[0.05] hover:text-ink'
-              }`}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          className={`absolute top-3 right-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full transition-colors ${
+            dark
+              ? 'text-[#8b94a7] hover:bg-white/[0.08] hover:text-white'
+              : 'text-[#6b6b6b] hover:bg-black/[0.05] hover:text-[#0a0a0a]'
+          }`}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
 
-            {/* Centered TrenchFun mark with emerald completion badge */}
-            <div className="mt-1 flex justify-center">
-              <div className="relative inline-flex items-center justify-center">
-                <TrenchMark className={`h-10 w-10 ${dark ? 'text-paper' : 'text-ink'}`} />
-                <span
-                  aria-hidden="true"
-                  className={`absolute -right-2 -bottom-1 grid h-5 w-5 place-items-center rounded-full bg-signal text-[#0a0a0a] ring-2 ${
-                    dark ? 'ring-[#10131a]' : 'ring-white'
-                  }`}
-                >
-                  <Check className="h-3 w-3 stroke-[3]" />
-                </span>
-              </div>
-            </div>
+        {/* Kinetic TrenchFun mark matching Login / Sign Up */}
+        <div className="mt-1 flex justify-center">
+          <AnimatedTrenchMark
+            className={`h-10 w-10 ${dark ? 'text-white' : 'text-[#0a0a0a]'}`}
+            reduced={Boolean(reduced)}
+          />
+        </div>
 
-            <h2
-              id="first-trade-prompt-title"
-              className="mt-5 text-[22px] leading-[1.15] font-bold tracking-[-0.025em]"
-            >
-              First trade complete
-            </h2>
+        <h2
+          id="first-trade-prompt-title"
+          className="mt-3.5 text-[19px] leading-[1.15] font-bold tracking-[-0.02em]"
+        >
+          First trade complete
+        </h2>
 
-            <p className={`mx-auto mt-2.5 max-w-[290px] text-[13.5px] leading-[1.55] ${dark ? 'text-dim' : 'text-mute'}`}>
-              Create a free account to save your paper SOL balance, open positions, and trade history.
-            </p>
+        <p
+          className={`mx-auto mt-1.5 max-w-[245px] text-[12.5px] leading-[1.45] ${
+            dark ? 'text-[#8b94a7]' : 'text-[#6b6b6b]'
+          }`}
+        >
+          Create a free account to save your balance and trade history.
+        </p>
 
-            <div className="mt-6 space-y-2">
-              <button
-                type="button"
-                onClick={onCreateAccount}
-                className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[11px] bg-signal px-4 text-[14px] font-semibold text-[#0a0a0a] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.99]"
-              >
-                <span>Create account</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
+        <div className="mt-4 space-y-1.5">
+          <button
+            type="button"
+            onClick={onCreateAccount}
+            className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-signal px-4 text-[13.5px] font-semibold text-[#0a0a0a] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.99]"
+          >
+            <span>Create account</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
 
-              <button
-                type="button"
-                onClick={onDismiss}
-                className={`inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[11px] text-[13.5px] font-medium transition-colors duration-150 ${
-                  dark
-                    ? 'text-dim hover:bg-white/[0.06] hover:text-paper'
-                    : 'text-mute hover:bg-black/[0.04] hover:text-ink'
-                }`}
-              >
-                Not now
-              </button>
-            </div>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className={`inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-[10px] text-[13px] font-medium transition-colors duration-150 ${
+              dark
+                ? 'text-[#8b94a7] hover:bg-white/[0.06] hover:text-white'
+                : 'text-[#6b6b6b] hover:bg-black/[0.04] hover:text-[#0a0a0a]'
+            }`}
+          >
+            Not now
+          </button>
+        </div>
 
-            <div className={`mt-4 text-[12.5px] ${dark ? 'text-dim' : 'text-mute'}`}>
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={onLogin}
-                className={`cursor-pointer font-medium underline underline-offset-4 transition-colors ${
-                  dark
-                    ? 'text-paper decoration-white/30 hover:decoration-paper'
-                    : 'text-ink decoration-black/25 hover:decoration-ink'
-                }`}
-              >
-                Log in
-              </button>
-            </div>
+        <div className={`mt-3.5 text-[12px] ${dark ? 'text-[#8b94a7]' : 'text-[#6b6b6b]'}`}>
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={onLogin}
+            className={`cursor-pointer font-medium underline underline-offset-4 transition-colors ${
+              dark
+                ? 'text-white decoration-white/30 hover:decoration-white'
+                : 'text-[#0a0a0a] decoration-black/25 hover:decoration-[#0a0a0a]'
+            }`}
+          >
+            Log in
+          </button>
+        </div>
       </div>
     </div>
   )

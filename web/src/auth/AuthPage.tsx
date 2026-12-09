@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
+import { AnimatedTrenchMark } from '../shared/components/Logos'
 import { useAuth } from '../shared/context/AuthContext'
 import { DEFAULT_AVATAR_ID, TRADER_AVATARS, TraderAvatar, getTraderAvatar } from '../shared/data/avatars'
 
@@ -10,60 +11,6 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const USERNAME_RE = /^[a-zA-Z0-9_-]{3,24}$/
 
 type AuthStep = 'login' | 'signup' | 'forgot' | 'avatar' | 'recovery'
-
-/**
- * Self-running kinetic TrenchFun TF mark for the auth pages:
- * the 3 geometric parallelograms gently float, unlock/expand in harmonic precision,
- * flare the emerald F-bar, lock back together, and catch a diagonal specular sheen.
- */
-function AnimatedTrenchMark({ reduced }: { reduced: boolean }) {
-  return (
-    <div className={reduced ? '' : 'tf-auth-float'}>
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        className="h-11 w-11 overflow-visible text-ink"
-        aria-hidden="true"
-      >
-        <defs>
-          <clipPath id="tf-auth-bars-clip">
-            <path d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z" />
-            <path d="M9.2 7.9H13.2L10.4 19.5H6.4L9.2 7.9Z" />
-          </clipPath>
-          <linearGradient id="tf-auth-sheen" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
-            <stop offset="45%" stopColor="#ffffff" stopOpacity="0.65" />
-            <stop offset="58%" stopColor="#14f195" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        <path
-          d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z"
-          fill="currentColor"
-          className={reduced ? '' : 'tf-auth-top'}
-        />
-        <path
-          d="M9.2 7.9H13.2L10.4 19.5H6.4L9.2 7.9Z"
-          fill="currentColor"
-          className={reduced ? '' : 'tf-auth-stem'}
-        />
-        {!reduced && (
-          <g clipPath="url(#tf-auth-bars-clip)">
-            <g className="tf-auth-sheen">
-              <polygon points="0,2 7,2 2,22 -5,22" fill="url(#tf-auth-sheen)" />
-            </g>
-          </g>
-        )}
-        <path
-          d="M14.1 11.4H20.4L19.1 14.8H12.8L14.1 11.4Z"
-          fill="#0ecb81"
-          className={reduced ? '' : 'tf-auth-fbar'}
-        />
-      </svg>
-    </div>
-  )
-}
 
 const slideVariants = {
   enter: (dir: number) => ({
@@ -283,7 +230,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <div className="flex justify-center">
           {step === 'avatar' || step === 'recovery' ? (
             <div className="inline-flex items-center justify-center rounded-xl p-1 text-ink">
-              <AnimatedTrenchMark reduced={Boolean(reduced)} />
+              <AnimatedTrenchMark className="h-11 w-11 text-ink" reduced={Boolean(reduced)} />
             </div>
           ) : (
             <Link
@@ -291,7 +238,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               aria-label="TrenchFun home"
               className="inline-flex items-center justify-center rounded-xl p-1 text-ink transition-transform duration-150 active:scale-95"
             >
-              <AnimatedTrenchMark reduced={Boolean(reduced)} />
+              <AnimatedTrenchMark className="h-11 w-11 text-ink" reduced={Boolean(reduced)} />
             </Link>
           )}
         </div>

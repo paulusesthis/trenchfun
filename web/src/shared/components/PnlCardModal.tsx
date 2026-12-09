@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Download, X } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Download, Loader2, X } from 'lucide-react'
 
 import type { ClosedTrade } from '../api/trenchApi'
 import { fmtPrice } from '../data/tokens'
@@ -52,12 +52,20 @@ function fmtSignedSol(n: number): string {
   return `${sign}${abs.toFixed(digits)} SOL`
 }
 
-function loadImage(src: string, crossOrigin?: string): Promise<HTMLImageElement | null> {
+function loadImage(src: string, crossOrigin?: string, timeoutMs = 2500): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image()
     if (crossOrigin) img.crossOrigin = crossOrigin
-    img.onload = () => resolve(img)
-    img.onerror = () => resolve(null)
+    let done = false
+    const finish = (result: HTMLImageElement | null) => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      resolve(result)
+    }
+    const timer = window.setTimeout(() => finish(null), timeoutMs)
+    img.onload = () => finish(img)
+    img.onerror = () => finish(null)
     img.src = src
   })
 }
@@ -261,6 +269,47 @@ async function renderPnlCardCanvas(
   return canvas
 }
 
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), 'image/png')
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+async function renderPnlCardExport(
+  trade: ClosedTrade,
+  art: DegenArtItem,
+  tokenLogoUrl: string | null,
+): Promise<{ blob: Blob; file: File; filename: string } | null> {
+  const safeSym = trade.symbol.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'token'
+  const filename = `trenchfun-${safeSym}-pnl.png`
+  const canvas = await renderPnlCardCanvas(trade, art, tokenLogoUrl)
+  let blob = await canvasToPngBlob(canvas)
+  // Retry without external token logo if a cross-origin CDN image tainted the canvas
+  if (!blob && tokenLogoUrl) {
+    const fallbackCanvas = await renderPnlCardCanvas(trade, art, null)
+    blob = await canvasToPngBlob(fallbackCanvas)
+  }
+  if (!blob) return null
+  const file = new File([blob], filename, { type: 'image/png' })
+  return { blob, file, filename }
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.rel = 'noopener'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+
 /**
  * Compact dark-and-emerald Shareable PnL Card Modal shown when closing a trade
  * and accessible from every closed trade in History and the Wallet Drawer.
@@ -275,15 +324,18 @@ export function PnlCardModal({
   onClose: () => void
 }) {
   const [downloaded, setDownloaded] = useState(false)
-  const [copiedImg, setCopiedImg] = useState(false)
   const [busy, setBusy] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
+  const preparedRef = useRef<{ tradeId: string; blob: Blob; file: File; filename: string } | null>(null)
 
   useEffect(() => {
-    if (!trade) return
+    if (!trade) {
+      preparedRef.current = null
+      return
+    }
     setDownloaded(false)
-    setCopiedImg(false)
     setLogoFailed(false)
+    preparedRef.current = null
   }, [trade?.id])
 
   useEffect(() => {
@@ -337,51 +389,64 @@ export function PnlCardModal({
   const resolvedLogo = !logoFailed ? trade?.imageUrl ?? tokenLogoUrl ?? null : null
   const linkHost = useMemo(() => getTrenchFunLink(), [])
 
+  // Pre-render PNG file as soon as the modal opens so mobile iOS/Android navigator.share()
+  // fires synchronously inside the user's tap gesture without dropping user activation.
+  useEffect(() => {
+    if (!showModal || !trade) return
+    let cancelled = false
+    void renderPnlCardExport(trade, art, resolvedLogo).then((exported) => {
+      if (!cancelled && exported) {
+        preparedRef.current = { tradeId: trade.id, ...exported }
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showModal, trade, art, resolvedLogo])
+
   const handleDownload = async () => {
     if (!trade || busy) return
     setBusy(true)
     try {
-      const canvas = await renderPnlCardCanvas(trade, art, resolvedLogo)
-      const link = document.createElement('a')
-      link.download = `trenchfun-${trade.symbol.toLowerCase()}-pnl.png`
-      link.href = canvas.toDataURL('image/png')
-      link.click()
+      const prepared =
+        preparedRef.current && preparedRef.current.tradeId === trade.id
+          ? preparedRef.current
+          : await renderPnlCardExport(trade, art, resolvedLogo)
+
+      if (!prepared) return
+      preparedRef.current = { tradeId: trade.id, ...prepared }
+
+      const isMobile =
+        typeof navigator !== 'undefined' &&
+        (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+          (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches))
+
+      const canNativeShareFile =
+        isMobile &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [prepared.file] })
+
+      if (canNativeShareFile) {
+        try {
+          // Pass only { files } so iOS Safari's native sheet includes "Save Image"
+          await navigator.share({ files: [prepared.file] })
+          setDownloaded(true)
+          window.setTimeout(() => setDownloaded(false), 1800)
+          return
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            return
+          }
+          // Fall through to standard download if share sheet fails
+        }
+      }
+
+      triggerBlobDownload(prepared.blob, prepared.filename)
       setDownloaded(true)
       window.setTimeout(() => setDownloaded(false), 1800)
     } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleCopyImage = async () => {
-    if (!trade || busy) return
-    setBusy(true)
-    const summary = `${trade.symbol}/SOL ${fmtSignedPct(trade.pnlPct)} (${fmtSignedSol(trade.pnlSol)} Paper) on TrenchFun · https://${linkHost}`
-    let copied = false
-    try {
-      const canvas = await renderPnlCardCanvas(trade, art, resolvedLogo)
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-      if (blob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        copied = true
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(summary)
-        copied = true
-      }
-    } catch {
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(summary)
-          copied = true
-        }
-      } catch {
-        copied = false
-      }
-    } finally {
-      if (copied) {
-        setCopiedImg(true)
-        window.setTimeout(() => setCopiedImg(false), 1800)
-      }
       setBusy(false)
     }
   }
@@ -508,26 +573,30 @@ export function PnlCardModal({
                 </div>
               </div>
 
-              {/* Compact action bar */}
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              {/* Single full-width Download action (opens native Save Image sheet on iOS/mobile) */}
+              <div className="mt-3">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleDownload()}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-ink px-3.5 text-xs font-semibold whitespace-nowrap text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold whitespace-nowrap text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
                 >
-                  {downloaded ? <Check className="h-3.5 w-3.5 text-signal" /> : <Download className="h-3.5 w-3.5" />}
-                  <span>{downloaded ? 'Saved' : 'Download'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleCopyImage()}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-paper px-3.5 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-ink disabled:opacity-50"
-                >
-                  {copiedImg ? <Check className="h-3.5 w-3.5 text-up" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copiedImg ? 'Copied' : 'Copy'}</span>
+                  {busy ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : downloaded ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-signal" />
+                      <span>Saved</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

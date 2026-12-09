@@ -7,6 +7,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearch
 import AuthPage from './auth/AuthPage'
 import Landing from './landing'
 import { AvatarPickerModal } from './shared/components/AvatarPickerModal'
+import { LogoutConfirmModal } from './shared/components/LogoutConfirmModal'
 import { RecoveryCodeModal } from './shared/components/RecoveryCodeModal'
 import { TopNav, type Page } from './shared/components/TopNav'
 import { WalletDrawer } from './shared/components/WalletDrawer'
@@ -43,10 +44,12 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 const loadArenas = () => import('./arenas')
 const loadTerminal = () => import('./terminal')
 const loadAgents = () => import('./agents')
+const loadLeaderboard = () => import('./leaderboard')
 
 const Arenas = lazyWithRetry(loadArenas)
 const Terminal = lazyWithRetry(loadTerminal)
 const Agents = lazyWithRetry(loadAgents)
+const Leaderboard = lazyWithRetry(loadLeaderboard)
 
 function RouteFallback({ dark = false }: { dark?: boolean }) {
   return (
@@ -74,6 +77,7 @@ const PAGE_ROUTES: Record<Page, string> = {
   arenas: '/arenas',
   terminal: '/terminal',
   agents: '/agents',
+  leaderboard: '/leaderboard',
   login: '/login',
   signup: '/signup',
 }
@@ -83,14 +87,16 @@ const PAGE_ORDER: Record<Page, number> = {
   arenas: 1,
   terminal: 2,
   agents: 3,
-  login: 4,
-  signup: 5,
+  leaderboard: 4,
+  login: 5,
+  signup: 6,
 }
 
 function pageFromPath(pathname: string): Page {
   if (pathname.startsWith('/arenas')) return 'arenas'
   if (pathname.startsWith('/terminal')) return 'terminal'
   if (pathname.startsWith('/agents')) return 'agents'
+  if (pathname.startsWith('/leaderboard')) return 'leaderboard'
   if (pathname.startsWith('/login')) return 'login'
   if (pathname.startsWith('/signup')) return 'signup'
   return 'landing'
@@ -384,6 +390,7 @@ function AppShell() {
   const [walletOpen, setWalletOpen] = useState(false)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [terminalDark, setTerminalDark] = useState<boolean>(() => readTerminalDark())
   const walletBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -442,7 +449,11 @@ function AppShell() {
 
   const isTerminal = currentPage === 'terminal'
   const isAuthPage = currentPage === 'login' || currentPage === 'signup'
-  const isAppPage = currentPage === 'arenas' || currentPage === 'terminal' || currentPage === 'agents'
+  const isAppPage =
+    currentPage === 'arenas' ||
+    currentPage === 'terminal' ||
+    currentPage === 'agents' ||
+    currentPage === 'leaderboard'
   const darkTerminalActive = isTerminal && terminalDark
   const balanceText = portfolio ? portfolio.balanceSol.toFixed(2) : null
 
@@ -556,7 +567,7 @@ function AppShell() {
                     onToggleDarkMode={toggleTerminalDark}
                     onEditAvatar={() => setAvatarPickerOpen(true)}
                     onOpenRecovery={() => setRecoveryModalOpen(true)}
-                    onLogout={logout}
+                    onLogout={() => setLogoutConfirmOpen(true)}
                   />
                 ) : (
                   <>
@@ -599,7 +610,7 @@ function AppShell() {
                   dark={false}
                   onEditAvatar={() => setAvatarPickerOpen(true)}
                   onOpenRecovery={() => setRecoveryModalOpen(true)}
-                  onLogout={logout}
+                  onLogout={() => setLogoutConfirmOpen(true)}
                 />
               ) : (
                 <>
@@ -681,7 +692,7 @@ function AppShell() {
                     type="button"
                     onClick={() => {
                       closeMenu()
-                      logout()
+                      setLogoutConfirmOpen(true)
                     }}
                     className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                       darkTerminalActive
@@ -756,6 +767,17 @@ function AppShell() {
             onRegenerate={regenerateRecoveryCode}
             onClose={() => setRecoveryModalOpen(false)}
           />
+          <LogoutConfirmModal
+            open={logoutConfirmOpen}
+            username={user.username}
+            avatarId={user.avatar}
+            dark={darkTerminalActive}
+            onConfirm={() => {
+              setLogoutConfirmOpen(false)
+              logout()
+            }}
+            onClose={() => setLogoutConfirmOpen(false)}
+          />
         </>
       )}
 
@@ -795,6 +817,7 @@ function AppShell() {
                   path="/agents"
                   element={<Agents onNavigate={handleNavigate} onChallenge={handleTrade} />}
                 />
+                <Route path="/leaderboard" element={<Leaderboard />} />
                 <Route path="/login" element={<AuthPage key="auth-page" mode="login" />} />
                 <Route path="/signup" element={<AuthPage key="auth-page" mode="signup" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

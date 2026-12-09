@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, Flame, Swords, Timer, Trophy, X } from 'lucide-react'
 
 import { AgentLogo } from '../../shared/components/Logos'
+import { TraderAvatar } from '../../shared/data/avatars'
 import type { LiveAgentId, LiveAgentSnapshot } from '../../shared/api/trenchApi'
 
 const DUEL_STORAGE_KEY = 'trenchfun:bot_duel_v1'
@@ -55,6 +56,8 @@ function fmtCountdown(ms: number): string {
 export function EquityRaceChart({
   agents,
   userPnlSol,
+  userAvatarId,
+  userName,
   duel,
   onStartDuel,
   onClearDuel,
@@ -62,6 +65,8 @@ export function EquityRaceChart({
 }: {
   agents: LiveAgentSnapshot[]
   userPnlSol: number
+  userAvatarId?: string
+  userName?: string
   duel: ActiveBotDuel | null
   onStartDuel: (rivalId: LiveAgentId) => void
   onClearDuel: () => void
@@ -134,7 +139,13 @@ export function EquityRaceChart({
             })}
             <span className="inline-flex items-center gap-1.5 tabular">
               <span className="h-2 w-2 rounded-full bg-[#0a9a58]" />
-              <span className="text-mute">You</span>
+              {userAvatarId && (
+                <TraderAvatar
+                  avatarId={userAvatarId}
+                  className="h-3.5 w-3.5 shrink-0 rounded-[4px] ring-1 ring-inset ring-black/10"
+                />
+              )}
+              <span className="text-mute">{userName ? `@${userName}` : 'You'}</span>
               <span className={`font-semibold ${userPnlSol >= 0 ? 'text-up' : 'text-down'}`}>
                 {userPnlSol >= 0 ? '+' : ''}
                 {userPnlSol.toFixed(2)}
@@ -204,7 +215,7 @@ export function EquityRaceChart({
                   {duelEnded ? 'Duel Complete' : `5m Duel · ${fmtCountdown(remainingMs)}`}
                 </div>
                 <h3 className="mt-2 text-sm font-semibold">
-                  You vs {rivalAgent.name}
+                  {userName ? `@${userName}` : 'You'} vs {rivalAgent.name}
                 </h3>
               </div>
               <button
@@ -219,7 +230,15 @@ export function EquityRaceChart({
 
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               <div className={`rounded-xl border p-3 ${userAhead ? 'border-up/40 bg-up/[0.06]' : 'border-line bg-wash/40'}`}>
-                <div className="font-mono text-[10px] text-mute uppercase">Your Duel Δ</div>
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-mute uppercase">
+                  {userAvatarId && (
+                    <TraderAvatar
+                      avatarId={userAvatarId}
+                      className="h-3.5 w-3.5 shrink-0 rounded ring-1 ring-inset ring-black/10"
+                    />
+                  )}
+                  <span className="truncate">{userName ? `${userName} Δ` : 'Your Duel Δ'}</span>
+                </div>
                 <div className={`mt-1 font-mono text-lg font-semibold tabular ${userDuelDelta >= 0 ? 'text-up' : 'text-down'}`}>
                   {userDuelDelta >= 0 ? '+' : ''}
                   {userDuelDelta.toFixed(3)} SOL

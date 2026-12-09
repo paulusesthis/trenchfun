@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import type { AgentId } from '../data/agents'
 import { TrenchMascot } from './TrenchMascot'
 
@@ -40,6 +40,70 @@ export function TrenchMark({ className = '' }: { className?: string }) {
       {/* Precision emerald-mint F-bar accent */}
       <path d="M14.1 11.4H20.4L19.1 14.8H12.8L14.1 11.4Z" fill="#0ecb81" />
     </svg>
+  )
+}
+
+/**
+ * Self-running kinetic TrenchFun TF mark used on the Login, Sign Up, and First Trade prompts:
+ * the 3 geometric parallelograms gently float, unlock/expand in harmonic precision,
+ * flare the emerald F-bar, lock back together, and catch a diagonal specular sheen.
+ */
+export function AnimatedTrenchMark({
+  className = 'h-11 w-11',
+  reduced = false,
+}: {
+  className?: string
+  reduced?: boolean
+}) {
+  const uid = useId().replace(/:/g, '')
+  const clipId = `tf-auth-bars-clip-${uid}`
+  const sheenId = `tf-auth-sheen-${uid}`
+
+  return (
+    <div className={reduced ? '' : 'tf-auth-float'}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        className={`overflow-visible ${className}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <path d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z" />
+            <path d="M9.2 7.9H13.2L10.4 19.5H6.4L9.2 7.9Z" />
+          </clipPath>
+          <linearGradient id={sheenId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+            <stop offset="45%" stopColor="#ffffff" stopOpacity="0.65" />
+            <stop offset="58%" stopColor="#14f195" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        <path
+          d="M3.2 4.5H21.4L19.8 8.3H2.2L3.2 4.5Z"
+          fill="currentColor"
+          className={reduced ? '' : 'tf-auth-top'}
+        />
+        <path
+          d="M9.2 7.9H13.2L10.4 19.5H6.4L9.2 7.9Z"
+          fill="currentColor"
+          className={reduced ? '' : 'tf-auth-stem'}
+        />
+        {!reduced && (
+          <g clipPath={`url(#${clipId})`}>
+            <g className="tf-auth-sheen">
+              <polygon points="0,2 7,2 2,22 -5,22" fill={`url(#${sheenId})`} />
+            </g>
+          </g>
+        )}
+        <path
+          d="M14.1 11.4H20.4L19.1 14.8H12.8L14.1 11.4Z"
+          fill="#0ecb81"
+          className={reduced ? '' : 'tf-auth-fbar'}
+        />
+      </svg>
+    </div>
   )
 }
 
