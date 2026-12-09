@@ -5,7 +5,17 @@ import { Check, Copy, Download, X } from 'lucide-react'
 import type { ClosedTrade } from '../api/trenchApi'
 import { fmtPrice } from '../data/tokens'
 import { TrenchMark } from './Logos'
-import { LOSS_ARTS, PnlDegenArt, WIN_ARTS, getDegenArtSvg, type DegenArtItem } from './PnlDegenArt'
+import {
+  LOSS_ARTS,
+  PnlDegenArt,
+  WIN_ARTS,
+  getCachedPnlArtImage,
+  getDegenArtSvg,
+  isPnlArtReady,
+  preloadPnlArt,
+  warmPnlPepeCache,
+  type DegenArtItem,
+} from './PnlDegenArt'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const CARD_BG = '#090b0d'
@@ -81,7 +91,7 @@ async function renderPnlCardCanvas(
 
   // 2. Draw the chosen Pepe or degen graphic crisply on the right side
   if (art.kind === 'image' && art.src) {
-    const pepeImg = await loadImage(art.src)
+    const pepeImg = getCachedPnlArtImage(art.src) ?? (await preloadPnlArt(art.src)) ?? (await loadImage(art.src))
     if (pepeImg) {
       const size = 600
       const off = document.createElement('canvas')
@@ -308,6 +318,40 @@ export function PnlCardModal({
     () => (trade ? pickArtForTrade(trade.id, up) : WIN_ARTS[0]),
     [trade?.id, up],
   )
+  const artSrc = art.kind === 'image' ? art.src : undefined
+  const [readyTradeId, setReadyTradeId] = useState<string | null>(() =>
+    trade && (!artSrc || isPnlArtReady(artSrc)) ? trade.id : null,
+  )
+
+  useEffect(() => {
+    warmPnlPepeCache()
+  }, [])
+
+  useEffect(() => {
+    if (!trade) {
+      setReadyTradeId(null)
+      return
+    }
+    if (!artSrc || isPnlArtReady(artSrc)) {
+      setReadyTradeId(trade.id)
+      return
+    }
+    let cancelled = false
+    const timeout = window.setTimeout(() => {
+      if (!cancelled) setReadyTradeId(trade.id)
+    }, 1200)
+    void preloadPnlArt(artSrc).then(() => {
+      if (cancelled) return
+      window.clearTimeout(timeout)
+      setReadyTradeId(trade.id)
+    })
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeout)
+    }
+  }, [trade?.id, artSrc])
+
+  const showModal = Boolean(trade && (!artSrc || isPnlArtReady(artSrc) || readyTradeId === trade.id))
   const resolvedLogo = !logoFailed ? trade?.imageUrl ?? tokenLogoUrl ?? null : null
   const linkHost = useMemo(() => getTrenchFunLink(), [])
 
@@ -355,7 +399,7 @@ export function PnlCardModal({
 
   return (
     <AnimatePresence>
-      {trade && (
+      {showModal && trade && (
         <motion.div
           key="pnl-card-backdrop"
           initial={{ opacity: 0 }}
