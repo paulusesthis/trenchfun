@@ -94,6 +94,13 @@ button:not(:disabled) {
 .tabular { font-variant-numeric: tabular-nums; }
 .font-mono { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1, 'cv11' 1; letter-spacing: -0.005em; }
 
+.pro-chart-surface,
+.pro-chart-surface .tv-lightweight-charts,
+.pro-chart-surface canvas {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
 .subtle-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(10, 10, 10, 0.13) transparent;
@@ -490,7 +497,8 @@ html.theme-switching *::after {
 }
 .lb-paused .lb-coin-float,
 .lb-paused .lb-crown-bob,
-.lb-paused .lb-dizzy-spin {
+.lb-paused .lb-dizzy-spin,
+.lb-paused .lb-title-crown {
   animation-play-state: paused;
 }
 

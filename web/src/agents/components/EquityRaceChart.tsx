@@ -119,7 +119,7 @@ export function EquityRaceChart({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold">Live P&amp;L race</h2>
-            <p className="text-[11px] text-mute">Session performance from 100 virtual SOL baseline</p>
+            <p className="text-[11px] text-mute">Live session P&amp;L vs. autonomous bots</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             {orderedIds.map((id) => {

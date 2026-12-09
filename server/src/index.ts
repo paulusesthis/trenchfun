@@ -960,7 +960,12 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
 
 app.post('/api/levels/claim', tradeRateLimit, async (req, res) => {
   try {
-    const sessionId = getSessionId(req)
+    const authUser = getAuthUser(req)
+    if (!authUser) {
+      res.status(401).json({ ok: false, error: 'Log in to claim level rewards.' })
+      return
+    }
+    const sessionId = `user_${authUser.id}`
     await ensurePortfolioLoaded(sessionId)
     const { level } = req.body ?? {}
     const result = claimLevelReward(Number(level), sessionId)

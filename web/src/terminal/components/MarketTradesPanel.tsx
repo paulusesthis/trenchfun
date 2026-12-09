@@ -194,14 +194,14 @@ export function MarketTradesPanel({
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
-                className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                className={`rounded-md px-2.5 py-0.5 text-[11.5px] transition-colors ${
                   active
                     ? f.id === 'buy'
-                      ? 'bg-paper text-up shadow-xs'
+                      ? 'bg-paper font-semibold text-up shadow-xs'
                       : f.id === 'sell'
-                        ? 'bg-paper text-down shadow-xs'
-                        : 'bg-paper text-ink shadow-xs'
-                    : 'text-[var(--t-muted)] hover:text-ink'
+                        ? 'bg-paper font-semibold text-down shadow-xs'
+                        : 'bg-paper font-semibold text-ink shadow-xs'
+                    : 'font-normal text-[var(--t-muted)] hover:text-ink'
                 }`}
               >
                 {f.label}
@@ -210,19 +210,17 @@ export function MarketTradesPanel({
           })}
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-[10.5px] tabular">
-          <span className="font-medium text-up">Buys {tapeBuySol.toFixed(1)} SOL</span>
+        <div className="flex items-center gap-2.5 text-[11.5px] font-semibold tabular">
+          <span className="text-up">Buys {tapeBuySol.toFixed(1)} SOL</span>
           <span aria-hidden="true" className="text-[var(--t-subtle)]">·</span>
-          <span className="font-medium text-down">Sells {tapeSellSol.toFixed(1)} SOL</span>
-          <span aria-hidden="true" className="hidden text-[var(--t-subtle)] sm:inline">·</span>
-          <span className="hidden text-[var(--t-muted)] sm:inline">{filteredTrades.length} txns</span>
+          <span className="text-down">Sells {tapeSellSol.toFixed(1)} SOL</span>
         </div>
       </div>
 
       {/* Desktop column headers */}
-      <div className="hidden shrink-0 grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] gap-2 border-b border-line/60 px-4 py-1.5 font-mono text-[10px] text-[var(--t-muted)] md:grid">
+      <div className="hidden shrink-0 grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] gap-2 border-b border-line/60 px-4 py-1.5 text-[11px] font-medium text-[var(--t-muted)] md:grid">
         <span>Type</span>
-        <span>Price (USD)</span>
+        <span>Price</span>
         <span className="text-right">SOL</span>
         <span className="text-right">USD</span>
         <span className="text-right">Wallet</span>
@@ -239,14 +237,14 @@ export function MarketTradesPanel({
       </div>
 
       {/* Mobile column headers */}
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_64px_62px] gap-1.5 border-b border-line/60 px-3.5 py-1.5 font-mono text-[10px] text-[var(--t-muted)] md:hidden">
-        <span>Price (USD)</span>
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_64px_64px_62px] gap-1.5 border-b border-line/60 px-3.5 py-1.5 text-[11px] font-medium text-[var(--t-muted)] md:hidden">
+        <span>Price</span>
         <span className="text-right">SOL</span>
         <span className="text-right">USD</span>
         <button
           type="button"
           onClick={toggleTimeMode}
-          className="text-right transition-colors hover:text-ink"
+          className="text-right font-semibold text-ink transition-colors"
         >
           {timeMode === 'age' ? 'Age' : 'Time'}
         </button>
@@ -265,7 +263,7 @@ export function MarketTradesPanel({
               : `Waiting for next ${filter === 'all' ? 'txn' : filter} on ${pool.symbol}...`}
           </div>
         ) : (
-          <ul className="divide-y divide-[var(--t-border-soft)]">
+          <ul key={filter} className="animate-wallet-fade divide-y divide-[var(--t-border-soft)]">
             {filteredTrades.map((t) => {
                 const isBuy = t.side === 'buy'
                 const whale = isWhaleTrade(t)
@@ -289,7 +287,7 @@ export function MarketTradesPanel({
                     />
                     <span className="relative flex items-center gap-1.5">
                       <span
-                        className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        className={`inline-flex rounded px-1.5 py-0.5 text-[10.5px] font-semibold uppercase ${
                           isBuy ? 'bg-up/10 text-up' : 'bg-down/10 text-down'
                         }`}
                       >
@@ -298,29 +296,25 @@ export function MarketTradesPanel({
                       {whale && (
                         <span
                           title={`Whale swap (${t.sol.toFixed(2)} SOL)`}
-                          className="inline-flex rounded bg-ink px-1 py-0.5 text-[8.5px] leading-none font-semibold tracking-wider text-paper uppercase"
+                          className="inline-flex rounded bg-ink px-1 py-0.5 text-[9px] leading-none font-semibold tracking-wider text-paper uppercase"
                         >
                           Whale
                         </span>
                       )}
                     </span>
-                    <span className={`relative truncate font-medium tabular ${isBuy ? 'text-up' : 'text-down'}`}>
+                    <span className={`relative truncate font-semibold tabular ${isBuy ? 'text-up' : 'text-down'}`}>
                       {fmtPrice(t.price)}
                     </span>
-                    <span
-                      className={`relative text-right tabular ${
-                        whale ? 'font-semibold text-ink' : 'font-medium text-ink'
-                      }`}
-                    >
+                    <span className={`relative text-right text-ink tabular ${whale ? 'font-bold' : 'font-semibold'}`}>
                       {fmtSolCell(t.sol)}
                     </span>
-                    <span className={`relative text-right tabular ${whale ? 'font-medium text-ink' : 'text-[var(--t-muted)]'}`}>
+                    <span className={`relative text-right tabular ${whale ? 'font-semibold text-ink' : 'font-normal text-[var(--t-muted)]'}`}>
                       {fmtCompactUsd(t.usd)}
                     </span>
-                    <span className="relative truncate text-right text-[10.5px] text-[var(--t-muted)]">
+                    <span className="relative truncate text-right text-[11px] font-normal text-[var(--t-muted)]">
                       {t.wallet}
                     </span>
-                    <span className="relative flex items-center justify-end gap-1 text-[10.5px] text-[var(--t-muted)] tabular">
+                    <span className="relative flex items-center justify-end gap-1 text-[11px] font-normal text-[var(--t-muted)] tabular">
                       <span>{timeLabel}</span>
                       {t.txHash && <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-70" />}
                     </span>
@@ -343,22 +337,22 @@ export function MarketTradesPanel({
                       style={{ width: `${barPct}%` }}
                     />
                     <span className="relative flex min-w-0 items-center gap-1">
-                      <span className={`truncate font-medium tabular ${isBuy ? 'text-up' : 'text-down'}`}>
+                      <span className={`truncate font-semibold tabular ${isBuy ? 'text-up' : 'text-down'}`}>
                         {fmtPrice(t.price)}
                       </span>
                       {whale && (
-                        <span className="shrink-0 rounded bg-ink px-1 py-[1px] text-[8px] leading-none font-semibold text-paper uppercase">
+                        <span className="shrink-0 rounded bg-ink px-1 py-[1px] text-[8.5px] leading-none font-semibold text-paper uppercase">
                           W
                         </span>
                       )}
                     </span>
-                    <span className={`relative text-right tabular ${whale ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>
+                    <span className={`relative text-right text-ink tabular ${whale ? 'font-bold' : 'font-semibold'}`}>
                       {fmtSolCell(t.sol)}
                     </span>
-                    <span className="relative text-right text-[10.5px] text-[var(--t-muted)] tabular">
+                    <span className="relative text-right text-[11px] font-normal text-[var(--t-muted)] tabular">
                       {fmtCompactUsd(t.usd)}
                     </span>
-                    <span className="relative text-right text-[10px] text-[var(--t-muted)] tabular">
+                    <span className="relative text-right text-[11px] font-normal text-[var(--t-muted)] tabular">
                       {timeLabel}
                     </span>
                   </>
@@ -380,19 +374,19 @@ export function MarketTradesPanel({
                         rel="noopener noreferrer"
                         className="group block transition-colors hover:bg-[var(--t-hover)]"
                       >
-                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] font-mono text-[11.5px] md:grid">
+                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] text-[12px] md:grid">
                           {desktopCells}
                         </div>
-                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[6px] font-mono text-[11px] md:hidden">
+                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[7px] text-[11.5px] md:hidden">
                           {mobileCells}
                         </div>
                       </a>
                     ) : (
                       <div>
-                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] font-mono text-[11.5px] md:grid">
+                        <div className="relative hidden grid-cols-[106px_minmax(0,1fr)_88px_88px_112px_84px] items-center gap-2 px-4 py-[7px] text-[12px] md:grid">
                           {desktopCells}
                         </div>
-                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[6px] font-mono text-[11px] md:hidden">
+                        <div className="relative grid grid-cols-[minmax(0,1fr)_64px_64px_62px] items-center gap-1.5 px-3.5 py-[7px] text-[11.5px] md:hidden">
                           {mobileCells}
                         </div>
                       </div>

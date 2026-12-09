@@ -1,8 +1,10 @@
-import React from 'react'
+import React, { useEffect, useId, useState } from 'react'
 
 import { LeaderboardAnimation } from './components/LeaderboardAnimation'
 
 function TitleCrown() {
+  const uid = useId().replace(/:/g, '')
+  const goldId = `lb-tc-gold-${uid}`
   return (
     <svg
       viewBox="0 0 36 26"
@@ -10,7 +12,7 @@ function TitleCrown() {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="lb-tc-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id={goldId} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#fde047" />
           <stop offset="55%" stopColor="#fbbf24" />
           <stop offset="100%" stopColor="#f59e0b" />
@@ -18,7 +20,7 @@ function TitleCrown() {
       </defs>
       <path
         d="M4 21 L7 8 L14 14 L18 4 L22 14 L29 8 L32 21 C32 22.3 31 23 29.6 23 H6.4 C5 23 4 22.3 4 21 Z"
-        fill="url(#lb-tc-gold)"
+        fill={`url(#${goldId})`}
         stroke="#0a0a0a"
         strokeWidth="2.1"
         strokeLinejoin="round"
@@ -31,8 +33,20 @@ function TitleCrown() {
 }
 
 export default function Leaderboard() {
+  const [tabVisible, setTabVisible] = useState(() => (typeof document !== 'undefined' ? !document.hidden : true))
+
+  useEffect(() => {
+    const onVis = () => setTabVisible(!document.hidden)
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
   return (
-    <main className="flex min-h-[calc(100dvh-64px)] items-center justify-center bg-paper px-5 py-12 text-ink">
+    <main
+      className={`flex min-h-[calc(100dvh-64px)] items-center justify-center bg-paper px-5 py-12 text-ink ${
+        tabVisible ? '' : 'lb-paused'
+      }`}
+    >
       <div className="mx-auto flex w-full max-w-[460px] flex-col items-center text-center">
         <LeaderboardAnimation />
 

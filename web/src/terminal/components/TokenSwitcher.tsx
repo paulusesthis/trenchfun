@@ -128,24 +128,24 @@ export function TokenSwitcher({
           <img
             src={current.imageUrl}
             alt={current.symbol}
-            className="h-7 w-7 shrink-0 rounded-full border border-[var(--t-border)] object-cover"
+            className="h-9 w-9 shrink-0 rounded-xl border border-[var(--t-border)] bg-paper object-cover"
           />
         ) : (
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-[10px] font-semibold text-paper">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-[12px] font-bold text-paper">
             {current.symbol.slice(0, 2).toUpperCase()}
           </span>
         )}
         <span className="flex min-w-0 flex-col justify-center">
-          <span className="text-[16.5px] leading-tight font-semibold tracking-[-0.02em] whitespace-nowrap text-ink lg:text-[17.5px]">
+          <span className="text-[17.5px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap text-ink lg:text-[18.5px]">
             {current.symbol}
-            <span className="font-medium text-ink/75">/SOL</span>
+            <span className="text-[13.5px] font-medium text-[var(--t-muted)]">/SOL</span>
           </span>
-          <span className="max-w-[140px] truncate text-[11.5px] leading-tight text-[var(--t-muted)]">
+          <span className="max-w-[140px] truncate text-[12px] leading-tight font-normal text-[var(--t-muted)]">
             {current.name}
           </span>
         </span>
         <ChevronDown
-          className={`ml-0.5 h-3.5 w-3.5 shrink-0 text-ink/70 transition-transform duration-150 ${
+          className={`ml-0.5 h-4 w-4 shrink-0 text-ink/70 transition-transform duration-150 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -256,27 +256,31 @@ function PoolRow({
           active ? 'bg-[var(--t-elevated-well)]' : ''
         }`}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2.5">
           {pool.imageUrl ? (
-            <img src={pool.imageUrl} alt={pool.symbol} className="h-6 w-6 shrink-0 rounded-full object-cover" />
+            <img
+              src={pool.imageUrl}
+              alt={pool.symbol}
+              className="h-8 w-8 shrink-0 rounded-xl border border-[var(--t-border)] object-cover"
+            />
           ) : (
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-wash font-mono text-[9px] font-semibold text-ink">
-              {pool.symbol.slice(0, 2)}
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ink text-[11px] font-bold text-paper">
+              {pool.symbol.slice(0, 2).toUpperCase()}
             </span>
           )}
           <span className="min-w-0">
-            <span className="flex items-center gap-1.5 text-[13px] font-medium">
+            <span className="flex items-center gap-1.5 text-[14px] font-bold tracking-[-0.015em]">
               <span className="truncate">{pool.symbol}</span>
               {pool.risk === 'trap' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-down" aria-label="High risk" />}
             </span>
-            <span className="block truncate text-[10px] text-mute">
+            <span className="block truncate text-[11.5px] font-normal text-mute">
               {pool.dex}
-              {showLiq ? ` · Liq ${pool.liq}` : ` · ${pool.name}`}
+              {showLiq ? ` · ${pool.liq}` : ` · ${pool.name}`}
             </span>
           </span>
         </span>
-        <span className="font-mono text-[11px] tabular">{fmtPrice(pool.price)}</span>
-        <span className={`text-right font-mono text-[11px] font-medium tabular ${pool.change >= 0 ? 'text-up' : 'text-down'}`}>
+        <span className="text-[12.5px] font-semibold tabular">{fmtPrice(pool.price)}</span>
+        <span className={`text-right text-[12px] font-semibold tabular ${pool.change >= 0 ? 'text-up' : 'text-down'}`}>
           {fmtChange(pool.change)}
         </span>
       </button>

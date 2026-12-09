@@ -304,7 +304,7 @@ export function TradePanel({
         <div
           role="tablist"
           aria-label="Swap side"
-          className="grid grid-cols-2 rounded-[10px] border border-[var(--t-border)] bg-[var(--t-well-alt)] p-[3px] text-[14px] font-semibold"
+          className="grid grid-cols-2 rounded-[10px] border border-[var(--t-border)] bg-[var(--t-well-alt)] p-[3px] text-[14.5px] font-bold"
         >
           {(['buy', 'sell'] as const).map((s) => {
             const active = side === s
@@ -319,7 +319,7 @@ export function TradePanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => pickSide(s)}
-                className={`flex h-10 items-center justify-center rounded-[7px] capitalize tracking-[-0.01em] transition-colors duration-150 ${
+                className={`flex h-10 items-center justify-center rounded-[7px] capitalize tracking-[-0.015em] transition-colors duration-150 ${
                   active ? activeStyle : 'font-medium text-ink/65 hover:text-ink'
                 }`}
               >
@@ -331,7 +331,7 @@ export function TradePanel({
 
         {/* Balance pill strip (matching Axiom's crisp balance pill on the right) */}
         <div className="mt-3.5 flex items-center justify-between gap-2">
-          <span className="font-mono text-[12px] font-normal text-[var(--t-muted)] tabular">
+          <span className="text-[12.5px] font-normal text-[var(--t-muted)] tabular">
             {usdEquivalent > 0
               ? `≈ $${usdEquivalent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
               : '$0.00'}
@@ -342,7 +342,7 @@ export function TradePanel({
             disabled={isBuy ? maxBuySol <= 0 : maxSellTokens <= 0}
             onClick={() => (isBuy ? applyBuyPreset(Number(maxBuySol.toFixed(2))) : applySellPct(100))}
             title={isBuy ? 'Use max available SOL' : `Use max ${pool.symbol} balance`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 font-mono text-[12px] font-medium text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper disabled:opacity-40 tabular"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--t-border)] bg-[var(--t-well)] px-2.5 py-1 text-[12.5px] font-semibold text-ink transition-colors hover:border-[var(--t-border-strong)] hover:bg-paper disabled:opacity-40 tabular"
           >
             <Wallet className="h-3.5 w-3.5 text-[var(--t-muted)]" />
             {isBuy ? (
@@ -363,7 +363,7 @@ export function TradePanel({
           <div className="flex items-center gap-3 px-3.5 py-2.5">
             <label
               htmlFor="trade-amount-input"
-              className="shrink-0 font-mono text-[11.5px] font-medium tracking-wider text-[var(--t-muted)] uppercase"
+              className="shrink-0 text-[11px] font-medium tracking-[0.06em] text-[var(--t-muted)] uppercase"
             >
               Amount
             </label>
@@ -376,7 +376,7 @@ export function TradePanel({
               }}
               inputMode="decimal"
               placeholder="0.0"
-              className="min-w-0 flex-1 bg-transparent font-mono text-[16px] leading-tight font-medium tracking-[-0.01em] text-ink tabular outline-none placeholder:text-[var(--t-subtle)]"
+              className="min-w-0 flex-1 bg-transparent text-[19px] leading-tight font-bold tracking-[-0.025em] text-ink tabular outline-none placeholder:text-[var(--t-subtle)]"
             />
             {isBuy ? (
               <span className="flex shrink-0 items-center" title="SOL">
@@ -388,14 +388,14 @@ export function TradePanel({
                   <img
                     src={pool.imageUrl}
                     alt={pool.symbol}
-                    className="h-4 w-4 shrink-0 rounded-full border border-[var(--t-border)] object-cover"
+                    className="h-5 w-5 shrink-0 rounded-md border border-[var(--t-border)] object-cover"
                   />
                 ) : (
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-[8px] font-semibold text-paper">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-ink text-[9px] font-bold text-paper">
                     {pool.symbol.slice(0, 2).toUpperCase()}
                   </span>
                 )}
-                <span className="max-w-[64px] truncate font-mono text-[12px] font-medium text-ink">
+                <span className="max-w-[68px] truncate text-[13px] font-semibold tracking-[-0.01em] text-ink">
                   {pool.symbol}
                 </span>
               </span>
@@ -428,7 +428,7 @@ export function TradePanel({
                           setEditingPresets(false)
                         }
                       }}
-                      className="min-w-0 bg-[var(--t-well)] py-2.5 text-center font-mono text-[12.5px] font-medium text-ink tabular outline-none focus:bg-[#2fe3a0]/15"
+                      className="min-w-0 bg-[var(--t-well)] py-2.5 text-center text-[13px] font-semibold text-ink tabular outline-none focus:bg-[#2fe3a0]/15"
                     />
                   ))
                 : buyPresets.map((preset, idx) => {
@@ -438,10 +438,10 @@ export function TradePanel({
                         key={`${idx}-${preset}`}
                         type="button"
                         onClick={() => applyBuyPreset(preset)}
-                        className={`py-2.5 font-mono text-[12.5px] font-medium transition-colors tabular ${
+                        className={`py-2.5 text-[13px] transition-colors tabular ${
                           active
-                            ? 'bg-[#2fe3a0]/22 text-ink'
-                            : 'text-ink/85 hover:bg-[var(--t-hover)] hover:text-ink'
+                            ? 'bg-[#2fe3a0]/22 font-semibold text-ink'
+                            : 'font-medium text-ink/80 hover:bg-[var(--t-hover)] hover:text-ink'
                         }`}
                       >
                         {preset}
@@ -472,10 +472,10 @@ export function TradePanel({
                     type="button"
                     disabled={maxSellTokens <= 0}
                     onClick={() => applySellPct(pct)}
-                    className={`py-2.5 font-mono text-[12.5px] font-medium transition-colors tabular disabled:opacity-35 ${
+                    className={`py-2.5 text-[13px] transition-colors tabular disabled:opacity-35 ${
                       active
-                        ? 'bg-[#f24957]/16 text-down'
-                        : 'text-ink/85 hover:bg-[var(--t-hover)] hover:text-ink'
+                        ? 'bg-[#f24957]/16 font-semibold text-down'
+                        : 'font-medium text-ink/80 hover:bg-[var(--t-hover)] hover:text-ink'
                     }`}
                   >
                     {pct}%
@@ -487,7 +487,7 @@ export function TradePanel({
         </div>
 
         {/* Compact inline slippage & impact strip (Axiom-style single-line row) */}
-        <div className="mt-3.5 flex items-center justify-between gap-2 font-mono text-[12px] tabular">
+        <div className="mt-3.5 flex items-center justify-between gap-2 text-[12.5px] tabular">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -517,9 +517,9 @@ export function TradePanel({
             </button>
           </div>
 
-          <span className="truncate text-[var(--t-muted)]">
+          <span className="truncate font-normal text-[var(--t-muted)]">
             Est.{' '}
-            <span className="font-medium text-ink">
+            <span className="font-semibold text-ink">
               {isBuy ? `${fmtQty(tokensOut)} ${pool.symbol}` : `${solOut.toFixed(3)} SOL`}
             </span>
           </span>
@@ -535,19 +535,19 @@ export function TradePanel({
               transition={{ duration: 0.18, ease: EASE }}
               className="overflow-hidden"
             >
-              <div className="mt-2.5 space-y-2 rounded-[8px] border border-[var(--t-border)] bg-[var(--t-well)] px-3 py-2.5 text-[12px]">
+              <div className="mt-2.5 space-y-2 rounded-[8px] border border-[var(--t-border)] bg-[var(--t-well)] px-3 py-2.5 text-[12.5px]">
                 <Row k="Exec price" v={fmtPrice(avg)} />
                 <Row k="LP fee" v="0.25%" />
                 <div className="flex items-center justify-between">
-                  <dt className="text-[var(--t-muted)]">Max slippage</dt>
+                  <dt className="font-normal text-[var(--t-muted)]">Max slippage</dt>
                   <dd className="flex gap-1">
                     {[1, 5, 15, 30].map((s) => (
                       <button
                         key={s}
                         type="button"
                         onClick={() => setSlip(s)}
-                        className={`rounded-md px-2 py-0.5 font-mono text-[11.5px] font-medium transition-colors duration-150 ${
-                          slip === s ? 'bg-ink text-paper' : 'text-[var(--t-muted)] hover:text-ink'
+                        className={`rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150 tabular ${
+                          slip === s ? 'bg-ink font-semibold text-paper' : 'font-normal text-[var(--t-muted)] hover:text-ink'
                         }`}
                       >
                         {s}%
@@ -562,21 +562,21 @@ export function TradePanel({
 
         {/* Safety / validation callouts */}
         {pool.risk === 'trap' && (
-          <p className="mt-3 flex gap-2 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[11.5px] leading-snug text-down">
+          <p className="mt-3 flex gap-2 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[12px] leading-snug font-medium text-down">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            High-risk / honeypot signature detected. Buys fill, but sells will lock on chain.
+            Honeypot risk detected. Sells may lock on chain.
           </p>
         )}
         {overBalance && (
-          <p className="mt-3 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[11.5px] leading-snug text-down">
+          <p className="mt-3 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[12px] leading-snug font-medium text-down">
             {isBuy
-              ? `Amount exceeds your ${maxBuySol.toFixed(2)} SOL balance.`
-              : `Amount exceeds your ${position ? fmtQty(position.tokens) : '0'} ${pool.symbol} balance.`}
+              ? `Exceeds your ${maxBuySol.toFixed(2)} SOL balance.`
+              : `Exceeds your ${position ? fmtQty(position.tokens) : '0'} ${pool.symbol} balance.`}
           </p>
         )}
         {blocked && sol > 0 && (
-          <p className="mt-3 rounded-[8px] border border-warn/40 bg-warn/12 px-3 py-2 text-[11.5px] leading-snug text-caution">
-            Impact exceeds your {slip}% slippage limit. Swap smaller or raise slippage.
+          <p className="mt-3 rounded-[8px] border border-warn/40 bg-warn/12 px-3 py-2 text-[12px] leading-snug font-medium text-caution">
+            Impact exceeds {slip}% slippage. Lower size or raise slippage.
           </p>
         )}
 
@@ -585,7 +585,7 @@ export function TradePanel({
           type="button"
           onClick={submit}
           disabled={busy || inputVal <= 0 || blocked || overBalance || (!isBuy && !position)}
-          className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold tracking-[-0.01em] transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 ${
+          className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15.5px] font-bold tracking-[-0.015em] transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 ${
             isBuy
               ? 'bg-[#2fe3a0] text-[#0a0a0a] hover:bg-[#22d693]'
               : 'bg-[#f24957] text-white hover:bg-[#e13847]'
@@ -614,8 +614,8 @@ export function TradePanel({
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-center justify-between">
-      <dt className="text-[var(--t-muted)]">{k}</dt>
-      <dd className="font-mono font-medium text-ink tabular">{v}</dd>
+      <dt className="font-normal text-[var(--t-muted)]">{k}</dt>
+      <dd className="font-semibold text-ink tabular">{v}</dd>
     </div>
   )
 }
@@ -636,12 +636,12 @@ function fmtTokenInput(n: number) {
   return String(Number(n.toFixed(6)))
 }
 
-/** Official Solana 3-bar gradient mark on a sleek black disc (matching WalletDrawer). */
+/** Official Solana 3-bar gradient mark on a sleek black tile (matching WalletDrawer). */
 function SolanaOfficialIcon({ gradId, size = 'sm' }: { gradId: string; size?: 'xs' | 'sm' }) {
-  const outer = size === 'xs' ? 'h-4 w-4' : 'h-5 w-5'
-  const inner = size === 'xs' ? 'h-2 w-2' : 'h-2.5 w-2.5'
+  const outer = size === 'xs' ? 'h-4 w-4 rounded-[5px]' : 'h-6 w-6 rounded-lg'
+  const inner = size === 'xs' ? 'h-2 w-2' : 'h-3 w-3'
   return (
-    <span className={`grid ${outer} shrink-0 place-items-center rounded-full bg-[#000000] ring-1 ring-black/10`}>
+    <span className={`grid ${outer} shrink-0 place-items-center bg-[#000000] ring-1 ring-white/10`}>
       <svg viewBox="0 0 397.7 311.7" className={inner} fill="none" aria-hidden="true">
         <defs>
           <linearGradient id={gradId} x1="360.88" y1="351.46" x2="141.21" y2="-69.29" gradientUnits="userSpaceOnUse">
