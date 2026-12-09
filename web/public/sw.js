@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trenchfun-shell-v1'
+const CACHE_NAME = 'trenchfun-shell-v2'
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -54,8 +54,12 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Cache-first for immutable icons and Vite hashed assets
-  if (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/assets/')) {
+  // Cache-first for immutable icons, Pepe PnL art, and Vite hashed assets
+  if (
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/pnl-pepe/')
+  ) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached

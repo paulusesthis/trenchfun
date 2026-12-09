@@ -37,6 +37,94 @@ export const LOSS_ARTS: DegenArtItem[] = [
 
 export const DEGEN_ARTS: DegenArtItem[] = [...WIN_ARTS, ...LOSS_ARTS]
 
+const imageCache = new Map<string, HTMLImageElement>()
+const decodedUrls = new Set<string>()
+const inflightLoads = new Map<string, Promise<HTMLImageElement | null>>()
+let warmStarted = false
+
+/** Returns true when the raster Pepe image is already loaded and decoded in memory. */
+export function isPnlArtReady(src?: string): boolean {
+  if (!src) return true
+  if (decodedUrls.has(src)) return true
+  const cached = imageCache.get(src)
+  return Boolean(cached && cached.complete && cached.naturalWidth > 0)
+}
+
+/** Returns the cached HTMLImageElement if already loaded so canvas exports avoid re-fetching. */
+export function getCachedPnlArtImage(src: string): HTMLImageElement | null {
+  const cached = imageCache.get(src)
+  if (cached && cached.complete && cached.naturalWidth > 0) return cached
+  return null
+}
+
+/** Downloads and decodes a single Pepe raster image into memory so it paints on frame 1. */
+export function preloadPnlArt(src: string): Promise<HTMLImageElement | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null)
+  const existing = getCachedPnlArtImage(src)
+  if (existing && decodedUrls.has(src)) return Promise.resolve(existing)
+
+  const pending = inflightLoads.get(src)
+  if (pending) return pending
+
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
+    const img = imageCache.get(src) ?? new Image()
+    img.decoding = 'async'
+    const finish = (ok: boolean) => {
+      inflightLoads.delete(src)
+      if (!ok) {
+        resolve(null)
+        return
+      }
+      imageCache.set(src, img)
+      if (typeof img.decode === 'function') {
+        img
+          .decode()
+          .catch(() => {})
+          .finally(() => {
+            decodedUrls.add(src)
+            resolve(img)
+          })
+      } else {
+        decodedUrls.add(src)
+        resolve(img)
+      }
+    }
+    img.onload = () => finish(true)
+    img.onerror = () => finish(false)
+    if (!img.src) img.src = src
+    if (img.complete && img.naturalWidth > 0) {
+      finish(true)
+    }
+  })
+
+  inflightLoads.set(src, promise)
+  return promise
+}
+
+/** Preloads and decodes all raster Pepe assets during browser idle time so PnL cards paint instantaneously. */
+export function warmPnlPepeCache(): void {
+  if (warmStarted || typeof window === 'undefined') return
+  warmStarted = true
+
+  const srcs = DEGEN_ARTS.filter((a): a is DegenArtItem & { src: string } => a.kind === 'image' && Boolean(a.src)).map(
+    (a) => a.src,
+  )
+  const run = () => {
+    srcs.forEach((src) => {
+      void preloadPnlArt(src)
+    })
+  }
+
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+  }
+  if (typeof w.requestIdleCallback === 'function') {
+    w.requestIdleCallback(run, { timeout: 1500 })
+  } else {
+    window.setTimeout(run, 400)
+  }
+}
+
 /**
  * Returns a standalone 240x240 SVG string for each of the 10 TrenchFun degen graphics,
  * styled in sleek dark-obsidian / cream / neon-emerald (#14f195) 3D-shaded vector craft
@@ -308,6 +396,8 @@ export function PnlDegenArt({ art, className = '' }: { art: DegenArtItem; classN
         src={art.src}
         alt=""
         aria-hidden="true"
+        loading="eager"
+        decoding="sync"
         style={{
           WebkitMaskImage:
             'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
