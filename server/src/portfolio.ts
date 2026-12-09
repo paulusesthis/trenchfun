@@ -160,13 +160,17 @@ function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
         .sort((a, b) => (Date.parse(b.closedAt) || 0) - (Date.parse(a.closedAt) || 0))
         .slice(0, 80)
     }
-    const backfilledVolume = Number(
-      mergedHistory.reduce((sum, h) => sum + (Number.isFinite(h.sizeSol) && h.sizeSol > 0 ? h.sizeSol : 0), 0).toFixed(4),
-    )
-    const totalVolumeSol =
-      typeof parsed.totalVolumeSol === 'number' && Number.isFinite(parsed.totalVolumeSol) && parsed.totalVolumeSol >= 0
-        ? Math.max(parsed.totalVolumeSol, backfilledVolume)
-        : backfilledVolume
+    const hasStoredVolume =
+      typeof parsed.totalVolumeSol === 'number' &&
+      Number.isFinite(parsed.totalVolumeSol) &&
+      parsed.totalVolumeSol >= 0
+    const totalVolumeSol = hasStoredVolume
+      ? parsed.totalVolumeSol!
+      : Number(
+          mergedHistory
+            .reduce((sum, h) => sum + (Number.isFinite(h.sizeSol) && h.sizeSol > 0 ? h.sizeSol : 0), 0)
+            .toFixed(4),
+        )
     const claimedLevels = Array.isArray(parsed.claimedLevels)
       ? Array.from(new Set([1, ...parsed.claimedLevels.filter((n): n is number => typeof n === 'number' && Number.isInteger(n))]))
       : [1]
@@ -179,17 +183,25 @@ function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
     const claimedSet = new Set(claimedLevels)
     const filteredClaims = existingClaims.filter((c) => claimedSet.has(c.level))
     const recordedLevels = new Set(filteredClaims.map((c) => c.level))
+    const earliestTradeTs = mergedHistory.reduce((minTs, h) => {
+      const ts = Date.parse(h.closedAt)
+      return Number.isFinite(ts) && ts > 0 && ts < minTs ? ts : minTs
+    }, Number.POSITIVE_INFINITY)
     const backfilledClaims: LevelClaimRecord[] = []
     for (const lvl of claimedLevels) {
       if (lvl <= 1 || recordedLevels.has(lvl)) continue
       const tier = TRADER_LEVELS.find((t) => t.level === lvl)
       if (!tier || tier.rewardSol <= 0) continue
+      // Deterministic historical timestamp so backfilled legacy claims never jump ahead of recent trades on reload
+      const legacyTs = Number.isFinite(earliestTradeTs)
+        ? Math.max(0, earliestTradeTs - (10 - tier.level) * 1000)
+        : tier.level * 1000
       backfilledClaims.push({
         id: `level-claim-${tier.level}`,
         level: tier.level,
         title: tier.title,
         rewardSol: tier.rewardSol,
-        claimedAt: new Date().toISOString(),
+        claimedAt: new Date(legacyTs).toISOString(),
       })
     }
     const levelClaims = [...backfilledClaims, ...filteredClaims].sort(
@@ -273,7 +285,16 @@ export async function flushPortfolioWrite(rawSessionId?: string): Promise<void> 
   const sid = normalizeSessionId(rawSessionId)
   const pending = writeQueues.get(sid)
   if (pending) {
-    await pending
+    try {
+      await pending
+    } catch (err) {
+      // Discard unpersisted in-memory mutations for DB-backed accounts so retries reload true Postgres state
+      if (isDbConfigured() && isUserAccountSession(sid)) {
+        sessionStates.delete(sid)
+        dbLoadedSessions.delete(sid)
+      }
+      throw err
+    }
   }
 }
 
@@ -372,14 +393,14 @@ export function getLevelSnapshotForPortfolio(state: PortfolioState): TraderLevel
 }
 
 export function claimLevelReward(rawLevel: number, sessionId?: string) {
-  const level = Math.floor(Number(rawLevel))
-  const tier = TRADER_LEVELS.find((t) => t.level === level)
+  const level = Number(rawLevel)
+  const tier = Number.isInteger(level) ? TRADER_LEVELS.find((t) => t.level === level) : undefined
   if (!tier || tier.rewardSol <= 0) {
     return { ok: false as const, status: 400, error: 'Invalid level reward.' }
   }
   const { sid, state } = ensureSessionState(sessionId)
   if (state.totalVolumeSol < tier.minVolumeSol) {
-    const remaining = Number((tier.minVolumeSol - state.totalVolumeSol).toFixed(2))
+    const remaining = Number(Math.max(0.01, Math.ceil((tier.minVolumeSol - state.totalVolumeSol) * 100) / 100).toFixed(2))
     return {
       ok: false as const,
       status: 400,

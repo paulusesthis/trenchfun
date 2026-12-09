@@ -118,19 +118,19 @@ export function PoolHealth({
   return (
     <div className="overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper text-ink">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <span className="text-[13px] font-semibold">Pool health</span>
-        <span className={`font-mono text-[11px] font-medium tabular ${tone}`}>
+        <span className="text-[14px] font-bold tracking-[-0.015em]">Pool health</span>
+        <span className={`text-[12px] font-semibold tabular ${tone}`}>
           {passed}/{checks.length} passed
         </span>
       </div>
       <ul className="px-4 py-2">
         {checks.map((c) => (
-          <li key={c.label} className="flex items-center justify-between py-1.5 text-[11px]">
-            <span className="flex items-center gap-2">
+          <li key={c.label} className="flex items-center justify-between py-1.5 text-[12.5px]">
+            <span className="flex items-center gap-2 font-medium">
               {c.ok ? <Check className="h-3.5 w-3.5 text-up" /> : <X className="h-3.5 w-3.5 text-down" />}
               {c.label}
             </span>
-            {c.note && <span className={`font-mono ${c.ok ? 'text-mute' : 'text-down'}`}>{c.note}</span>}
+            {c.note && <span className={`text-[12px] tabular ${c.ok ? 'font-normal text-mute' : 'font-semibold text-down'}`}>{c.note}</span>}
           </li>
         ))}
       </ul>
@@ -143,14 +143,14 @@ export function PoolHealth({
             aria-expanded={holdersOpen}
             className="w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-wash/50"
           >
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-medium text-ink">
+            <div className="flex items-center justify-between text-[12.5px]">
+              <span className="flex items-center gap-1.5 font-semibold text-ink">
                 <span>Top 10 holders</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 text-mute transition-transform duration-150 ${holdersOpen ? 'rotate-180' : ''}`}
                 />
               </span>
-              <span className={`font-mono font-medium tabular ${top10 != null && top10 > 50 ? 'text-down' : 'text-ink'}`}>
+              <span className={`font-semibold tabular ${top10 != null && top10 > 50 ? 'text-down' : 'text-ink'}`}>
                 {top10 !== null && top10 !== undefined ? `${top10}%` : 'View'}
               </span>
             </div>
@@ -163,12 +163,9 @@ export function PoolHealth({
               </div>
             )}
             {top10 !== null && top10 !== undefined && top10 > 50 && (
-              <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-down/25 bg-down/10 px-2.5 py-2 text-[10px] leading-snug text-down">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  <strong className="font-semibold">Whale alert:</strong> Top 10 wallets own {top10}% of supply. Click to
-                  inspect wallets before sizing in.
-                </span>
+              <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-down/25 bg-down/10 px-2.5 py-2 text-[11.5px] leading-snug font-medium text-down">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>Top 10 wallets hold {top10}% of supply.</span>
               </div>
             )}
           </button>
@@ -183,20 +180,20 @@ export function PoolHealth({
                 className="overflow-hidden border-t border-line bg-wash/35"
               >
                 {holdersLoading ? (
-                  <div className="flex items-center justify-center gap-2 px-4 py-5 font-mono text-[11px] text-mute">
+                  <div className="flex items-center justify-center gap-2 px-4 py-5 text-[12px] font-normal text-mute">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Loading top 10 holders…
+                    Loading holders…
                   </div>
                 ) : holders.length === 0 ? (
-                  <div className="px-4 py-5 text-center font-mono text-[11px] text-mute">
-                    Holder list unavailable for this token right now.
+                  <div className="px-4 py-5 text-center text-[12px] font-normal text-mute">
+                    Holder list unavailable.
                   </div>
                 ) : (
                   <div className="subtle-scroll max-h-64 overflow-y-auto divide-y divide-line/60">
                     {holders.map((h) => (
-                      <div key={h.address} className="flex items-center justify-between gap-2 px-4 py-2 text-[11px]">
+                      <div key={h.address} className="flex items-center justify-between gap-2 px-4 py-2 text-[12px]">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="w-4 shrink-0 font-mono text-[10px] text-mute tabular">#{h.rank}</span>
+                          <span className="w-5 shrink-0 text-[11px] font-normal text-mute tabular">#{h.rank}</span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1">
                               <a
@@ -204,7 +201,7 @@ export function PoolHealth({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title={h.address}
-                                className="inline-flex items-center gap-0.5 truncate font-mono text-[11px] font-medium text-ink transition-colors hover:text-up"
+                                className="inline-flex items-center gap-0.5 truncate text-[12px] font-semibold text-ink transition-colors hover:text-up"
                               >
                                 <span className="truncate">{h.label || shortAddr(h.address)}</span>
                                 <ArrowUpRight className="h-3 w-3 shrink-0 text-mute" />
@@ -223,18 +220,17 @@ export function PoolHealth({
                                 )}
                               </button>
                             </div>
-                            <div className="font-mono text-[9px] text-mute tabular">
-                              {h.label ? `${shortAddr(h.address)} · ` : ''}
+                            <div className="text-[10.5px] font-normal text-mute tabular">
                               {fmtTokensCompact(h.amount)} {pool.symbol}
                             </div>
                           </div>
                         </div>
 
-                        <div className="shrink-0 text-right font-mono tabular">
-                          <div className={`text-[11px] font-semibold ${h.percentage >= 15 ? 'text-down' : 'text-ink'}`}>
+                        <div className="shrink-0 text-right tabular">
+                          <div className={`text-[12px] font-semibold ${h.percentage >= 15 ? 'text-down' : 'text-ink'}`}>
                             {h.percentage.toFixed(2)}%
                           </div>
-                          <div className="text-[9px] text-mute">{fmtUsdCompact(h.valueUsd)}</div>
+                          <div className="text-[10.5px] font-normal text-mute">{fmtUsdCompact(h.valueUsd)}</div>
                         </div>
                       </div>
                     ))}

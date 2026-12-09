@@ -153,7 +153,7 @@ export default function Agents({ onChallenge }: Props) {
                 <Trophy className="h-4 w-4 text-ink" />
                 <h2 className="text-sm font-semibold">Live session leaderboard</h2>
               </div>
-              <span className="font-mono text-[10px] text-mute uppercase">Ranked by Session P&amp;L · 100 SOL start</span>
+              <span className="font-mono text-[10px] text-mute uppercase">Ranked by Session P&amp;L</span>
             </div>
             <div className="divide-y divide-line">
               {leaderboard.map((row, i) => {

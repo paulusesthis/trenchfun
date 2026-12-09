@@ -34,7 +34,8 @@ const FALLBACK_LEVELS: TraderLevelSnapshot = {
 function fmtVolSol(n: number): string {
   if (n >= 1000) return `${n.toLocaleString('en-US', { maximumFractionDigits: 0 })} SOL`
   if (Number.isInteger(n)) return `${n} SOL`
-  return `${n.toFixed(1)} SOL`
+  if (n > 0 && n < 0.1) return `${n.toFixed(2)} SOL`
+  return `${Number(n.toFixed(2))} SOL`
 }
 
 /** Sculpted collectible metallic & gem rank crest for each of the 6 Trader Levels. */
@@ -287,8 +288,9 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const portfolioReady = portfolio !== null
   const info = portfolio?.level ?? FALLBACK_LEVELS
-  const nextClaimable = info.tiers.find((t) => t.claimable) ?? null
+  const nextClaimable = portfolioReady ? (info.tiers.find((t) => t.claimable) ?? null) : null
 
   const handleClaim = async (level: number) => {
     if (claimingLevel !== null) return
@@ -357,16 +359,31 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
                   </div>
                 )}
                 <div className={`flex items-center gap-2 ${user ? 'mt-1' : ''}`}>
-                  <h2 className="truncate text-[19px] leading-tight font-bold tracking-[-0.025em] text-ink">
-                    {info.currentTitle}
-                  </h2>
-                  <span className="inline-flex items-center rounded-full border border-black/[0.08] bg-[#f4f5f7] px-2.5 py-0.5 text-[11px] font-semibold text-mute">
-                    Level {info.currentLevel}
-                  </span>
+                  {portfolioReady ? (
+                    <>
+                      <h2 className="truncate text-[19px] leading-tight font-bold tracking-[-0.025em] text-ink">
+                        {info.currentTitle}
+                      </h2>
+                      <span className="inline-flex items-center rounded-full border border-black/[0.08] bg-[#f4f5f7] px-2.5 py-0.5 text-[11px] font-semibold text-mute">
+                        Level {info.currentLevel}
+                      </span>
+                    </>
+                  ) : (
+                    <span
+                      aria-label="Loading level"
+                      className="inline-block h-5 w-32 animate-pulse rounded-md bg-black/[0.08]"
+                    />
+                  )}
                 </div>
                 <p className="mt-1 text-[12.5px] text-mute tabular">
-                  <span className="font-medium text-ink">{fmtVolSol(info.volumeSol)}</span> traded ·{' '}
-                  <span className="font-medium text-ink">{info.totalFundedSol} SOL</span> total unlocked
+                  {portfolioReady ? (
+                    <>
+                      <span className="font-medium text-ink">{fmtVolSol(info.volumeSol)}</span> traded ·{' '}
+                      <span className="font-medium text-ink">{info.totalFundedSol} SOL</span> total unlocked
+                    </>
+                  ) : (
+                    <span className="inline-block h-3.5 w-44 animate-pulse rounded bg-black/[0.06] align-middle" />
+                  )}
                 </p>
               </div>
             </div>
@@ -391,7 +408,14 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
               <div className="text-left sm:text-right">
                 <div className="font-mono text-[10.5px] text-mute uppercase">Paper balance</div>
                 <div className="mt-0.5 font-mono text-[18px] font-bold tracking-[-0.02em] text-ink tabular">
-                  {(portfolio?.balanceSol ?? 100).toFixed(2)} SOL
+                  {portfolioReady ? (
+                    `${portfolio.balanceSol.toFixed(2)} SOL`
+                  ) : (
+                    <span
+                      aria-label="Loading paper balance"
+                      className="inline-block h-5 w-24 animate-pulse rounded-md bg-black/[0.08] align-middle"
+                    />
+                  )}
                 </div>
               </div>
             )}
@@ -400,26 +424,35 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
           {/* Slim Progress Bar to Next Tier */}
           <div className="mt-5 border-t border-line pt-4">
             <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="font-medium text-mute">
-                {info.nextLevel && info.nextTitle ? (
-                  <>
-                    Next: <span className="font-semibold text-ink">Level {info.nextLevel} · {info.nextTitle}</span>{' '}
-                    <span className="font-semibold text-up">(+{info.nextRewardSol} SOL)</span>
-                  </>
-                ) : (
-                  <span className="font-semibold text-ink">All levels unlocked</span>
-                )}
-              </span>
-              <span className="font-mono text-[11.5px] font-semibold text-ink tabular">
-                {info.nextMinVolumeSol !== null
-                  ? `${fmtVolSol(Math.min(info.volumeSol, info.nextMinVolumeSol))} / ${fmtVolSol(info.nextMinVolumeSol)}`
-                  : `${fmtVolSol(info.volumeSol)} traded`}
-              </span>
+              {portfolioReady ? (
+                <>
+                  <span className="font-medium text-mute">
+                    {info.nextLevel && info.nextTitle ? (
+                      <>
+                        Next: <span className="font-semibold text-ink">Level {info.nextLevel} · {info.nextTitle}</span>{' '}
+                        <span className="font-semibold text-up">(+{info.nextRewardSol} SOL)</span>
+                      </>
+                    ) : (
+                      <span className="font-semibold text-ink">All levels unlocked</span>
+                    )}
+                  </span>
+                  <span className="font-mono text-[11.5px] font-semibold text-ink tabular">
+                    {info.nextMinVolumeSol !== null
+                      ? `${fmtVolSol(Math.min(info.volumeSol, info.nextMinVolumeSol))} / ${fmtVolSol(info.nextMinVolumeSol)}`
+                      : `${fmtVolSol(info.volumeSol)} traded`}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-block h-3.5 w-40 animate-pulse rounded bg-black/[0.06]" />
+                  <span className="inline-block h-3.5 w-20 animate-pulse rounded bg-black/[0.06]" />
+                </>
+              )}
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-wash">
               <div
                 className="h-full rounded-full bg-ink transition-[width] duration-300"
-                style={{ width: `${info.progressPct}%` }}
+                style={{ width: `${portfolioReady ? info.progressPct : 0}%` }}
               />
             </div>
           </div>
@@ -457,20 +490,22 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
 
           <ul className="divide-y divide-line">
             {info.tiers.map((tier) => {
-              const isCurrent = tier.level === info.currentLevel
-              const isNext = tier.level === info.nextLevel
-              const remainingSol = Number(Math.max(0, tier.minVolumeSol - info.volumeSol).toFixed(1))
+              const isCurrent = portfolioReady && tier.level === info.currentLevel
+              const isNext = portfolioReady && tier.level === info.nextLevel
+              const remainingSol = Number(
+                Math.max(0.01, Math.ceil((tier.minVolumeSol - info.volumeSol) * 100) / 100).toFixed(2),
+              )
               const isClaimingThis = claimingLevel === tier.level
 
               return (
                 <li
                   key={tier.level}
                   className={`flex items-center justify-between gap-3 px-4 py-4 transition-colors sm:px-5 ${
-                    tier.claimable ? 'bg-signal/[0.06]' : ''
+                    portfolioReady && tier.claimable ? 'bg-signal/[0.06]' : ''
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3.5">
-                    <LevelEmblem level={tier.level} unlocked={tier.unlocked} />
+                    <LevelEmblem level={tier.level} unlocked={portfolioReady && tier.unlocked} />
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -491,9 +526,11 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
                       <p className="mt-0.5 text-[12px] text-mute tabular">
                         {tier.minVolumeSol === 0
                           ? 'Starting level'
-                          : tier.unlocked
-                            ? `Unlocked at ${fmtVolSol(tier.minVolumeSol)} volume`
-                            : `${fmtVolSol(tier.minVolumeSol)} volume (${fmtVolSol(remainingSol)} left)`}
+                          : !portfolioReady
+                            ? `${fmtVolSol(tier.minVolumeSol)} volume`
+                            : tier.unlocked
+                              ? `Unlocked at ${fmtVolSol(tier.minVolumeSol)} volume`
+                              : `${fmtVolSol(tier.minVolumeSol)} volume (${fmtVolSol(remainingSol)} left)`}
                       </p>
 
                       {isNext && info.nextMinVolumeSol !== null && (
@@ -509,7 +546,14 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
 
                   {/* Single clear right-side Reward / Claim column (always visible on mobile & desktop) */}
                   <div className="flex shrink-0 items-center gap-2.5">
-                    {tier.claimable ? (
+                    {!portfolioReady ? (
+                      <div className="text-right leading-tight">
+                        <div className="font-mono text-[13px] font-bold text-ink tabular">
+                          {tier.rewardSol > 0 ? `+${tier.rewardSol} SOL` : '100 SOL'}
+                        </div>
+                        <div className="mt-1 inline-block h-3 w-12 animate-pulse rounded bg-black/[0.06]" />
+                      </div>
+                    ) : tier.claimable ? (
                       <button
                         type="button"
                         disabled={claimingLevel !== null}
@@ -549,19 +593,6 @@ export default function Levels({ onNavigate }: { onNavigate?: (page: Page) => vo
             })}
           </ul>
         </section>
-
-        {!user && (
-          <p className="mt-5 text-center text-[12px] text-mute">
-            <button
-              type="button"
-              onClick={() => onNavigate?.('signup')}
-              className="cursor-pointer font-medium text-ink underline decoration-black/25 underline-offset-4 hover:decoration-ink"
-            >
-              Create an account
-            </button>{' '}
-            to keep your level saved.
-          </p>
-        )}
       </div>
     </main>
   )

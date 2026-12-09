@@ -667,7 +667,13 @@ export function LeaderboardAnimation() {
   }, [])
 
   useEffect(() => {
-    if (paused) return
+    if (paused) {
+      // Settle any in-flight jump into idle so returning to the tab never replays an interrupted leap
+      setScene((curr) =>
+        curr.mode === 'action' ? makeIdleScene(curr.id + 1, curr.slots, curr.dizzyPilots, curr.pattern) : curr,
+      )
+      return
+    }
     const waitMs = scene.mode === 'idle' ? 1650 : 980
     const timer = window.setTimeout(() => {
       setScene((curr) =>

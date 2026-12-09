@@ -271,6 +271,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       amountSol: number
       slippagePct: number
     }) => {
+      const reqUserId = activeUserIdRef.current
       const res = await trenchApi.executeTrade({
         poolAddress: pool.poolAddress,
         symbol: pool.symbol,
@@ -280,9 +281,9 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       })
 
       const updated = await trenchApi.getPortfolio().catch(() => null)
-      if (updated) {
+      if (updated && activeUserIdRef.current === reqUserId) {
         setPortfolio(updated)
-        saveAccountSnapshot(activeUserIdRef.current, updated)
+        saveAccountSnapshot(reqUserId, updated)
       }
       return res
     },
@@ -290,10 +291,11 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   )
 
   const claimLevelReward = useCallback(async (level: number) => {
+    const reqUserId = activeUserIdRef.current
     const res = await trenchApi.claimLevelReward(level)
-    if (res.portfolio) {
+    if (res.portfolio && activeUserIdRef.current === reqUserId) {
       setPortfolio(res.portfolio)
-      saveAccountSnapshot(activeUserIdRef.current, res.portfolio)
+      saveAccountSnapshot(reqUserId, res.portfolio)
     }
     return { level: res.level, title: res.title, rewardSol: res.rewardSol }
   }, [])

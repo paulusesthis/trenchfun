@@ -85,13 +85,15 @@ export function buildLevelSnapshot(params: {
   claimedLevels: number[]
   totalFundedSol: number
 }): TraderLevelSnapshot {
-  const volume = Math.max(0, Number(params.totalVolumeSol.toFixed(2)))
+  const rawVolume = Math.max(0, Number.isFinite(params.totalVolumeSol) ? params.totalVolumeSol : 0)
+  // Floor display volume to 2 decimals so rounding never shows a threshold reached before rawVolume unlocks it
+  const volume = Math.floor(rawVolume * 100) / 100
   const claimedSet = new Set(params.claimedLevels)
   claimedSet.add(1)
 
   let current = TRADER_LEVELS[0]
   for (const tier of TRADER_LEVELS) {
-    if (volume >= tier.minVolumeSol) {
+    if (rawVolume >= tier.minVolumeSol) {
       current = tier
     }
   }
@@ -100,11 +102,11 @@ export function buildLevelSnapshot(params: {
   const floorVol = current.minVolumeSol
   const ceilVol = next ? next.minVolumeSol : current.minVolumeSol
   const progressPct = next
-    ? Math.min(100, Math.max(0, Math.round(((volume - floorVol) / Math.max(1, ceilVol - floorVol)) * 100)))
+    ? Math.min(100, Math.max(0, Math.round(((rawVolume - floorVol) / Math.max(1, ceilVol - floorVol)) * 100)))
     : 100
 
   const tiers: TraderLevelTierSnapshot[] = TRADER_LEVELS.map((t) => {
-    const unlocked = volume >= t.minVolumeSol
+    const unlocked = rawVolume >= t.minVolumeSol
     const claimed = t.level === 1 || claimedSet.has(t.level)
     const claimable = unlocked && !claimed && t.rewardSol > 0
     return {
@@ -121,6 +123,9 @@ export function buildLevelSnapshot(params: {
 
   const claimableTiers = tiers.filter((t) => t.claimable)
   const claimableSol = claimableTiers.reduce((sum, t) => sum + t.rewardSol, 0)
+  const volumeToNextSol = next
+    ? Number(Math.max(0.01, Math.ceil((next.minVolumeSol - rawVolume) * 100) / 100).toFixed(2))
+    : 0
 
   return {
     currentLevel: current.level,
@@ -131,7 +136,7 @@ export function buildLevelSnapshot(params: {
     nextTitle: next?.title ?? null,
     nextMinVolumeSol: next?.minVolumeSol ?? null,
     nextRewardSol: next?.rewardSol ?? null,
-    volumeToNextSol: next ? Number(Math.max(0, next.minVolumeSol - volume).toFixed(2)) : 0,
+    volumeToNextSol,
     progressPct,
     claimableCount: claimableTiers.length,
     claimableSol,

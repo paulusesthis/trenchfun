@@ -270,7 +270,7 @@ export const ProChart = React.memo(function ProChart({
       layout: {
         background: { type: ColorType.Solid, color: isDark ? '#0e1016' : '#ffffff' },
         textColor: isDark ? '#8a93a6' : '#6b6b6b',
-        fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+        fontFamily: "'DM Sans', 'Inter', ui-sans-serif, system-ui, sans-serif",
         fontSize: 11,
         attributionLogo: false,
       },
@@ -309,7 +309,7 @@ export const ProChart = React.memo(function ProChart({
         mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
-        vertTouchDrag: false,
+        vertTouchDrag: true,
       },
       handleScale: {
         axisPressedMouseMove: {
@@ -374,32 +374,18 @@ export const ProChart = React.memo(function ProChart({
         requestAnimationFrame(() => syncEntryOverlayRef.current())
       }
     }
-    // Enable vertical touch-drag scaling specifically when dragging the right price axis on mobile,
-    // while keeping normal page scroll over the main candle area
-    const onTouchStartAxis = (e: TouchEvent) => {
+    const onTouchSync = () => {
       markUserInteraction()
-      const touch = e.touches[0]
-      if (!touch) return
-      const rect = el.getBoundingClientRect()
-      const axisWidth = Math.max(chart.priceScale('right').width(), 64)
-      const onPriceAxis = touch.clientX >= rect.right - axisWidth - 6
-      chart.applyOptions({ handleScroll: { vertTouchDrag: onPriceAxis } })
-      el.style.touchAction = onPriceAxis ? 'none' : ''
     }
-    const onTouchMoveAxis = () => {
-      requestAnimationFrame(() => syncEntryOverlayRef.current())
-    }
-    const onTouchEndAxis = () => {
-      el.style.touchAction = ''
-      chart.applyOptions({ handleScroll: { vertTouchDrag: false } })
+    const onTouchMoveSync = () => {
       requestAnimationFrame(() => syncEntryOverlayRef.current())
     }
     el.addEventListener('pointerdown', markUserInteraction, { passive: true })
     el.addEventListener('pointermove', onPointerMoveAxis, { passive: true })
-    el.addEventListener('touchstart', onTouchStartAxis, { capture: true, passive: true })
-    el.addEventListener('touchmove', onTouchMoveAxis, { passive: true })
-    el.addEventListener('touchend', onTouchEndAxis, { passive: true })
-    el.addEventListener('touchcancel', onTouchEndAxis, { passive: true })
+    el.addEventListener('touchstart', onTouchSync, { capture: true, passive: true })
+    el.addEventListener('touchmove', onTouchMoveSync, { passive: true })
+    el.addEventListener('touchend', onTouchMoveSync, { passive: true })
+    el.addEventListener('touchcancel', onTouchMoveSync, { passive: true })
     el.addEventListener('wheel', markUserInteraction, { passive: true })
 
     // Track panning left to trigger historical pagination + "Jump to live" button
@@ -427,13 +413,12 @@ export const ProChart = React.memo(function ProChart({
     ro.observe(el)
 
     return () => {
-      el.style.touchAction = ''
       el.removeEventListener('pointerdown', markUserInteraction)
       el.removeEventListener('pointermove', onPointerMoveAxis)
-      el.removeEventListener('touchstart', onTouchStartAxis, true)
-      el.removeEventListener('touchmove', onTouchMoveAxis)
-      el.removeEventListener('touchend', onTouchEndAxis)
-      el.removeEventListener('touchcancel', onTouchEndAxis)
+      el.removeEventListener('touchstart', onTouchSync, true)
+      el.removeEventListener('touchmove', onTouchMoveSync)
+      el.removeEventListener('touchend', onTouchMoveSync)
+      el.removeEventListener('touchcancel', onTouchMoveSync)
       el.removeEventListener('wheel', markUserInteraction)
       ro.disconnect()
       markersPlugin.detach()
@@ -769,30 +754,27 @@ export const ProChart = React.memo(function ProChart({
     <div className="relative w-full select-none" style={{ height }}>
       {/* Live Crosshair OHLCV + Timestamp HUD */}
       {hud && (
-        <div className="pointer-events-none absolute top-2 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-paper/94 px-2.5 py-1 font-mono text-[10px] text-mute tabular">
-          <span className="font-medium text-ink">{fmtCandleTime(hud.t, tf === '1s')}</span>
+        <div className="pointer-events-none absolute top-2 left-3 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-lg bg-paper/94 px-2.5 py-1 text-[11px] font-normal text-mute tabular">
+          <span className="hidden font-semibold text-ink sm:inline">{fmtCandleTime(hud.t, tf === '1s')}</span>
           <span>
-            O <span className="text-ink">{fmtVal(hud.o)}</span>
+            O <span className="font-semibold text-ink">{fmtVal(hud.o)}</span>
           </span>
           <span>
-            H <span className="text-ink">{fmtVal(hud.h)}</span>
+            H <span className="font-semibold text-ink">{fmtVal(hud.h)}</span>
           </span>
           <span>
-            L <span className="text-ink">{fmtVal(hud.l)}</span>
+            L <span className="font-semibold text-ink">{fmtVal(hud.l)}</span>
           </span>
           <span>
-            C <span className={hudUp ? 'font-medium text-up' : 'font-medium text-down'}>{fmtVal(hud.c)}</span>
+            C <span className={hudUp ? 'font-semibold text-up' : 'font-semibold text-down'}>{fmtVal(hud.c)}</span>
           </span>
-          <span className={hudUp ? 'font-medium text-up' : 'font-medium text-down'}>
+          <span className={hudUp ? 'font-semibold text-up' : 'font-semibold text-down'}>
             {hudPct >= 0 ? '+' : ''}
             {hudPct.toFixed(2)}%
           </span>
-          <span>
-            Vol <span className="text-ink">{fmtVolume(hud.v)}</span>
+          <span className="hidden sm:inline">
+            Vol <span className="font-semibold text-ink">{fmtVolume(hud.v)}</span>
           </span>
-          {metric === 'mcap' && (
-            <span className="rounded bg-wash px-1.5 py-0.5 text-[9px] font-semibold text-ink uppercase">MCap</span>
-          )}
         </div>
       )}
 
@@ -805,7 +787,10 @@ export const ProChart = React.memo(function ProChart({
       )}
 
       {/* Chart Canvas Container */}
-      <div ref={containerRef} className="h-full w-full cursor-crosshair" />
+      <div
+        ref={containerRef}
+        className="pro-chart-surface h-full w-full cursor-crosshair touch-none overscroll-contain"
+      />
 
       {/* TradingView-style live floating Position P&L tag pinned to the entry line */}
       {position && entryOverlay && showPnlOverlay && (

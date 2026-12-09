@@ -99,6 +99,7 @@ export function WalletDrawer({
   dark = false,
   anchorRef,
   onClose,
+  onTrade,
   onSelectSymbol,
   onOpenLevels,
 }: {
@@ -106,6 +107,7 @@ export function WalletDrawer({
   dark?: boolean
   anchorRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
+  onTrade?: () => void
   onSelectSymbol: (symbol: string) => void
   onOpenLevels?: () => void
 }) {
@@ -143,7 +145,13 @@ export function WalletDrawer({
     }
     measure()
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    window.addEventListener('scroll', measure, { passive: true })
+    window.visualViewport?.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure)
+      window.visualViewport?.removeEventListener('resize', measure)
+    }
   }, [open, anchorRef])
 
   const setCurrency = (next: WalletCurrency | ((prev: WalletCurrency) => WalletCurrency)) => {
@@ -276,9 +284,10 @@ export function WalletDrawer({
             fontFamily: 'var(--font-wallet)',
             top: anchorPos.top,
             right: anchorPos.right,
+            maxHeight: `calc(100dvh - ${anchorPos.top + 12}px)`,
             transformOrigin: `${anchorPos.originX}px -6px`,
           }}
-          className={`animate-modal-snap fixed z-10 flex h-[548px] max-h-[calc(100dvh-76px)] w-[min(362px,calc(100vw-1.5rem))] flex-col rounded-[22px] border ${s.shell}`}
+          className={`animate-modal-snap fixed z-10 flex h-[548px] w-[min(362px,calc(100vw-1.5rem))] flex-col rounded-[22px] border ${s.shell}`}
         >
               {/* Anchor caret */}
               <span
@@ -371,39 +380,58 @@ export function WalletDrawer({
 
                         {/* Bold Left-Aligned Figure */}
                         <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => canShowUsd && setCurrency((c) => (c === 'SOL' ? 'USD' : 'SOL'))}
-                            title={canShowUsd ? `Switch to ${isUsd ? 'SOL' : 'USD'}` : undefined}
-                            className={`inline-flex cursor-pointer items-baseline gap-1.5 text-[36px] leading-none font-bold tracking-[-0.04em] tabular transition-opacity hover:opacity-85 ${s.text}`}
-                          >
-                            {isUsd ? (
-                              <span>{fmtUsd(totalUsd)}</span>
-                            ) : (
-                              <>
-                                <span>{totalSol.toFixed(2)}</span>
-                                <span className={`text-[16px] font-semibold tracking-tight ${s.sub}`}>SOL</span>
-                              </>
-                            )}
-                          </button>
+                          {portfolioReady ? (
+                            <button
+                              type="button"
+                              onClick={() => canShowUsd && setCurrency((c) => (c === 'SOL' ? 'USD' : 'SOL'))}
+                              title={canShowUsd ? `Switch to ${isUsd ? 'SOL' : 'USD'}` : undefined}
+                              className={`inline-flex cursor-pointer items-baseline gap-1.5 text-[36px] leading-none font-bold tracking-[-0.04em] tabular transition-opacity hover:opacity-85 ${s.text}`}
+                            >
+                              {isUsd ? (
+                                <span>{fmtUsd(totalUsd)}</span>
+                              ) : (
+                                <>
+                                  <span>{totalSol.toFixed(2)}</span>
+                                  <span className={`text-[16px] font-semibold tracking-tight ${s.sub}`}>SOL</span>
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <span
+                              aria-label="Loading balance"
+                              className={`inline-block h-9 w-36 animate-pulse rounded-lg ${
+                                dark ? 'bg-white/10' : 'bg-black/[0.07]'
+                              }`}
+                            />
+                          )}
                         </div>
 
                         <div className="mt-2 flex items-center gap-2 text-[12.5px]">
-                          <span className={`font-semibold tabular ${isUp ? s.up : s.down}`}>
-                            {fmtSignedVal(totalPnlSol, 2)}
-                          </span>
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular ${
-                              isUp ? s.upPill : s.downPill
-                            }`}
-                          >
-                            {isUp ? '+' : ''}
-                            {totalPnlPct.toFixed(2)}%
-                          </span>
-                          {canShowUsd && (
-                            <span className={`ml-auto font-mono text-[11.5px] font-medium tabular ${s.sub}`}>
-                              {isUsd ? `${totalSol.toFixed(2)} SOL` : fmtUsd(totalUsd)}
-                            </span>
+                          {portfolioReady ? (
+                            <>
+                              <span className={`font-semibold tabular ${isUp ? s.up : s.down}`}>
+                                {fmtSignedVal(totalPnlSol, 2)}
+                              </span>
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular ${
+                                  isUp ? s.upPill : s.downPill
+                                }`}
+                              >
+                                {isUp ? '+' : ''}
+                                {totalPnlPct.toFixed(2)}%
+                              </span>
+                              {canShowUsd && (
+                                <span className={`ml-auto font-mono text-[11.5px] font-medium tabular ${s.sub}`}>
+                                  {isUsd ? `${totalSol.toFixed(2)} SOL` : fmtUsd(totalUsd)}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span
+                              className={`inline-block h-4 w-28 animate-pulse rounded ${
+                                dark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                              }`}
+                            />
                           )}
                         </div>
 
@@ -411,39 +439,44 @@ export function WalletDrawer({
                         <div className="mt-4 flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={onClose}
+                            onClick={() => {
+                              onClose()
+                              onTrade?.()
+                            }}
                             className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[11px] bg-[#14f195] px-3.5 text-[13px] font-bold text-[#0a0a0a] transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.98]"
                           >
                             <span>Trade</span>
                             <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" />
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose()
-                              onOpenLevels?.()
-                            }}
-                            className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[11px] border px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98] ${
-                              claimableSol > 0
-                                ? dark
-                                  ? 'border-[#14f195]/40 bg-[#14f195]/12 text-[#2fe3a0] hover:bg-[#14f195]/18'
-                                  : 'border-[#0ecb81]/40 bg-[#0ecb81]/12 text-[#0a9a58] hover:bg-[#0ecb81]/18'
-                                : s.secBtn
-                            }`}
-                          >
-                            {claimableSol > 0 ? (
-                              <>
-                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#14f195]" aria-hidden="true" />
-                                <span>+{claimableSol} SOL</span>
-                              </>
-                            ) : (
-                              <>
-                                <Award className="h-3.5 w-3.5" />
-                                <span>Lv {levelInfo?.currentLevel ?? 1}</span>
-                              </>
-                            )}
-                          </button>
+                          {user && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose()
+                                onOpenLevels?.()
+                              }}
+                              className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[11px] border px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98] ${
+                                claimableSol > 0
+                                  ? dark
+                                    ? 'border-[#14f195]/40 bg-[#14f195]/12 text-[#2fe3a0] hover:bg-[#14f195]/18'
+                                    : 'border-[#0ecb81]/40 bg-[#0ecb81]/12 text-[#0a9a58] hover:bg-[#0ecb81]/18'
+                                  : s.secBtn
+                              }`}
+                            >
+                              {claimableSol > 0 ? (
+                                <>
+                                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#14f195]" aria-hidden="true" />
+                                  <span>+{claimableSol} SOL</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Award className="h-3.5 w-3.5" />
+                                  <span>Lv {levelInfo?.currentLevel ?? 1}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -518,18 +551,36 @@ export function WalletDrawer({
                                     </span>
                                   </div>
                                   <div className={`mt-0.5 text-[12px] font-medium tabular ${s.sub}`}>
-                                    {availableSol.toFixed(2)} SOL
+                                    {portfolioReady ? (
+                                      `${availableSol.toFixed(2)} SOL`
+                                    ) : (
+                                      <span
+                                        className={`inline-block h-3 w-14 animate-pulse rounded align-middle ${
+                                          dark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                                        }`}
+                                      />
+                                    )}
                                   </div>
                                 </div>
                               </div>
 
                               <div className="shrink-0 text-right leading-tight">
-                                <div className={`text-[14px] font-bold tabular ${s.text}`}>
-                                  {fmtVal(availableSol, 2)}
-                                </div>
-                                <div className={`mt-0.5 text-[11.5px] font-medium tabular ${s.sub}`}>
-                                  {isUsd ? `${availableSol.toFixed(2)} SOL` : canShowUsd ? fmtUsd(availUsd) : 'Available'}
-                                </div>
+                                {portfolioReady ? (
+                                  <>
+                                    <div className={`text-[14px] font-bold tabular ${s.text}`}>
+                                      {fmtVal(availableSol, 2)}
+                                    </div>
+                                    <div className={`mt-0.5 text-[11.5px] font-medium tabular ${s.sub}`}>
+                                      {isUsd ? `${availableSol.toFixed(2)} SOL` : canShowUsd ? fmtUsd(availUsd) : 'Available'}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <span
+                                    className={`inline-block h-4 w-16 animate-pulse rounded ${
+                                      dark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                                    }`}
+                                  />
+                                )}
                               </div>
                             </div>
                           </li>

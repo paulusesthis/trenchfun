@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
@@ -17,7 +17,7 @@ import {
   type PoolTrade,
 } from '../shared/api/trenchApi'
 import { wsClient } from '../shared/api/wsClient'
-import { fmtPrice, fmtPriceSol, fmtChange } from '../shared/data/tokens'
+import { fmtPrice, fmtChange } from '../shared/data/tokens'
 import { getDexTradeUrl } from '../shared/utils/dexLinks'
 import { DepthChart } from './components/DepthChart'
 import { ProChart, type ChartMetric, type ProChartMarker } from './components/ProChart'
@@ -163,9 +163,28 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const [tf, setTf] = useState('5m')
   const [view, setView] = useState<'chart' | 'info' | 'depth'>('chart')
   const [mobileTradeSheet, setMobileTradeSheet] = useState<'buy' | 'sell' | null>(null)
+  const desktopTradeAsideRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const onOpenTrade = () => {
+      setTradeCommand(null)
+      if (!isDesktop) {
+        setMobileTradeSheet('buy')
+        return
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.requestAnimationFrame(() => {
+        const input = desktopTradeAsideRef.current?.querySelector<HTMLInputElement>('input')
+        input?.focus()
+        input?.select()
+      })
+    }
+    window.addEventListener('trenchfun:open-trade', onOpenTrade)
+    return () => window.removeEventListener('trenchfun:open-trade', onOpenTrade)
+  }, [isDesktop])
   const [metric, setMetric] = useState<ChartMetric>('price')
   const [showPnlOverlay, setShowPnlOverlay] = useState(true)
-  const [showBotMarkers, setShowBotMarkers] = useState(true)
+  const [showBotMarkers, setShowBotMarkers] = useState(false)
   const [botFills, setBotFills] = useState<AgentTradeFill[]>([])
   const [candles, setCandles] = useState<OhlcvCandle[]>([])
   const [chartVersion, setChartVersion] = useState(0)
@@ -622,10 +641,6 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
     setTimeout(() => setCopiedCa(false), 1600)
   }
 
-  const solPx = solPriceUsd > 0 ? solPriceUsd : 100
-  const priceInSol = activePool.price / solPx
-  const priceInSolLabel = fmtPriceSol(priceInSol)
-
   const leftTabs = [
     { id: 'chart', label: 'Chart' },
     { id: 'info', label: 'Info' },
@@ -714,7 +729,10 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   }
 
   return (
-    <div className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] font-sans text-ink transition-colors duration-200`}>
+    <div
+      style={{ fontFamily: 'var(--font-wallet)' }}
+      className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] text-ink transition-colors duration-200`}
+    >
       <main className="mx-auto max-w-[1640px] space-y-[5px] p-[5px] pb-24 lg:pb-14">
         {/* Top Pair Header Panel (MEXC mobile split + desktop left-aligned flow) */}
         <div className="rounded-[6px] border border-[var(--t-border-soft)] bg-paper">
@@ -742,11 +760,11 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               {/* Single crisp MEXC vertical hairline separating pair identity from market data */}
               <span aria-hidden="true" className="hidden h-8 w-px shrink-0 bg-[var(--t-border)] lg:block" />
 
-              {/* Mobile MEXC 2-column split: colored Price/% on left, 2x2 stats on right */}
+              {/* Mobile MEXC 2-column split: bold Price/% on left, 2x2 stats on right */}
               <div className="flex items-start justify-between gap-4 lg:hidden">
                 <div className="min-w-0">
                   <div
-                    className={`-ml-1 inline-block rounded-md px-1 font-mono text-[24px] leading-none font-semibold tracking-[-0.03em] transition-colors duration-300 tabular ${
+                    className={`-ml-1 inline-block rounded-md px-1 text-[26px] leading-none font-bold tracking-[-0.035em] transition-colors duration-300 tabular ${
                       priceFlash === 'up'
                         ? 'bg-up/15 text-up'
                         : priceFlash === 'down'
@@ -758,9 +776,12 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   >
                     {fmtPrice(activePool.price)}
                   </div>
-                  <div className="mt-1.5 flex items-center gap-2 font-mono text-[11.5px] leading-tight tabular">
-                    <span className="text-[var(--t-muted)]">{priceInSolLabel}</span>
-                    <span className={`font-medium ${up ? 'text-up' : 'text-down'}`}>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      className={`inline-flex rounded-md px-1.5 py-0.5 text-[11.5px] leading-none font-semibold tabular ${
+                        up ? 'bg-up/12 text-up' : 'bg-down/12 text-down'
+                      }`}
+                    >
                       {fmtChange(activePool.change)}
                     </span>
                   </div>
@@ -769,13 +790,13 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 <dl className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 text-left">
                   {[
                     ['Liquidity', activePool.liq],
-                    ['Market Cap', activePool.mcap],
+                    ['MCap', activePool.mcap],
                     ['24H Vol', activePool.vol],
-                    ['Pool Age', activePool.age],
+                    ['Age', activePool.age],
                   ].map(([k, v]) => (
                     <div key={k}>
-                      <dt className="text-[10px] leading-tight text-[var(--t-muted)]">{k}</dt>
-                      <dd className="mt-0.5 font-mono text-[11.5px] leading-tight font-medium text-ink tabular">
+                      <dt className="text-[10.5px] leading-tight font-normal text-[var(--t-muted)]">{k}</dt>
+                      <dd className="mt-0.5 text-[12.5px] leading-tight font-semibold tracking-[-0.01em] text-ink tabular">
                         {v}
                       </dd>
                     </div>
@@ -783,46 +804,41 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 </dl>
               </div>
 
-              {/* Desktop Hero price + bare inline 24h change + SOL sub-value */}
-              <div className="hidden lg:block lg:shrink-0">
-                <div className="flex items-baseline gap-2">
-                  <span
-                    className={`-ml-1 rounded-md px-1 font-mono text-[21px] leading-tight font-semibold tracking-[-0.025em] transition-colors duration-300 tabular ${
-                      priceFlash === 'up'
-                        ? 'bg-up/15 text-up'
-                        : priceFlash === 'down'
-                          ? 'bg-down/15 text-down'
-                          : 'text-ink'
-                    }`}
-                  >
-                    {fmtPrice(activePool.price)}
-                  </span>
-                  <span
-                    className={`font-mono text-[13px] leading-tight font-medium tabular ${
-                      up ? 'text-up' : 'text-down'
-                    }`}
-                  >
-                    {fmtChange(activePool.change)}
-                  </span>
-                </div>
-                <div className="mt-0.5 font-mono text-[11.5px] leading-tight text-[var(--t-muted)] tabular">
-                  {priceInSolLabel}
-                </div>
+              {/* Desktop Hero price + crisp 24h change pill */}
+              <div className="hidden lg:flex lg:shrink-0 lg:items-center lg:gap-2.5">
+                <span
+                  className={`-ml-1 rounded-md px-1 text-[23px] leading-none font-bold tracking-[-0.035em] transition-colors duration-300 tabular ${
+                    priceFlash === 'up'
+                      ? 'bg-up/15 text-up'
+                      : priceFlash === 'down'
+                        ? 'bg-down/15 text-down'
+                        : 'text-ink'
+                  }`}
+                >
+                  {fmtPrice(activePool.price)}
+                </span>
+                <span
+                  className={`inline-flex rounded-md px-1.5 py-0.5 text-[12px] leading-none font-semibold tabular ${
+                    up ? 'bg-up/12 text-up' : 'bg-down/12 text-down'
+                  }`}
+                >
+                  {fmtChange(activePool.change)}
+                </span>
               </div>
 
-              {/* Desktop Key Stats (airy MEXC horizontal spacing, zero overlap with FlowBar) */}
+              {/* Desktop Key Stats */}
               <dl className="hidden items-center gap-6 lg:flex xl:gap-8">
                 {[
                   { k: 'Liquidity', v: activePool.liq, cls: '' },
-                  { k: 'Market Cap', v: activePool.mcap, cls: '' },
-                  { k: '24H Volume', v: activePool.vol, cls: '' },
-                  { k: 'Pool Age', v: activePool.age, cls: 'hidden xl:block' },
+                  { k: 'MCap', v: activePool.mcap, cls: '' },
+                  { k: '24H Vol', v: activePool.vol, cls: '' },
+                  { k: 'Age', v: activePool.age, cls: 'hidden xl:block' },
                 ].map((stat) => (
                   <div key={stat.k} className={stat.cls}>
-                    <dt className="text-[11.5px] leading-tight font-normal text-[var(--t-muted)] whitespace-nowrap">
+                    <dt className="text-[11px] leading-tight font-normal text-[var(--t-muted)] whitespace-nowrap">
                       {stat.k}
                     </dt>
-                    <dd className="mt-1 font-mono text-[13px] leading-tight font-medium text-ink whitespace-nowrap tabular">
+                    <dd className="mt-0.5 text-[13.5px] leading-tight font-semibold tracking-[-0.01em] text-ink whitespace-nowrap tabular">
                       {stat.v}
                     </dd>
                   </div>
@@ -838,10 +854,10 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Trade ${activePool.symbol} live on ${activePool.dex}`}
-                className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
+                className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-[12px] font-medium text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
               >
                 <span>{activePool.dex}</span>
-                <ArrowUpRight className="h-3 w-3 opacity-70" />
+                <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
               </a>
               <button
                 type="button"
@@ -864,6 +880,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               className="flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
             >
             {/* Primary MEXC underline tab bar */}
+            <LayoutGroup id="terminal-view-tabs">
             <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-line px-3.5">
               <div className="flex h-full items-stretch gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {leftTabs.map((tabItem) => {
@@ -873,37 +890,37 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                       key={tabItem.id}
                       type="button"
                       onClick={() => setView(tabItem.id)}
-                      className={`relative flex shrink-0 items-center text-[12.5px] whitespace-nowrap transition-colors duration-150 ${
-                        active ? 'font-semibold text-ink' : 'font-medium text-[var(--t-muted)] hover:text-ink'
+                      className={`relative flex shrink-0 items-center text-[13.5px] tracking-[-0.015em] whitespace-nowrap transition-colors duration-150 ${
+                        active ? 'font-bold text-ink' : 'font-medium text-[var(--t-muted)] hover:text-ink'
                       }`}
                     >
                       {tabItem.label}
                       {active && (
-                        <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink" />
+                        <motion.span
+                          layoutId="terminal-view-tab-line"
+                          transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-ink"
+                        />
                       )}
                     </button>
                   )
                 })}
               </div>
 
-              <div className="flex shrink-0 items-center gap-2.5">
-                {view === 'chart' && (
-                  <span className="hidden font-mono text-[10px] text-[var(--t-muted)] 2xl:inline">
-                    Drag to pan · Scroll to zoom
-                  </span>
-                )}
+              <div className="flex shrink-0 items-center gap-2">
                 <span
-                  className={`hidden items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium sm:inline-flex ${
+                  className={`hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline-flex ${
                     wsConnected ? 'bg-up/10 text-up' : 'bg-wash text-mute'
                   }`}
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'animate-blink bg-up' : 'bg-faint'}`}
                   />
-                  {wsConnected ? 'WS LIVE' : 'CONNECTING'}
+                  {wsConnected ? 'Live' : 'Connecting'}
                 </span>
               </div>
             </div>
+            </LayoutGroup>
 
               {/* Chart Sub-Toolbar: Timeframes, Price/MCap, P&L Overlay */}
               {view === 'chart' && (
@@ -917,10 +934,10 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                             key={t}
                             type="button"
                             onClick={() => setTf(t)}
-                            className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition-colors duration-150 ${
+                            className={`rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150 tabular ${
                               activeTf
                                 ? 'bg-[var(--t-well-alt)] font-semibold text-ink'
-                                : 'text-[var(--t-muted)] hover:bg-[var(--t-hover)] hover:text-ink'
+                                : 'font-normal text-[var(--t-muted)] hover:bg-[var(--t-hover)] hover:text-ink'
                             }`}
                           >
                             {t}
@@ -944,10 +961,10 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                           disabled={m.disabled}
                           title={m.disabled ? 'Market cap unavailable for this pool' : `Chart by ${m.label}`}
                           onClick={() => setMetric(m.id)}
-                          className={`rounded-[6px] px-2 py-0.5 text-[10.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
+                          className={`rounded-[6px] px-2 py-0.5 text-[11.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-35 ${
                             effectiveMetric === m.id
                               ? 'bg-paper font-semibold text-ink shadow-xs'
-                              : 'text-[var(--t-muted)] hover:text-ink'
+                              : 'font-normal text-[var(--t-muted)] hover:text-ink'
                           }`}
                         >
                           {m.label}
@@ -962,7 +979,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                       onClick={() => setShowBotMarkers((v) => !v)}
                       aria-pressed={showBotMarkers}
                       title={showBotMarkers ? 'Hide bot trade markers on chart' : 'Show bot trade markers on chart'}
-                      className={`inline-flex h-6 items-center gap-1 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
+                      className={`inline-flex h-6 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-medium transition-colors duration-150 ${
                         showBotMarkers
                           ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
                           : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
@@ -971,7 +988,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                       <Bot className="h-3 w-3" />
                       <span>Bots</span>
                       {poolBotFills.length > 0 && (
-                        <span className="rounded bg-[var(--t-well-alt)] px-1 font-mono text-[9.5px] text-up tabular">
+                        <span className="rounded bg-[var(--t-well-alt)] px-1 text-[10px] font-semibold text-up tabular">
                           {poolBotFills.length}
                         </span>
                       )}
@@ -983,7 +1000,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                       aria-pressed={showPnlOverlay}
                       aria-label={showPnlOverlay ? 'Hide P&L overlay on chart' : 'Show P&L overlay on chart'}
                       title={showPnlOverlay ? 'Hide P&L on chart' : 'Show P&L on chart'}
-                      className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 font-mono text-[10.5px] font-medium transition-colors duration-150 ${
+                      className={`inline-flex h-6 items-center gap-1.5 rounded-lg border px-2 text-[11.5px] font-medium transition-colors duration-150 ${
                         showPnlOverlay
                           ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
                           : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
@@ -1004,6 +1021,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               )}
 
               {/* Active Left View Body */}
+              <div key={view} className="animate-wallet-fade flex flex-1 flex-col">
               {view === 'chart' ? (
                 <>
                   <div className="relative flex-1">
@@ -1057,6 +1075,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} dark={dark} />
                 </div>
               )}
+              </div>
             </section>
 
             {/* Axiom-style bottom drag-resize handle between Chart and Transactions */}
@@ -1113,6 +1132,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
           <div className="flex min-w-0 flex-col gap-[5px] lg:sticky lg:top-[64px]">
             {isDesktop && (
               <aside
+                ref={desktopTradeAsideRef}
                 className="min-w-0 overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper"
               >
                 <TradePanel
@@ -1150,7 +1170,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 setTradeCommand(null)
                 setMobileTradeSheet('buy')
               }}
-              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15px] font-semibold tracking-[-0.01em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15.5px] font-bold tracking-[-0.015em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
             >
               Buy
             </button>
@@ -1160,7 +1180,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 setTradeCommand(null)
                 setMobileTradeSheet('sell')
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15px] font-semibold tracking-[-0.01em] text-white shadow-xs transition-transform active:scale-[0.98]"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15.5px] font-bold tracking-[-0.015em] text-white shadow-xs transition-transform active:scale-[0.98]"
             >
               <span>Sell</span>
               {livePosition && (

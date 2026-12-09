@@ -421,7 +421,7 @@ function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
   const reduced = useReducedMotion()
-  const { user, updateAvatar, regenerateRecoveryCode, logout } = useAuth()
+  const { user, initializing, updateAvatar, regenerateRecoveryCode, logout } = useAuth()
   const { portfolio } = useMarket()
   const [walletOpen, setWalletOpen] = useState(false)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
@@ -806,6 +806,13 @@ function AppShell() {
         dark={darkTerminalActive}
         anchorRef={walletBtnRef}
         onClose={() => setWalletOpen(false)}
+        onTrade={() => {
+          if (isTerminal) {
+            window.dispatchEvent(new CustomEvent('trenchfun:open-trade'))
+          } else {
+            handleNavigate('terminal')
+          }
+        }}
         onSelectSymbol={handleTrade}
         onOpenLevels={() => handleNavigate('levels')}
       />
@@ -880,7 +887,18 @@ function AppShell() {
                   element={<Agents onNavigate={handleNavigate} onChallenge={handleTrade} />}
                 />
                 <Route path="/leaderboard" element={<Leaderboard />} />
-                <Route path="/levels" element={<Levels onNavigate={handleNavigate} />} />
+                <Route
+                  path="/levels"
+                  element={
+                    user ? (
+                      <Levels onNavigate={handleNavigate} />
+                    ) : initializing ? (
+                      <RouteFallback dark={false} />
+                    ) : (
+                      <Navigate to="/login" state={{ from: '/levels' }} replace />
+                    )
+                  }
+                />
                 <Route path="/login" element={<AuthPage key="auth-page" mode="login" />} />
                 <Route path="/signup" element={<AuthPage key="auth-page" mode="signup" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

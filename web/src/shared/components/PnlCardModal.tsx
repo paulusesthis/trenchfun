@@ -183,7 +183,7 @@ async function renderPnlCardCanvas(
   // 5. Generous gap -> Token row: circular avatar + SYMBOL + single Paper SOL pill
   const tokenY = 232
   const avatarR = 21
-  const tokenImg = tokenLogoUrl ? await loadImage(tokenLogoUrl, 'anonymous') : null
+  const tokenImg = tokenLogoUrl ? await loadImage(tokenLogoUrl, 'anonymous', 900) : null
   if (tokenImg) {
     ctx.save()
     ctx.beginPath()
@@ -325,12 +325,27 @@ export function PnlCardModal({
 }) {
   const [downloaded, setDownloaded] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [preparing, setPreparing] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   const preparedRef = useRef<{ tradeId: string; blob: Blob; file: File; filename: string } | null>(null)
+  const downloadedTimerRef = useRef<number | null>(null)
+
+  const clearDownloadedTimer = () => {
+    if (downloadedTimerRef.current !== null) {
+      window.clearTimeout(downloadedTimerRef.current)
+      downloadedTimerRef.current = null
+    }
+  }
 
   useEffect(() => {
+    return () => clearDownloadedTimer()
+  }, [])
+
+  useEffect(() => {
+    clearDownloadedTimer()
     if (!trade) {
       preparedRef.current = null
+      setPreparing(false)
       return
     }
     setDownloaded(false)
@@ -389,20 +404,42 @@ export function PnlCardModal({
   const resolvedLogo = !logoFailed ? trade?.imageUrl ?? tokenLogoUrl ?? null : null
   const linkHost = useMemo(() => getTrenchFunLink(), [])
 
+  const isMobile = useMemo(
+    () =>
+      typeof navigator !== 'undefined' &&
+      (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+        (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches)),
+    [],
+  )
+
   // Pre-render PNG file as soon as the modal opens so mobile iOS/Android navigator.share()
   // fires synchronously inside the user's tap gesture without dropping user activation.
   useEffect(() => {
     if (!showModal || !trade) return
     let cancelled = false
-    void renderPnlCardExport(trade, art, resolvedLogo).then((exported) => {
-      if (!cancelled && exported) {
-        preparedRef.current = { tradeId: trade.id, ...exported }
-      }
-    })
+    setPreparing(true)
+    void renderPnlCardExport(trade, art, resolvedLogo)
+      .then((exported) => {
+        if (!cancelled && exported) {
+          preparedRef.current = { tradeId: trade.id, ...exported }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPreparing(false)
+      })
     return () => {
       cancelled = true
     }
   }, [showModal, trade, art, resolvedLogo])
+
+  const flashDownloaded = () => {
+    clearDownloadedTimer()
+    setDownloaded(true)
+    downloadedTimerRef.current = window.setTimeout(() => {
+      setDownloaded(false)
+      downloadedTimerRef.current = null
+    }, 1800)
+  }
 
   const handleDownload = async () => {
     if (!trade || busy) return
@@ -416,11 +453,6 @@ export function PnlCardModal({
       if (!prepared) return
       preparedRef.current = { tradeId: trade.id, ...prepared }
 
-      const isMobile =
-        typeof navigator !== 'undefined' &&
-        (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-          (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches))
-
       const canNativeShareFile =
         isMobile &&
         typeof navigator !== 'undefined' &&
@@ -432,8 +464,7 @@ export function PnlCardModal({
         try {
           // Pass only { files } so iOS Safari's native sheet includes "Save Image"
           await navigator.share({ files: [prepared.file] })
-          setDownloaded(true)
-          window.setTimeout(() => setDownloaded(false), 1800)
+          flashDownloaded()
           return
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') {
@@ -444,8 +475,7 @@ export function PnlCardModal({
       }
 
       triggerBlobDownload(prepared.blob, prepared.filename)
-      setDownloaded(true)
-      window.setTimeout(() => setDownloaded(false), 1800)
+      flashDownloaded()
     } finally {
       setBusy(false)
     }
@@ -577,7 +607,7 @@ export function PnlCardModal({
               <div className="mt-3">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || (isMobile && preparing)}
                   onClick={() => void handleDownload()}
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold whitespace-nowrap text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
                 >
@@ -585,6 +615,11 @@ export function PnlCardModal({
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       <span>Saving...</span>
+                    </>
+                  ) : isMobile && preparing ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Preparing...</span>
                     </>
                   ) : downloaded ? (
                     <>

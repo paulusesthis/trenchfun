@@ -68,38 +68,38 @@ export function AgentsInPool({
         </div>
       )}
       {holders.length === 0 ? (
-        <div className="flex items-center justify-between gap-3 px-4 py-4 text-[11.5px] leading-relaxed text-mute">
+        <div className="flex items-center justify-between gap-3 px-4 py-4 text-[12.5px] leading-relaxed font-normal text-mute">
           <span>
             {recentNote ? (
               <>
                 <span className="font-semibold text-ink">{recentNote.action}:</span> {recentNote.why}
               </>
             ) : (
-              <>No autonomous bot holds {pool.symbol} yet. Quant, Degen &amp; Whale are scanning live flow.</>
+              <>No bots holding {pool.symbol} right now.</>
             )}
           </span>
           {embedded && onOpenAgents && (
             <button
               type="button"
               onClick={onOpenAgents}
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--t-border)] px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-ink"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--t-border)] px-2.5 py-1 text-[12px] font-medium text-ink transition-colors hover:border-ink"
             >
-              All agents <ArrowUpRight className="h-3 w-3" />
+              All agents <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       ) : (
         <ul>
           {holders.map(({ agent, pos }) => (
-            <li key={agent.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-              <AgentLogo id={agent.id} className="h-7 w-7 shrink-0" />
+            <li key={agent.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+              <AgentLogo id={agent.id} className="h-8 w-8 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-medium">{agent.name}</div>
-                <div className="font-mono text-[10px] text-mute tabular">
-                  {pos.sizeSol.toFixed(1)} SOL · in at {fmtPrice(pos.entryPrice)}
+                <div className="truncate text-[13.5px] font-bold tracking-[-0.015em]">{agent.name}</div>
+                <div className="mt-0.5 text-[11.5px] font-normal text-mute tabular">
+                  {pos.sizeSol.toFixed(1)} SOL · {fmtPrice(pos.entryPrice)}
                 </div>
               </div>
-              <span className={`font-mono text-xs font-medium tabular ${pos.pnlPct >= 0 ? 'text-up' : 'text-down'}`}>
+              <span className={`text-[13px] font-semibold tabular ${pos.pnlPct >= 0 ? 'text-up' : 'text-down'}`}>
                 {pos.pnlPct >= 0 ? '+' : ''}
                 {pos.pnlPct.toFixed(1)}%
               </span>
