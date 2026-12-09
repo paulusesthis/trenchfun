@@ -14,7 +14,24 @@ import {
   searchSolanaPools,
   type LivePool,
 } from './coingecko.js'
-import { executePaperTrade, getPortfolio, resetPortfolio, restorePortfolio } from './portfolio.js'
+import {
+  ensurePortfolioLoaded,
+  executePaperTrade,
+  flushPortfolioWrite,
+  migratePortfolioSession,
+  resetPortfolio,
+} from './portfolio.js'
+import {
+  initAuth,
+  loginUser,
+  signupUser,
+  updateUserAvatar,
+  userSessionId,
+  verifyAuthToken,
+  verifyAuthTokenStrict,
+  type PublicUser,
+} from './auth.js'
+import { isDbConfigured, isDbReady } from './db.js'
 import { buildSessionCoachSummary } from './autopsy.js'
 import { AutonomousAgentsEngine } from './agentsEngine.js'
 import {
@@ -37,6 +54,7 @@ const wsHub = new CoinGeckoWsHub(httpServer, 0, (poolAddress, trade) => {
   agentsEngine.onLiveTrade(poolAddress, trade)
 })
 agentsEngine.start()
+void initAuth()
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
@@ -48,7 +66,7 @@ app.set('trust proxy', 1)
 app.use(
   cors({
     origin: allowedOrigins.length > 0 ? allowedOrigins : true,
-    allowedHeaders: ['Content-Type', 'X-Trench-Session'],
+    allowedHeaders: ['Content-Type', 'X-Trench-Session', 'Authorization'],
   }),
 )
 app.use(express.json({ limit: '128kb' }))
@@ -128,9 +146,27 @@ const tradeRateLimit = createRateLimiter({
   message: 'Too many paper trades in a minute. Please pause briefly and try again.',
 })
 
-function getSessionId(req: express.Request): string | undefined {
+const authRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 20,
+  message: 'Too many auth attempts. Please wait a moment and try again.',
+})
+
+function getAuthUser(req: express.Request): PublicUser | null {
+  const auth = req.header('authorization')
+  if (!auth || !auth.toLowerCase().startsWith('bearer ')) return null
+  return verifyAuthToken(auth.slice(7).trim())
+}
+
+function getGuestSessionId(req: express.Request): string | undefined {
   const header = req.header('x-trench-session')
   return header ? header.trim() : undefined
+}
+
+function getSessionId(req: express.Request): string | undefined {
+  const user = getAuthUser(req)
+  if (user) return userSessionId(user.id)
+  return getGuestSessionId(req)
 }
 
 async function findPool(poolAddressOrQuery: string): Promise<LivePool | undefined> {
@@ -162,8 +198,84 @@ app.get('/api/health', (_req, res) => {
     wsUpstreamConnected: wsHub.isUpstreamConnected(),
     nvidiaConfigured: isNvidiaConfigured(),
     nvidiaModel: getNvidiaModel(),
+    dbConfigured: isDbConfigured(),
+    dbConnected: isDbReady(),
     timestamp: Date.now(),
   })
+})
+
+app.post('/api/auth/signup', authRateLimit, async (req, res) => {
+  try {
+    const { username, password, avatar } = req.body ?? {}
+    const result = await signupUser(username, password, avatar)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    await migratePortfolioSession(getGuestSessionId(req), userSessionId(result.user.id))
+    res.status(201).json({ ok: true, user: result.user, token: result.token })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Signup failed' })
+  }
+})
+
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
+  try {
+    const { username, password } = req.body ?? {}
+    const result = await loginUser(username, password)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    res.json({ ok: true, user: result.user, token: result.token })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Login failed' })
+  }
+})
+
+app.get('/api/auth/me', async (req, res) => {
+  const auth = req.header('authorization')
+  const token = auth && auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : null
+  const verified = await verifyAuthTokenStrict(token)
+  if (verified.status === 'unavailable') {
+    res.status(503).json({ ok: false, error: 'Database temporarily unavailable. Please retry.' })
+    return
+  }
+  if (verified.status === 'unauthorized') {
+    res.status(401).json({ ok: false, error: 'Not authenticated' })
+    return
+  }
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ ok: true, user: verified.user })
+})
+
+app.patch('/api/auth/profile', authRateLimit, async (req, res) => {
+  try {
+    const auth = req.header('authorization')
+    const token = auth && auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : null
+    const verified = await verifyAuthTokenStrict(token)
+    if (verified.status === 'unavailable') {
+      res.status(503).json({ ok: false, error: 'Database temporarily unavailable. Please retry.' })
+      return
+    }
+    if (verified.status === 'unauthorized') {
+      res.status(401).json({ ok: false, error: 'Not authenticated' })
+      return
+    }
+    const { avatar } = req.body ?? {}
+    const result = await updateUserAvatar(verified.user.id, avatar)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    res.json({ ok: true, user: result.user })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Profile update failed' })
+  }
+})
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.json({ ok: true })
 })
 
 app.get('/api/sol-price', async (_req, res) => {
@@ -268,8 +380,11 @@ app.get('/api/tokens/:tokenAddress/holders', async (req, res) => {
 })
 
 async function buildEnrichedPortfolio(sessionId?: string) {
-  const portfolio = getPortfolio(sessionId)
-  const [sol, arenas] = await Promise.all([getSolPrice(), getArenas().catch(() => null)])
+  const [portfolio, sol, arenas] = await Promise.all([
+    ensurePortfolioLoaded(sessionId),
+    getSolPrice(),
+    getArenas().catch(() => null),
+  ])
   const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
 
   // Fetch live prices & logos for any custom CA positions or recent history not in the 3 arena lists
@@ -354,25 +469,14 @@ app.get('/api/portfolio', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.json(data)
   } catch (err) {
-    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load portfolio' })
-  }
-})
-
-app.post('/api/portfolio/restore', async (req, res) => {
-  try {
-    const sessionId = getSessionId(req)
-    restorePortfolio(req.body, sessionId)
-    const data = await buildEnrichedPortfolio(sessionId)
-    res.json(data)
-  } catch (err) {
-    res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to restore portfolio' })
+    res.status(503).json({ error: err instanceof Error ? err.message : 'Failed to load portfolio' })
   }
 })
 
 app.get('/api/agents', async (req, res) => {
   try {
     const snap = agentsEngine.getSnapshot()
-    const portfolio = getPortfolio(getSessionId(req))
+    const portfolio = await ensurePortfolioLoaded(getSessionId(req))
     const [sol, arenas] = await Promise.all([getSolPrice().catch(() => ({ usd: 80 })), getArenas().catch(() => null)])
     const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
 
@@ -393,10 +497,11 @@ app.get('/api/agents', async (req, res) => {
     const userWinRate =
       closedSells.length > 0 ? Math.round((userWins / closedSells.length) * 100) : 0
 
+    const authUser = getAuthUser(req)
     const leaderboard = [
       {
         id: 'you' as const,
-        name: 'You (Paper Trader)',
+        name: authUser ? `@${authUser.username}` : 'You (Paper Trader)',
         isUser: true,
         pnlSol: userPnlSol,
         equitySol: userEquity,
@@ -467,7 +572,7 @@ type CachedPoolTelemetry = {
 const coachTelemetryCache = new Map<string, CachedPoolTelemetry>()
 
 async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
-  const portfolio = getPortfolio(sessionId)
+  const portfolio = await ensurePortfolioLoaded(sessionId)
   const cacheKey = pool.poolAddress.toLowerCase()
   const now = Date.now()
   let cached = coachTelemetryCache.get(cacheKey)
@@ -741,6 +846,8 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       res.status(404).json({ ok: false, error: 'No active Solana pool found for that contract address.' })
       return
     }
+    const sessionId = getSessionId(req)
+    await ensurePortfolioLoaded(sessionId)
     const sol = await getSolPrice()
     const result = executePaperTrade({
       pool,
@@ -748,7 +855,7 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       amountSol: Number(amountSol),
       slippagePct: Number(slippagePct) || 5,
       solPriceUsd: sol.usd,
-      sessionId: getSessionId(req),
+      sessionId,
     })
 
     if (result.ok && 'autopsy' in result && result.autopsy && result.closedTrade) {
@@ -766,15 +873,25 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       result.closedTrade.autopsy = enriched
     }
 
+    if (result.ok) {
+      await flushPortfolioWrite(sessionId)
+    }
+
     res.status(result.ok ? 200 : 400).json(result)
   } catch (err) {
-    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Trade failed' })
+    res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Trade failed' })
   }
 })
 
-app.post('/api/portfolio/reset', (req, res) => {
-  const portfolio = resetPortfolio(getSessionId(req))
-  res.json({ ok: true, portfolio })
+app.post('/api/portfolio/reset', async (req, res) => {
+  try {
+    const sessionId = getSessionId(req)
+    const portfolio = resetPortfolio(sessionId)
+    await flushPortfolioWrite(sessionId)
+    res.json({ ok: true, portfolio })
+  } catch (err) {
+    res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Reset failed' })
+  }
 })
 
 httpServer.listen(PORT, '0.0.0.0', () => {

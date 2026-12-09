@@ -139,9 +139,11 @@ export function TradePanel({
       : impact > 2
         ? { text: 'text-caution', dot: 'bg-warn' }
         : { text: 'text-up', dot: 'bg-up' }
-  const maxBuySol = portfolio?.balanceSol ?? 100
+  const portfolioReady = portfolio !== null
+  const maxBuySol = portfolio?.balanceSol ?? 0
   const maxSellTokens = position?.tokens ?? 0
-  const overBalance = isBuy ? sol > maxBuySol + 0.0001 : position ? sellTokens > position.tokens * 1.0005 : false
+  const overBalance =
+    portfolioReady && (isBuy ? sol > maxBuySol + 0.0001 : position ? sellTokens > position.tokens * 1.0005 : false)
 
   const applyBuyPreset = useCallback((val: number) => {
     setOrderEdited(true)
@@ -346,7 +348,7 @@ export function TradePanel({
             {isBuy ? (
               <>
                 <SolanaOfficialIcon gradId={`${solGradId}-bal`} size="xs" />
-                <span>{maxBuySol.toFixed(2)}</span>
+                <span>{portfolioReady ? maxBuySol.toFixed(2) : '--'}</span>
               </>
             ) : (
               <span className="max-w-[120px] truncate">

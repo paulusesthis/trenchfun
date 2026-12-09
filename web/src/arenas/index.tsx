@@ -40,6 +40,11 @@ export default function Arenas(props: Props) {
   const [remoteRows, setRemoteRows] = useState<LivePool[]>([])
   const [searchingRemote, setSearchingRemote] = useState(false)
   const poolsRef = useRef<HTMLDivElement>(null)
+  const cardRefs = useRef<Record<ArenaId, HTMLDivElement | null>>({
+    fresh: null,
+    longtail: null,
+    rwa: null,
+  })
 
   // When arriving from a specific landing-page market card, auto-scroll straight to its coin list
   useEffect(() => {
@@ -49,6 +54,15 @@ export default function Arenas(props: Props) {
     }, 120)
     return () => window.clearTimeout(timer)
   }, [scrollToPools, initialArena])
+
+  const focusArenaCard = (id: ArenaId) => {
+    startTransition(() => setArena(id))
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+      window.requestAnimationFrame(() => {
+        cardRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    }
+  }
 
   const selectArena = (id: ArenaId) => {
     startTransition(() => setArena(id))
@@ -152,17 +166,20 @@ export default function Arenas(props: Props) {
             return (
               <div
                 key={a.id}
+                ref={(el) => {
+                  cardRefs.current[a.id] = el
+                }}
                 role="button"
                 tabIndex={0}
-                onClick={() => startTransition(() => setArena(a.id))}
+                onClick={() => focusArenaCard(a.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    startTransition(() => setArena(a.id))
+                    focusArenaCard(a.id)
                   }
                 }}
                 aria-pressed={on}
-                className={`group flex cursor-pointer flex-col rounded-2xl border bg-paper p-5 text-left transition-[border-color,box-shadow] duration-150 ease-out ${
+                className={`group flex scroll-mt-20 cursor-pointer flex-col rounded-2xl border bg-paper p-5 text-left transition-[border-color,box-shadow] duration-150 ease-out ${
                   on
                     ? 'border-ink shadow-[0_14px_34px_-16px_rgba(0,0,0,0.16)]'
                     : 'border-line shadow-[0_2px_10px_-6px_rgba(0,0,0,0.05)] hover:border-ink/35'

@@ -364,6 +364,63 @@ html.theme-switching *::after {
   will-change: transform, opacity, top;
 }
 
+/* Smooth self-running kinetic assembly + sheen loop for the Auth page TF mark (non-glitch) */
+@keyframes tf-auth-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
+}
+
+@keyframes tf-auth-top {
+  0%, 14%, 56%, 100% { transform: translate3d(0, 0, 0); }
+  30%, 38% { transform: translate3d(-1.3px, -0.7px, 0); }
+}
+
+@keyframes tf-auth-stem {
+  0%, 16%, 58%, 100% { transform: translate3d(0, 0, 0); }
+  32%, 40% { transform: translate3d(-0.35px, 1.45px, 0); }
+}
+
+@keyframes tf-auth-fbar {
+  0%, 12%, 58%, 100% {
+    transform: translate3d(0, 0, 0);
+    fill: #0ecb81;
+    filter: drop-shadow(0 0 0 rgba(20, 241, 149, 0));
+  }
+  30%, 40% {
+    transform: translate3d(2.4px, 0, 0);
+    fill: #14f195;
+    filter: drop-shadow(0 0 3px rgba(20, 241, 149, 0.7));
+  }
+}
+
+@keyframes tf-auth-sheen {
+  0%, 54% { transform: translate3d(-18px, 0, 0); opacity: 0; }
+  60% { opacity: 1; }
+  84% { transform: translate3d(28px, 0, 0); opacity: 1; }
+  88%, 100% { transform: translate3d(28px, 0, 0); opacity: 0; }
+}
+
+.tf-auth-float {
+  animation: tf-auth-float 3s ease-in-out infinite;
+  will-change: transform;
+}
+.tf-auth-top {
+  animation: tf-auth-top 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+.tf-auth-stem {
+  animation: tf-auth-stem 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+.tf-auth-fbar {
+  animation: tf-auth-fbar 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, filter;
+}
+.tf-auth-sheen {
+  animation: tf-auth-sheen 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ticker,
   .animate-blink,
@@ -378,7 +435,12 @@ html.theme-switching *::after {
   .tf-slice-bot,
   .tf-chroma-red,
   .tf-chroma-green,
-  .tf-tear-line {
+  .tf-tear-line,
+  .tf-auth-float,
+  .tf-auth-top,
+  .tf-auth-stem,
+  .tf-auth-fbar,
+  .tf-auth-sheen {
     animation: none;
   }
 }

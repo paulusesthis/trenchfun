@@ -294,25 +294,73 @@ export type CoachChatResponse = {
     | { label: string; kind: 'open_agents' }
 }
 
+export type AuthUser = {
+  id: string
+  username: string
+  avatar: string
+  createdAt: string
+}
+
+export type AuthResponse = {
+  ok: true
+  user: AuthUser
+  token: string
+}
+
 const RAW_API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || ''
 export const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '')
 
-const SESSION_ID_KEY = 'trenchfun:session_id_v1'
+const SESSION_ID_KEY = 'trenchfun:guest_session_v1'
+const AUTH_TOKEN_KEY = 'trenchfun:auth_token_v1'
 
+export function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const t = window.localStorage.getItem(AUTH_TOKEN_KEY)
+    return t && t.trim() ? t.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (token && token.trim()) {
+      window.localStorage.setItem(AUTH_TOKEN_KEY, token.trim())
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Tab-scoped guest session ID (resets when browser session closes; permanent progress requires an account). */
 export function getSessionId(): string {
   if (typeof window === 'undefined') return 'default'
   try {
-    let id = window.localStorage.getItem(SESSION_ID_KEY)
+    let id = window.sessionStorage.getItem(SESSION_ID_KEY)
     if (!id || !/^[a-zA-Z0-9_-]{8,64}$/.test(id)) {
       id =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `tf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-      window.localStorage.setItem(SESSION_ID_KEY, id)
+      window.sessionStorage.setItem(SESSION_ID_KEY, id)
     }
     return id
   } catch {
     return 'default'
+  }
+}
+
+/** Rotates the guest session ID (called after signup migration or logout so old guest state is never reused). */
+export function resetGuestSessionId(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(SESSION_ID_KEY)
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -324,6 +372,10 @@ export function apiUrl(path: string): string {
 function withSessionHeaders(headers?: HeadersInit): Headers {
   const merged = new Headers(headers)
   merged.set('X-Trench-Session', getSessionId())
+  const token = getAuthToken()
+  if (token && !merged.has('Authorization')) {
+    merged.set('Authorization', `Bearer ${token}`)
+  }
   return merged
 }
 
@@ -538,16 +590,62 @@ export const trenchApi = {
     )
     return (await res.json()) as TradeResult
   },
-  restorePortfolio: (snapshot: {
-    balanceSol: number
-    positions: PortfolioResponse['positions']
-    history: PortfolioResponse['history']
-    fills?: PortfolioResponse['fills']
-  }) =>
-    apiJson<PortfolioResponse>('/api/portfolio/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
-    }),
   resetPortfolio: () => apiJson<{ ok: boolean }>('/api/portfolio/reset', { method: 'POST' }),
+  signup: async (username: string, password: string, avatar?: string): Promise<AuthResponse> => {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/auth/signup'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, avatar }),
+      },
+      15_000,
+    )
+    const body = (await res.json().catch(() => ({}))) as Partial<AuthResponse> & { error?: string }
+    if (!res.ok || !body.ok || !body.user || !body.token) {
+      throw new Error(body.error || 'Could not create your account.')
+    }
+    return body as AuthResponse
+  },
+  updateAvatar: async (avatar: string): Promise<AuthUser> => {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/auth/profile'),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ avatar }),
+      },
+      12_000,
+    )
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; user?: AuthUser; error?: string }
+    if (!res.ok || !body.ok || !body.user) {
+      throw new Error(body.error || 'Could not update your avatar.')
+    }
+    return body.user
+  },
+  login: async (username: string, password: string): Promise<AuthResponse> => {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/auth/login'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      },
+      15_000,
+    )
+    const body = (await res.json().catch(() => ({}))) as Partial<AuthResponse> & { error?: string }
+    if (!res.ok || !body.ok || !body.user || !body.token) {
+      throw new Error(body.error || 'Invalid username or password.')
+    }
+    return body as AuthResponse
+  },
+  getMe: async (): Promise<{ user: AuthUser | null; unauthorized: boolean }> => {
+    const res = await fetchWithTimeout(apiUrl('/api/auth/me'), undefined, 10_000)
+    if (res.status === 401) return { user: null, unauthorized: true }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const body = (await res.json()) as { ok?: boolean; user?: AuthUser }
+    return { user: body.user ?? null, unauthorized: false }
+  },
+  logout: () =>
+    fetchWithTimeout(apiUrl('/api/auth/logout'), { method: 'POST' }, 8_000).catch(() => undefined),
 }

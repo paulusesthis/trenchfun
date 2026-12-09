@@ -38,6 +38,14 @@
     <script>
       try {
         if (
+          window.location.pathname === '/' &&
+          (window.localStorage.getItem('trenchfun:auth_token_v1') || '').trim()
+        ) {
+          var lastPool = (window.localStorage.getItem('trenchfun:last_terminal_pool_v1') || '').trim()
+          var targetPath = lastPool ? '/terminal/' + encodeURIComponent(lastPool) : '/terminal'
+          window.history.replaceState(null, '', targetPath + window.location.search + window.location.hash)
+        }
+        if (
           window.location.pathname.startsWith('/terminal') &&
           window.localStorage.getItem('trenchfun:terminal_dark_v3') === '1'
         ) {
