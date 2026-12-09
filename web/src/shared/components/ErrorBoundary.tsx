@@ -1,7 +1,7 @@
 import React from 'react'
 import { RefreshCw } from 'lucide-react'
 
-import { TrenchMark } from './Logos'
+import { AnimatedTrenchMark } from './Logos'
 
 type Props = {
   children: React.ReactNode
@@ -42,15 +42,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
         }`}
       >
         <div className="flex w-full max-w-[320px] flex-col items-center">
-          <div
-            className={`grid h-12 w-12 place-items-center rounded-2xl border ${
-              dark
-                ? 'border-white/[0.1] bg-[#12151e] text-[#f2f4f8]'
-                : 'border-line bg-wash/70 text-ink'
-            }`}
-          >
-            <TrenchMark className="h-6 w-6" />
-          </div>
+          <AnimatedTrenchMark
+            className={`h-11 w-11 ${dark ? 'text-[#f2f4f8]' : 'text-ink'}`}
+          />
 
           <h2
             className={`mt-5 text-[19px] leading-snug font-semibold tracking-[-0.02em] ${

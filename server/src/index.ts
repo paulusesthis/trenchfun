@@ -15,11 +15,12 @@ import {
   type LivePool,
 } from './coingecko.js'
 import {
+  claimLevelReward,
   ensurePortfolioLoaded,
   executePaperTrade,
   flushPortfolioWrite,
+  getLevelSnapshotForPortfolio,
   migratePortfolioSession,
-  resetPortfolio,
 } from './portfolio.js'
 import {
   initAuth,
@@ -512,22 +513,27 @@ async function buildEnrichedPortfolio(sessionId?: string) {
   const unrealizedSol = enrichedPositions.reduce((s, p) => s + p.pnlSol, 0)
   const inPositionsSol = enrichedPositions.reduce((s, p) => s + p.valueSol, 0)
   const totalEquitySol = Number((portfolio.balanceSol + inPositionsSol).toFixed(4))
+  const totalFundedSol = portfolio.totalFundedSol ?? 100
   const coachSummary = buildSessionCoachSummary({
     history: portfolio.history.filter((h) => h.side === 'sell'),
     lockedPositions: enrichedPositions.filter((p) => p.locked),
-    totalPnlSol: Number((totalEquitySol - 100).toFixed(3)),
+    totalPnlSol: Number((totalEquitySol - totalFundedSol).toFixed(3)),
   })
+  const level = getLevelSnapshotForPortfolio(portfolio)
 
   return {
     balanceSol: portfolio.balanceSol,
+    totalFundedSol,
     inPositionsSol: Number(inPositionsSol.toFixed(4)),
     unrealizedSol: Number(unrealizedSol.toFixed(3)),
     totalEquitySol,
     solPriceUsd: sol.usd,
     positions: enrichedPositions,
     history: enrichedHistory,
+    levelClaims: portfolio.levelClaims ?? [],
     fills: portfolio.fills,
     coachSummary,
+    level,
   }
 }
 
@@ -554,7 +560,8 @@ app.get('/api/agents', async (req, res) => {
       return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)
     }, 0)
     const userEquity = Number((portfolio.balanceSol + inPositionsSol).toFixed(3))
-    const userPnlSol = Number((userEquity - 100).toFixed(3))
+    const userFunded = portfolio.totalFundedSol ?? 100
+    const userPnlSol = Number((userEquity - userFunded).toFixed(3))
     const closedSells = portfolio.history.filter((h) => h.side === 'sell')
     const coach = buildSessionCoachSummary({
       history: closedSells,
@@ -951,14 +958,28 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
   }
 })
 
-app.post('/api/portfolio/reset', async (req, res) => {
+app.post('/api/levels/claim', tradeRateLimit, async (req, res) => {
   try {
     const sessionId = getSessionId(req)
-    const portfolio = resetPortfolio(sessionId)
+    await ensurePortfolioLoaded(sessionId)
+    const { level } = req.body ?? {}
+    const result = claimLevelReward(Number(level), sessionId)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
     await flushPortfolioWrite(sessionId)
-    res.json({ ok: true, portfolio })
+    const portfolio = await buildEnrichedPortfolio(sessionId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      level: result.level,
+      title: result.title,
+      rewardSol: result.rewardSol,
+      portfolio,
+    })
   } catch (err) {
-    res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Reset failed' })
+    res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Could not claim level reward' })
   }
 })
 

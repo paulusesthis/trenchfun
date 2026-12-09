@@ -4,7 +4,7 @@ import { ArrowUpRight, Bot, CandlestickChart, Layers, Trophy } from 'lucide-reac
 
 import { LogoLockup } from './Logos'
 
-export type Page = 'landing' | 'arenas' | 'terminal' | 'agents' | 'leaderboard' | 'login' | 'signup'
+export type Page = 'landing' | 'arenas' | 'terminal' | 'agents' | 'leaderboard' | 'levels' | 'login' | 'signup'
 
 const NAV_ITEMS: {
   page: Page

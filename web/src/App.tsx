@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ChevronDown, Image as ImageIcon, KeyRound, LogOut, Moon, Sun, Wallet } from 'lucide-react'
+import { Award, ChevronDown, Image as ImageIcon, KeyRound, LogOut, Moon, Sun, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import AuthPage from './auth/AuthPage'
@@ -45,11 +45,13 @@ const loadArenas = () => import('./arenas')
 const loadTerminal = () => import('./terminal')
 const loadAgents = () => import('./agents')
 const loadLeaderboard = () => import('./leaderboard')
+const loadLevels = () => import('./levels')
 
 const Arenas = lazyWithRetry(loadArenas)
 const Terminal = lazyWithRetry(loadTerminal)
 const Agents = lazyWithRetry(loadAgents)
 const Leaderboard = lazyWithRetry(loadLeaderboard)
+const Levels = lazyWithRetry(loadLevels)
 
 function RouteFallback({ dark = false }: { dark?: boolean }) {
   return (
@@ -78,6 +80,7 @@ const PAGE_ROUTES: Record<Page, string> = {
   terminal: '/terminal',
   agents: '/agents',
   leaderboard: '/leaderboard',
+  levels: '/levels',
   login: '/login',
   signup: '/signup',
 }
@@ -88,8 +91,9 @@ const PAGE_ORDER: Record<Page, number> = {
   terminal: 2,
   agents: 3,
   leaderboard: 4,
-  login: 5,
-  signup: 6,
+  levels: 5,
+  login: 6,
+  signup: 7,
 }
 
 function pageFromPath(pathname: string): Page {
@@ -97,6 +101,7 @@ function pageFromPath(pathname: string): Page {
   if (pathname.startsWith('/terminal')) return 'terminal'
   if (pathname.startsWith('/agents')) return 'agents'
   if (pathname.startsWith('/leaderboard')) return 'leaderboard'
+  if (pathname.startsWith('/levels')) return 'levels'
   if (pathname.startsWith('/login')) return 'login'
   if (pathname.startsWith('/signup')) return 'signup'
   return 'landing'
@@ -228,20 +233,26 @@ function DarkModeSwitch({
 function AccountMenuButton({
   username,
   avatarId,
+  level,
+  claimableSol = 0,
   dark,
   showDarkModeToggle = false,
   reduced = false,
   onToggleDarkMode,
+  onOpenLevels,
   onEditAvatar,
   onOpenRecovery,
   onLogout,
 }: {
   username: string
   avatarId: string
+  level?: number
+  claimableSol?: number
   dark: boolean
   showDarkModeToggle?: boolean
   reduced?: boolean
   onToggleDarkMode?: () => void
+  onOpenLevels: () => void
   onEditAvatar: () => void
   onOpenRecovery: () => void
   onLogout: () => void
@@ -314,9 +325,34 @@ function AccountMenuButton({
             type="button"
             onClick={() => {
               setOpen(false)
+              onOpenLevels()
+            }}
+            className={`mt-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
+              dark
+                ? 'text-dim hover:bg-white/[0.06] hover:text-paper'
+                : 'text-mute hover:bg-black/[0.04] hover:text-ink'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Award className="h-3.5 w-3.5" />
+              <span>Levels</span>
+            </span>
+            {claimableSol > 0 ? (
+              <span className="rounded bg-signal/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-up">
+                +{claimableSol} SOL
+              </span>
+            ) : (
+              <span className="font-mono text-[10.5px] opacity-70">Lv {level ?? 1}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
               onEditAvatar()
             }}
-            className={`mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
+            className={`mt-0.5 flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
               dark
                 ? 'text-dim hover:bg-white/[0.06] hover:text-paper'
                 : 'text-mute hover:bg-black/[0.04] hover:text-ink'
@@ -453,7 +489,8 @@ function AppShell() {
     currentPage === 'arenas' ||
     currentPage === 'terminal' ||
     currentPage === 'agents' ||
-    currentPage === 'leaderboard'
+    currentPage === 'leaderboard' ||
+    currentPage === 'levels'
   const darkTerminalActive = isTerminal && terminalDark
   const balanceText = portfolio ? portfolio.balanceSol.toFixed(2) : null
 
@@ -561,10 +598,13 @@ function AppShell() {
                   <AccountMenuButton
                     username={user.username}
                     avatarId={user.avatar}
+                    level={portfolio?.level?.currentLevel}
+                    claimableSol={portfolio?.level?.claimableSol}
                     dark={darkTerminalActive}
                     showDarkModeToggle={isTerminal}
                     reduced={Boolean(reduced)}
                     onToggleDarkMode={toggleTerminalDark}
+                    onOpenLevels={() => handleNavigate('levels')}
                     onEditAvatar={() => setAvatarPickerOpen(true)}
                     onOpenRecovery={() => setRecoveryModalOpen(true)}
                     onLogout={() => setLogoutConfirmOpen(true)}
@@ -607,7 +647,10 @@ function AppShell() {
                 <AccountMenuButton
                   username={user.username}
                   avatarId={user.avatar}
+                  level={portfolio?.level?.currentLevel}
+                  claimableSol={portfolio?.level?.claimableSol}
                   dark={false}
+                  onOpenLevels={() => handleNavigate('levels')}
                   onEditAvatar={() => setAvatarPickerOpen(true)}
                   onOpenRecovery={() => setRecoveryModalOpen(true)}
                   onLogout={() => setLogoutConfirmOpen(true)}
@@ -672,6 +715,24 @@ function AppShell() {
                   </div>
                 </button>
                 <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenu()
+                      handleNavigate('levels')
+                    }}
+                    aria-label="Trader levels"
+                    title="Trader levels"
+                    className={`grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition-colors ${
+                      (portfolio?.level?.claimableSol ?? 0) > 0
+                        ? 'border-signal/50 bg-signal/15 text-up'
+                        : darkTerminalActive
+                          ? 'border-white/[0.1] text-dim hover:text-paper'
+                          : 'border-black/[0.1] text-mute hover:text-ink'
+                    }`}
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -746,6 +807,7 @@ function AppShell() {
         anchorRef={walletBtnRef}
         onClose={() => setWalletOpen(false)}
         onSelectSymbol={handleTrade}
+        onOpenLevels={() => handleNavigate('levels')}
       />
 
       {user && (
@@ -818,6 +880,7 @@ function AppShell() {
                   element={<Agents onNavigate={handleNavigate} onChallenge={handleTrade} />}
                 />
                 <Route path="/leaderboard" element={<Leaderboard />} />
+                <Route path="/levels" element={<Levels onNavigate={handleNavigate} />} />
                 <Route path="/login" element={<AuthPage key="auth-page" mode="login" />} />
                 <Route path="/signup" element={<AuthPage key="auth-page" mode="signup" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
