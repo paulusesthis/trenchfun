@@ -33,7 +33,7 @@ export function TopNav({
   dark?: boolean
   wide?: boolean
   right?: React.ReactNode
-  mobileFooter?: React.ReactNode
+  mobileFooter?: React.ReactNode | ((closeMenu: () => void) => React.ReactNode)
 }) {
   const [open, setOpen] = useState(false)
 
@@ -229,7 +229,7 @@ export function TopNav({
 
               {mobileFooter && (
                 <div className={`mt-2.5 border-t pt-2.5 ${dark ? 'border-rule' : 'border-line'}`}>
-                  {mobileFooter}
+                  {typeof mobileFooter === 'function' ? mobileFooter(() => setOpen(false)) : mobileFooter}
                 </div>
               )}
             </motion.nav>

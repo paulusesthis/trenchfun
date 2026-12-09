@@ -37,10 +37,25 @@
     </style>
     <script>
       try {
-        if (
-          window.location.pathname === '/' &&
-          (window.localStorage.getItem('trenchfun:auth_token_v1') || '').trim()
-        ) {
+        var bootPath = window.location.pathname
+        var rawToken = (window.localStorage.getItem('trenchfun:auth_token_v1') || '').trim()
+        var hasValidToken = false
+        if (rawToken) {
+          var dot = rawToken.indexOf('.')
+          if (dot > 0) {
+            var b64 = rawToken.slice(0, dot).replace(/-/g, '+').replace(/_/g, '/')
+            while (b64.length % 4) b64 += '='
+            var payload = JSON.parse(atob(b64))
+            if (payload && typeof payload.exp === 'number' && payload.exp > Date.now()) {
+              hasValidToken = true
+            }
+          }
+          if (!hasValidToken) {
+            window.localStorage.removeItem('trenchfun:auth_token_v1')
+            window.localStorage.removeItem('trenchfun:auth_user_v1')
+          }
+        }
+        if ((bootPath === '/' || bootPath === '/login' || bootPath === '/signup') && hasValidToken) {
           var lastPool = (window.localStorage.getItem('trenchfun:last_terminal_pool_v1') || '').trim()
           var targetPath = lastPool ? '/terminal/' + encodeURIComponent(lastPool) : '/terminal'
           window.history.replaceState(null, '', targetPath + window.location.search + window.location.hash)

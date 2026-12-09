@@ -1,12 +1,13 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ChevronDown, Image as ImageIcon, LogOut, Moon, Sun, Wallet } from 'lucide-react'
+import { ChevronDown, Image as ImageIcon, KeyRound, LogOut, Moon, Sun, Wallet } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import AuthPage from './auth/AuthPage'
 import Landing from './landing'
 import { AvatarPickerModal } from './shared/components/AvatarPickerModal'
+import { RecoveryCodeModal } from './shared/components/RecoveryCodeModal'
 import { TopNav, type Page } from './shared/components/TopNav'
 import { WalletDrawer } from './shared/components/WalletDrawer'
 import { ErrorBoundary } from './shared/components/ErrorBoundary'
@@ -226,6 +227,7 @@ function AccountMenuButton({
   reduced = false,
   onToggleDarkMode,
   onEditAvatar,
+  onOpenRecovery,
   onLogout,
 }: {
   username: string
@@ -235,6 +237,7 @@ function AccountMenuButton({
   reduced?: boolean
   onToggleDarkMode?: () => void
   onEditAvatar: () => void
+  onOpenRecovery: () => void
   onLogout: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -317,6 +320,22 @@ function AccountMenuButton({
             <span>Change avatar</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              onOpenRecovery()
+            }}
+            className={`mt-0.5 flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
+              dark
+                ? 'text-dim hover:bg-white/[0.06] hover:text-paper'
+                : 'text-mute hover:bg-black/[0.04] hover:text-ink'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>Recovery code</span>
+          </button>
+
           {showDarkModeToggle && onToggleDarkMode && (
             <div
               className={`mt-0.5 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-[12.5px] font-medium ${
@@ -360,12 +379,17 @@ function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
   const reduced = useReducedMotion()
-  const { user, updateAvatar, logout } = useAuth()
+  const { user, updateAvatar, regenerateRecoveryCode, logout } = useAuth()
   const { portfolio } = useMarket()
   const [walletOpen, setWalletOpen] = useState(false)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
+  const [recoveryModalOpen, setRecoveryModalOpen] = useState(false)
   const [terminalDark, setTerminalDark] = useState<boolean>(() => readTerminalDark())
   const walletBtnRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    setWalletOpen(false)
+  }, [location.pathname])
 
   const toggleTerminalDark = () => {
     const next = !terminalDark
@@ -465,13 +489,14 @@ function AppShell() {
     >
       <ScrollToTop />
 
-      <TopNav
-        current={currentPage}
-        onNavigate={handleNavigate}
-        dark={darkTerminalActive}
-        wide={isTerminal}
-        right={
-          isAppPage ? (
+      {!isAuthPage && (
+        <TopNav
+          current={currentPage}
+          onNavigate={handleNavigate}
+          dark={darkTerminalActive}
+          wide={isTerminal}
+          right={
+            isAppPage ? (
             <div className="flex shrink-0 items-center gap-2">
               <button
                 ref={walletBtnRef}
@@ -530,6 +555,7 @@ function AppShell() {
                     reduced={Boolean(reduced)}
                     onToggleDarkMode={toggleTerminalDark}
                     onEditAvatar={() => setAvatarPickerOpen(true)}
+                    onOpenRecovery={() => setRecoveryModalOpen(true)}
                     onLogout={logout}
                   />
                 ) : (
@@ -565,13 +591,14 @@ function AppShell() {
               </div>
             </div>
           ) : (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               {user ? (
                 <AccountMenuButton
                   username={user.username}
                   avatarId={user.avatar}
                   dark={false}
                   onEditAvatar={() => setAvatarPickerOpen(true)}
+                  onOpenRecovery={() => setRecoveryModalOpen(true)}
                   onLogout={logout}
                 />
               ) : (
@@ -579,20 +606,14 @@ function AppShell() {
                   <button
                     type="button"
                     onClick={() => navigate('/login')}
-                    className={`inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
-                      currentPage === 'login'
-                        ? 'bg-black/[0.06] text-ink'
-                        : 'text-mute hover:bg-black/[0.04] hover:text-ink'
-                    }`}
+                    className="inline-flex h-7 cursor-pointer items-center rounded-[7px] px-2 text-[12px] font-medium whitespace-nowrap text-mute transition-colors duration-150 hover:bg-black/[0.04] hover:text-ink sm:h-8 sm:rounded-lg sm:px-3 sm:text-[13px]"
                   >
                     Log in
                   </button>
                   <button
                     type="button"
                     onClick={() => navigate('/signup')}
-                    className={`inline-flex h-8 cursor-pointer items-center rounded-lg px-3.5 text-[13px] font-medium whitespace-nowrap transition-opacity duration-150 hover:opacity-90 ${
-                      currentPage === 'signup' ? 'bg-ink text-paper ring-2 ring-ink/15' : 'bg-ink text-paper'
-                    }`}
+                    className="inline-flex h-7 cursor-pointer items-center rounded-[7px] bg-ink px-2.5 text-[12px] font-medium whitespace-nowrap text-paper transition-opacity duration-150 hover:opacity-90 sm:h-8 sm:rounded-lg sm:px-3.5 sm:text-[13px]"
                   >
                     Sign up
                   </button>
@@ -601,7 +622,7 @@ function AppShell() {
             </div>
           )
         }
-        mobileFooter={
+        mobileFooter={(closeMenu) => (
           <div className="space-y-2.5">
             {isTerminal && (
               <div className="flex items-center justify-between gap-3 px-2 py-1">
@@ -620,7 +641,10 @@ function AppShell() {
               <div className="flex items-center justify-between gap-2 px-2 py-1">
                 <button
                   type="button"
-                  onClick={() => setAvatarPickerOpen(true)}
+                  onClick={() => {
+                    closeMenu()
+                    setAvatarPickerOpen(true)
+                  }}
                   className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
                 >
                   <TraderAvatar
@@ -636,48 +660,74 @@ function AppShell() {
                     </div>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                    darkTerminalActive
-                      ? 'border-white/[0.1] text-dim hover:text-paper'
-                      : 'border-black/[0.1] text-mute hover:text-ink'
-                  }`}
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Log out
-                </button>
-              </div>
-            ) : (
-              !isAuthPage && (
-                <div className="grid grid-cols-2 gap-2 px-1 pt-0.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => handleNavigate('login')}
-                    className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-xl border text-xs font-medium transition-colors ${
+                    onClick={() => {
+                      closeMenu()
+                      setRecoveryModalOpen(true)
+                    }}
+                    aria-label="Recovery code"
+                    title="Recovery code"
+                    className={`grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-lg border transition-colors ${
                       darkTerminalActive
-                        ? 'border-white/[0.12] text-paper hover:bg-white/[0.05]'
-                        : 'border-black/[0.1] text-ink hover:bg-black/[0.03]'
+                        ? 'border-white/[0.1] text-dim hover:text-paper'
+                        : 'border-black/[0.1] text-mute hover:text-ink'
                     }`}
                   >
-                    Log in
+                    <KeyRound className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleNavigate('signup')}
-                    className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-xl text-xs font-semibold transition-opacity hover:opacity-90 ${
-                      darkTerminalActive ? 'bg-paper text-void' : 'bg-ink text-paper'
+                    onClick={() => {
+                      closeMenu()
+                      logout()
+                    }}
+                    className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                      darkTerminalActive
+                        ? 'border-white/[0.1] text-dim hover:text-paper'
+                        : 'border-black/[0.1] text-mute hover:text-ink'
                     }`}
                   >
-                    Sign up
+                    <LogOut className="h-3.5 w-3.5" />
+                    Log out
                   </button>
                 </div>
-              )
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 px-1 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu()
+                    handleNavigate('login')
+                  }}
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-xl border text-xs font-medium transition-colors ${
+                    darkTerminalActive
+                      ? 'border-white/[0.12] text-paper hover:bg-white/[0.05]'
+                      : 'border-black/[0.1] text-ink hover:bg-black/[0.03]'
+                  }`}
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenu()
+                    handleNavigate('signup')
+                  }}
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center rounded-xl text-xs font-semibold transition-opacity hover:opacity-90 ${
+                    darkTerminalActive ? 'bg-paper text-void' : 'bg-ink text-paper'
+                  }`}
+                >
+                  Sign up
+                </button>
+              </div>
             )}
           </div>
-        }
-      />
+        )}
+        />
+      )}
 
       <WalletDrawer
         open={walletOpen}
@@ -688,16 +738,25 @@ function AppShell() {
       />
 
       {user && (
-        <AvatarPickerModal
-          open={avatarPickerOpen}
-          username={user.username}
-          currentAvatar={user.avatar}
-          dark={darkTerminalActive}
-          onSave={async (nextAvatar) => {
-            await updateAvatar(nextAvatar)
-          }}
-          onClose={() => setAvatarPickerOpen(false)}
-        />
+        <>
+          <AvatarPickerModal
+            open={avatarPickerOpen}
+            username={user.username}
+            currentAvatar={user.avatar}
+            dark={darkTerminalActive}
+            onSave={async (nextAvatar) => {
+              await updateAvatar(nextAvatar)
+            }}
+            onClose={() => setAvatarPickerOpen(false)}
+          />
+          <RecoveryCodeModal
+            open={recoveryModalOpen}
+            username={user.username}
+            dark={darkTerminalActive}
+            onRegenerate={regenerateRecoveryCode}
+            onClose={() => setRecoveryModalOpen(false)}
+          />
+        </>
       )}
 
       <div className="overflow-x-clip">

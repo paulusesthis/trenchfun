@@ -1,10 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Check, Loader2, X } from 'lucide-react'
 
 import { TRADER_AVATARS, TraderAvatar, getTraderAvatar, resolveTraderAvatarId } from '../data/avatars'
-
-const EASE = [0.22, 1, 0.36, 1] as const
 
 export function AvatarPickerModal({
   open,
@@ -21,7 +18,6 @@ export function AvatarPickerModal({
   onSave: (avatarId: string) => Promise<void>
   onClose: () => void
 }) {
-  const reduced = useReducedMotion()
   const [selected, setSelected] = useState(() => resolveTraderAvatarId(currentAvatar))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -64,33 +60,24 @@ export function AvatarPickerModal({
     }
   }
 
+  if (!open) return null
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="avatar-picker-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0, pointerEvents: 'none' }}
-          transition={{ duration: 0.16 }}
-          onClick={() => !saving && onClose()}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="avatar-picker-title"
-        >
-          <motion.div
-            initial={reduced ? false : { opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[392px] overflow-hidden rounded-[22px] border p-5 shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
-              dark
-                ? 'border-white/[0.1] bg-[#10131a] text-paper'
-                : 'border-black/[0.08] bg-white text-ink'
-            }`}
-          >
+    <div
+      onClick={() => !saving && onClose()}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="avatar-picker-title"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`animate-modal-snap w-full max-w-[392px] overflow-hidden rounded-[22px] border p-5 shadow-[0_28px_72px_-20px_rgba(0,0,0,0.55)] ${
+          dark
+            ? 'border-white/[0.1] bg-[#10131a] text-paper'
+            : 'border-black/[0.08] bg-white text-ink'
+        }`}
+      >
             {/* Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-3">
@@ -216,9 +203,7 @@ export function AvatarPickerModal({
                 )}
               </button>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }

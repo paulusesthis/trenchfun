@@ -93,6 +93,9 @@ export async function initDb(): Promise<boolean> {
           salt TEXT NOT NULL,
           password_hash TEXT NOT NULL,
           avatar TEXT NOT NULL DEFAULT 'pilot-jade',
+          recovery_salt TEXT,
+          recovery_hash TEXT,
+          token_version INTEGER NOT NULL DEFAULT 1,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `)
@@ -101,6 +104,15 @@ export async function initDb(): Promise<boolean> {
       `)
       await p.query(`
         ALTER TABLE users ALTER COLUMN avatar SET DEFAULT 'pilot-jade';
+      `)
+      await p.query(`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_salt TEXT;
+      `)
+      await p.query(`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_hash TEXT;
+      `)
+      await p.query(`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
       `)
       await p.query(`
         CREATE TABLE IF NOT EXISTS portfolios (

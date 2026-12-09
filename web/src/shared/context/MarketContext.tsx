@@ -137,6 +137,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (refreshInFlightRef.current) return
     refreshInFlightRef.current = true
+    const reqUserId = activeUserIdRef.current
     try {
       const [arenasData, portfolioData] = await Promise.all([
         trenchApi.getArenas(),
@@ -144,8 +145,10 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       ])
       setArenas(arenasData)
       saveLocalArenas(arenasData)
-      setPortfolio(portfolioData)
-      saveAccountSnapshot(activeUserIdRef.current, portfolioData)
+      if (activeUserIdRef.current === reqUserId) {
+        setPortfolio(portfolioData)
+        saveAccountSnapshot(reqUserId, portfolioData)
+      }
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach CoinGecko API server')
@@ -181,14 +184,20 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     if (prevUid && !activeUserId) {
       clearAccountSnapshot(prevUid)
     }
-    setPortfolio(readAccountSnapshot(activeUserId))
+    const targetUid = activeUserId
+    let cancelled = false
+    setPortfolio(readAccountSnapshot(targetUid))
     void trenchApi
       .getPortfolio()
       .then((fresh) => {
+        if (cancelled || activeUserIdRef.current !== targetUid) return
         setPortfolio(fresh)
-        saveAccountSnapshot(activeUserId, fresh)
+        saveAccountSnapshot(targetUid, fresh)
       })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [activeUserId])
 
   const registerPool = useCallback((pool: LivePool) => {
