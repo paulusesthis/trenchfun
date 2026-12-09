@@ -27,7 +27,7 @@ type MarketContextValue = {
     amountSol: number
     slippagePct: number
   }) => Promise<TradeResult>
-  resetPortfolio: () => Promise<void>
+  claimLevelReward: (level: number) => Promise<{ level: number; title: string; rewardSol: number }>
   refresh: () => Promise<void>
 }
 
@@ -289,13 +289,13 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     [],
   )
 
-  const resetPortfolio = useCallback(async () => {
-    await trenchApi.resetPortfolio()
-    const updated = await trenchApi.getPortfolio().catch(() => null)
-    if (updated) {
-      setPortfolio(updated)
-      saveAccountSnapshot(activeUserIdRef.current, updated)
+  const claimLevelReward = useCallback(async (level: number) => {
+    const res = await trenchApi.claimLevelReward(level)
+    if (res.portfolio) {
+      setPortfolio(res.portfolio)
+      saveAccountSnapshot(activeUserIdRef.current, res.portfolio)
     }
+    return { level: res.level, title: res.title, rewardSol: res.rewardSol }
   }, [])
 
   const solPriceUsd = liveSolUsd || arenas?.solPriceUsd || portfolio?.solPriceUsd || 0
@@ -313,7 +313,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       registerPool,
       resolvePool,
       executeTrade,
-      resetPortfolio,
+      claimLevelReward,
       refresh,
     }),
     [
@@ -328,7 +328,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       registerPool,
       resolvePool,
       executeTrade,
-      resetPortfolio,
+      claimLevelReward,
       refresh,
     ],
   )

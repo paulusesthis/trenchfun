@@ -151,16 +151,54 @@ export type TradeFillRecord = {
   timestamp: number
 }
 
+export type TraderLevelTierSnapshot = {
+  level: number
+  title: string
+  minVolumeSol: number
+  rewardSol: number
+  tagline: string
+  unlocked: boolean
+  claimed: boolean
+  claimable: boolean
+}
+
+export type TraderLevelSnapshot = {
+  currentLevel: number
+  currentTitle: string
+  volumeSol: number
+  totalFundedSol: number
+  nextLevel: number | null
+  nextTitle: string | null
+  nextMinVolumeSol: number | null
+  nextRewardSol: number | null
+  volumeToNextSol: number
+  progressPct: number
+  claimableCount: number
+  claimableSol: number
+  tiers: TraderLevelTierSnapshot[]
+}
+
+export type LevelClaimRecord = {
+  id: string
+  level: number
+  title: string
+  rewardSol: number
+  claimedAt: string
+}
+
 export type PortfolioResponse = {
   balanceSol: number
+  totalFundedSol?: number
   inPositionsSol: number
   unrealizedSol: number
   totalEquitySol: number
   solPriceUsd: number
   positions: EnrichedPosition[]
   history: ClosedTrade[]
+  levelClaims?: LevelClaimRecord[]
   fills?: TradeFillRecord[]
   coachSummary?: SessionCoachSummary
+  level?: TraderLevelSnapshot
 }
 
 export type TradeResult = {
@@ -609,7 +647,18 @@ export const trenchApi = {
     )
     return (await res.json()) as TradeResult
   },
-  resetPortfolio: () => apiJson<{ ok: boolean }>('/api/portfolio/reset', { method: 'POST' }),
+  claimLevelReward: (level: number) =>
+    apiJson<{
+      ok: true
+      level: number
+      title: string
+      rewardSol: number
+      portfolio: PortfolioResponse
+    }>('/api/levels/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ level }),
+    }),
   signup: async (username: string, password: string, avatar?: string): Promise<AuthResponse> => {
     const res = await fetchWithTimeout(
       apiUrl('/api/auth/signup'),

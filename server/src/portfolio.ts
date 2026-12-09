@@ -5,6 +5,12 @@ import { fileURLToPath } from 'node:url'
 import type { LivePool, RiskLevel } from './coingecko.js'
 import { buildTradeAutopsy, type TradeAutopsy } from './autopsy.js'
 import { getDbPool, initDb, isDbConfigured } from './db.js'
+import {
+  STARTING_FUNDED_SOL,
+  TRADER_LEVELS,
+  buildLevelSnapshot,
+  type TraderLevelSnapshot,
+} from './levels.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = path.resolve(__dirname, '..', 'data')
@@ -68,15 +74,31 @@ export type TradeFillRecord = {
   timestamp: number // Unix seconds
 }
 
+export type LevelClaimRecord = {
+  id: string
+  level: number
+  title: string
+  rewardSol: number
+  claimedAt: string
+}
+
 type PortfolioState = {
   balanceSol: number
+  totalFundedSol: number
+  totalVolumeSol: number
+  claimedLevels: number[]
+  levelClaims: LevelClaimRecord[]
   positions: PaperPosition[]
   history: ClosedTrade[]
   fills: TradeFillRecord[]
 }
 
 const DEFAULT_STATE: PortfolioState = {
-  balanceSol: 100,
+  balanceSol: STARTING_FUNDED_SOL,
+  totalFundedSol: STARTING_FUNDED_SOL,
+  totalVolumeSol: 0,
+  claimedLevels: [1],
+  levelClaims: [],
   positions: [],
   history: [],
   fills: [],
@@ -138,7 +160,55 @@ function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
         .sort((a, b) => (Date.parse(b.closedAt) || 0) - (Date.parse(a.closedAt) || 0))
         .slice(0, 80)
     }
-    return { balanceSol: parsed.balanceSol, positions, history: mergedHistory, fills }
+    const backfilledVolume = Number(
+      mergedHistory.reduce((sum, h) => sum + (Number.isFinite(h.sizeSol) && h.sizeSol > 0 ? h.sizeSol : 0), 0).toFixed(4),
+    )
+    const totalVolumeSol =
+      typeof parsed.totalVolumeSol === 'number' && Number.isFinite(parsed.totalVolumeSol) && parsed.totalVolumeSol >= 0
+        ? Math.max(parsed.totalVolumeSol, backfilledVolume)
+        : backfilledVolume
+    const claimedLevels = Array.isArray(parsed.claimedLevels)
+      ? Array.from(new Set([1, ...parsed.claimedLevels.filter((n): n is number => typeof n === 'number' && Number.isInteger(n))]))
+      : [1]
+    const existingClaims: LevelClaimRecord[] = Array.isArray(parsed.levelClaims)
+      ? parsed.levelClaims.filter(
+          (c): c is LevelClaimRecord =>
+            Boolean(c && typeof c.id === 'string' && typeof c.level === 'number' && typeof c.rewardSol === 'number'),
+        )
+      : []
+    const claimedSet = new Set(claimedLevels)
+    const filteredClaims = existingClaims.filter((c) => claimedSet.has(c.level))
+    const recordedLevels = new Set(filteredClaims.map((c) => c.level))
+    const backfilledClaims: LevelClaimRecord[] = []
+    for (const lvl of claimedLevels) {
+      if (lvl <= 1 || recordedLevels.has(lvl)) continue
+      const tier = TRADER_LEVELS.find((t) => t.level === lvl)
+      if (!tier || tier.rewardSol <= 0) continue
+      backfilledClaims.push({
+        id: `level-claim-${tier.level}`,
+        level: tier.level,
+        title: tier.title,
+        rewardSol: tier.rewardSol,
+        claimedAt: new Date().toISOString(),
+      })
+    }
+    const levelClaims = [...backfilledClaims, ...filteredClaims].sort(
+      (a, b) => (Date.parse(b.claimedAt) || 0) - (Date.parse(a.claimedAt) || 0),
+    )
+    const totalFundedSol =
+      typeof parsed.totalFundedSol === 'number' && Number.isFinite(parsed.totalFundedSol) && parsed.totalFundedSol >= STARTING_FUNDED_SOL
+        ? parsed.totalFundedSol
+        : STARTING_FUNDED_SOL
+    return {
+      balanceSol: parsed.balanceSol,
+      totalFundedSol,
+      totalVolumeSol,
+      claimedLevels,
+      levelClaims,
+      positions,
+      history: mergedHistory,
+      fills,
+    }
   }
   return structuredClone(DEFAULT_STATE)
 }
@@ -293,13 +363,57 @@ export function getPortfolio(sessionId?: string) {
   return ensureSessionState(sessionId).state
 }
 
-export function resetPortfolio(sessionId?: string) {
-  const sid = normalizeSessionId(sessionId)
-  const fresh = structuredClone(DEFAULT_STATE)
-  cacheSessionState(sid, fresh)
-  dbLoadedSessions.add(sid)
-  saveState(sid, fresh)
-  return fresh
+export function getLevelSnapshotForPortfolio(state: PortfolioState): TraderLevelSnapshot {
+  return buildLevelSnapshot({
+    totalVolumeSol: state.totalVolumeSol,
+    claimedLevels: state.claimedLevels,
+    totalFundedSol: state.totalFundedSol,
+  })
+}
+
+export function claimLevelReward(rawLevel: number, sessionId?: string) {
+  const level = Math.floor(Number(rawLevel))
+  const tier = TRADER_LEVELS.find((t) => t.level === level)
+  if (!tier || tier.rewardSol <= 0) {
+    return { ok: false as const, status: 400, error: 'Invalid level reward.' }
+  }
+  const { sid, state } = ensureSessionState(sessionId)
+  if (state.totalVolumeSol < tier.minVolumeSol) {
+    const remaining = Number((tier.minVolumeSol - state.totalVolumeSol).toFixed(2))
+    return {
+      ok: false as const,
+      status: 400,
+      error: `Trade ${remaining} more SOL in volume to unlock Level ${tier.level}.`,
+    }
+  }
+  if (state.claimedLevels.includes(tier.level)) {
+    return { ok: false as const, status: 409, error: `Level ${tier.level} reward has already been claimed.` }
+  }
+
+  state.claimedLevels = Array.from(new Set([...state.claimedLevels, tier.level])).sort((a, b) => a - b)
+  state.balanceSol = Number((state.balanceSol + tier.rewardSol).toFixed(4))
+  state.totalFundedSol = Number((state.totalFundedSol + tier.rewardSol).toFixed(4))
+  state.levelClaims = [
+    {
+      id: `level-claim-${tier.level}-${Date.now()}`,
+      level: tier.level,
+      title: tier.title,
+      rewardSol: tier.rewardSol,
+      claimedAt: new Date().toISOString(),
+    },
+    ...(state.levelClaims ?? []).filter((c) => c.level !== tier.level),
+  ]
+  saveState(sid, state)
+
+  return {
+    ok: true as const,
+    level: tier.level,
+    title: tier.title,
+    rewardSol: tier.rewardSol,
+    balanceSol: state.balanceSol,
+    totalFundedSol: state.totalFundedSol,
+    levelSnapshot: getLevelSnapshotForPortfolio(state),
+  }
 }
 
 /** Copies a non-empty guest portfolio into a newly registered user account session and clears the guest slot. */
@@ -436,6 +550,8 @@ export function executePaperTrade(params: {
     })
     state.fills = state.fills.slice(-200)
 
+    state.totalVolumeSol = Number((state.totalVolumeSol + amountSol).toFixed(4))
+
     saveState(sid, state)
     return {
       ok: true as const,
@@ -535,6 +651,8 @@ export function executePaperTrade(params: {
     timestamp: Math.floor(Date.now() / 1000),
   })
   state.fills = state.fills.slice(-200)
+
+  state.totalVolumeSol = Number((state.totalVolumeSol + solOut).toFixed(4))
 
   saveState(sid, state)
   return {
