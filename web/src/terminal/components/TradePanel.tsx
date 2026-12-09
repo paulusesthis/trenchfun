@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ChevronDown, Loader2, Pencil, ShieldAlert, SlidersHorizontal, Wallet } from 'lucide-react'
 
@@ -53,6 +53,7 @@ export function TradePanel({
   pool,
   livePosition,
   externalCommand,
+  onCommandConsumed,
   embedded = false,
   sheetMode = false,
   initialSide = 'buy',
@@ -65,6 +66,7 @@ export function TradePanel({
   pool: LivePool
   livePosition?: EnrichedPosition
   externalCommand?: TradePanelCommand | null
+  onCommandConsumed?: (seq: number) => void
   embedded?: boolean
   sheetMode?: boolean
   initialSide?: 'buy' | 'sell'
@@ -259,9 +261,12 @@ export function TradePanel({
     [position, runOrder, slip],
   )
 
-  // Execute one-click AI Coach commands (apply size/side or instant profit/stop exit)
+  // Execute one-click AI Coach commands once, then immediately mark consumed so remounts never replay them
+  const consumedSeqRef = useRef<number | null>(null)
   useEffect(() => {
-    if (!externalCommand) return
+    if (!externalCommand || consumedSeqRef.current === externalCommand.seq) return
+    consumedSeqRef.current = externalCommand.seq
+    onCommandConsumed?.(externalCommand.seq)
     if (externalCommand.kind === 'set_size') {
       const nextSide = externalCommand.side ?? 'buy'
       setSide(nextSide)

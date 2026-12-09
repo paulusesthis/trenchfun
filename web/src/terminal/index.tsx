@@ -1084,6 +1084,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   pool={activePool}
                   livePosition={livePosition}
                   externalCommand={tradeCommand}
+                  onCommandConsumed={(seq) => setTradeCommand((cur) => (cur?.seq === seq ? null : cur))}
                   embedded
                   onOrderChange={setOrderPreview}
                   onFill={handleTradeFill}
@@ -1109,14 +1110,20 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
           <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => setMobileTradeSheet('buy')}
+              onClick={() => {
+                setTradeCommand(null)
+                setMobileTradeSheet('buy')
+              }}
               className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15px] font-semibold tracking-[-0.01em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
             >
               Buy
             </button>
             <button
               type="button"
-              onClick={() => setMobileTradeSheet('sell')}
+              onClick={() => {
+                setTradeCommand(null)
+                setMobileTradeSheet('sell')
+              }}
               className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15px] font-semibold tracking-[-0.01em] text-white shadow-xs transition-transform active:scale-[0.98]"
             >
               <span>Sell</span>
@@ -1173,6 +1180,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                 pool={activePool}
                 livePosition={livePosition}
                 externalCommand={tradeCommand}
+                onCommandConsumed={(seq) => setTradeCommand((cur) => (cur?.seq === seq ? null : cur))}
                 sheetMode
                 initialSide={mobileTradeSheet}
                 onOrderChange={setOrderPreview}

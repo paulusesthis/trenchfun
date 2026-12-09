@@ -5,19 +5,20 @@ import { Check, Copy, Download, X } from 'lucide-react'
 import type { ClosedTrade } from '../api/trenchApi'
 import { fmtPrice } from '../data/tokens'
 import { TrenchMark } from './Logos'
-import { DEGEN_ARTS, PnlDegenArt, getDegenArtSvg } from './PnlDegenArt'
+import { LOSS_ARTS, PnlDegenArt, WIN_ARTS, getDegenArtSvg, type DegenArtItem } from './PnlDegenArt'
 
 const EASE = [0.22, 1, 0.36, 1] as const
-const CARD_BG = '#090b0c'
+const CARD_BG = '#090b0d'
 
-/** Deterministic random graphic index 0..9 seeded from the trade id. */
-export function pickArtIndexForTrade(tradeId: string): number {
+/** Deterministic random graphic seeded from the trade id, matched to profit (happy) vs loss (sad) mood. */
+export function pickArtForTrade(tradeId: string, isProfit: boolean): DegenArtItem {
+  const pool = isProfit ? WIN_ARTS : LOSS_ARTS
   let hash = 2166136261
   for (let i = 0; i < tradeId.length; i += 1) {
     hash ^= tradeId.charCodeAt(i)
     hash = Math.imul(hash, 16777619)
   }
-  return Math.abs(hash) % DEGEN_ARTS.length
+  return pool[Math.abs(hash) % pool.length] ?? pool[0]
 }
 
 function getTrenchFunLink(): string {
@@ -60,7 +61,7 @@ function loadImage(src: string, crossOrigin?: string): Promise<HTMLImageElement 
  */
 async function renderPnlCardCanvas(
   trade: ClosedTrade,
-  artId: string,
+  art: DegenArtItem,
   tokenLogoUrl: string | null,
 ): Promise<HTMLCanvasElement> {
   const W = 1200
@@ -78,33 +79,67 @@ async function renderPnlCardCanvas(
   ctx.fillStyle = CARD_BG
   ctx.fillRect(0, 0, W, H)
 
-  // 2. Subtle touch of TrenchFun emerald-green ambient glow around the right-side graphic
-  const rightGlow = ctx.createRadialGradient(W * 0.78, H * 0.60, 20, W * 0.78, H * 0.60, 390)
-  rightGlow.addColorStop(0, 'rgba(20, 241, 149, 0.19)')
-  rightGlow.addColorStop(0.5, 'rgba(20, 241, 149, 0.05)')
-  rightGlow.addColorStop(1, 'rgba(9, 11, 12, 0)')
+  // 2. Draw the chosen Pepe or degen graphic crisply on the right side
+  if (art.kind === 'image' && art.src) {
+    const pepeImg = await loadImage(art.src)
+    if (pepeImg) {
+      const size = 600
+      const off = document.createElement('canvas')
+      off.width = size
+      off.height = size
+      const octx = off.getContext('2d')!
+      octx.drawImage(pepeImg, 0, 0, size, size)
+
+      // Softly feather left and top edges so the image dissolves seamlessly into #090b0d
+      octx.globalCompositeOperation = 'destination-in'
+      const hMask = octx.createLinearGradient(0, 0, size, 0)
+      hMask.addColorStop(0, 'rgba(0,0,0,0)')
+      hMask.addColorStop(0.18, 'rgba(0,0,0,1)')
+      hMask.addColorStop(1, 'rgba(0,0,0,1)')
+      octx.fillStyle = hMask
+      octx.fillRect(0, 0, size, size)
+
+      const vMask = octx.createLinearGradient(0, 0, 0, size)
+      vMask.addColorStop(0, 'rgba(0,0,0,0)')
+      vMask.addColorStop(0.08, 'rgba(0,0,0,1)')
+      vMask.addColorStop(1, 'rgba(0,0,0,1)')
+      octx.fillStyle = vMask
+      octx.fillRect(0, 0, size, size)
+
+      ctx.drawImage(off, W - size - 14, H - size - 6)
+    }
+  } else {
+    const svgStr = getDegenArtSvg(art.id)
+    const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
+    const svgUrl = URL.createObjectURL(svgBlob)
+    try {
+      const artImg = await loadImage(svgUrl)
+      if (artImg) {
+        const size = 510
+        ctx.drawImage(artImg, W - size - 44, H - size - 68, size, size)
+      }
+    } finally {
+      URL.revokeObjectURL(svgUrl)
+    }
+  }
+
+  // 3. Subtle touch of TrenchFun emerald-green (profit) or coral-red (loss) ambient glow around the graphic
+  const glowRgb = up ? '20, 241, 149' : '242, 73, 87'
+  ctx.save()
+  ctx.globalCompositeOperation = 'screen'
+  const rightGlow = ctx.createRadialGradient(W * 0.78, H * 0.62, 20, W * 0.78, H * 0.62, 390)
+  rightGlow.addColorStop(0, `rgba(${glowRgb}, 0.16)`)
+  rightGlow.addColorStop(0.5, `rgba(${glowRgb}, 0.05)`)
+  rightGlow.addColorStop(1, 'rgba(9, 11, 13, 0)')
   ctx.fillStyle = rightGlow
   ctx.fillRect(0, 0, W, H)
 
-  const floorGlow = ctx.createRadialGradient(W * 0.78, H * 0.86, 10, W * 0.78, H * 0.86, 230)
-  floorGlow.addColorStop(0, 'rgba(20, 241, 149, 0.13)')
-  floorGlow.addColorStop(1, 'rgba(9, 11, 12, 0)')
+  const floorGlow = ctx.createRadialGradient(W * 0.78, H * 0.90, 10, W * 0.78, H * 0.90, 240)
+  floorGlow.addColorStop(0, `rgba(${glowRgb}, 0.12)`)
+  floorGlow.addColorStop(1, 'rgba(9, 11, 13, 0)')
   ctx.fillStyle = floorGlow
   ctx.fillRect(W * 0.48, H * 0.64, W * 0.52, H * 0.36)
-
-  // 3. Draw the chosen degen graphic crisply on the right side
-  const svgStr = getDegenArtSvg(artId)
-  const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
-  const svgUrl = URL.createObjectURL(svgBlob)
-  try {
-    const artImg = await loadImage(svgUrl)
-    if (artImg) {
-      const size = 510
-      ctx.drawImage(artImg, W - size - 44, H - size - 68, size, size)
-    }
-  } finally {
-    URL.revokeObjectURL(svgUrl)
-  }
+  ctx.restore()
 
   const padX = 78
 
@@ -247,7 +282,6 @@ export function PnlCardModal({
   tokenLogoUrl?: string | null
   onClose: () => void
 }) {
-  const [artIdx, setArtIdx] = useState(0)
   const [downloaded, setDownloaded] = useState(false)
   const [copiedImg, setCopiedImg] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -255,7 +289,6 @@ export function PnlCardModal({
 
   useEffect(() => {
     if (!trade) return
-    setArtIdx(pickArtIndexForTrade(trade.id))
     setDownloaded(false)
     setCopiedImg(false)
     setLogoFailed(false)
@@ -270,7 +303,11 @@ export function PnlCardModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [trade, onClose])
 
-  const art = DEGEN_ARTS[artIdx] ?? DEGEN_ARTS[0]
+  const up = (trade?.pnlSol ?? 0) >= 0
+  const art = useMemo(
+    () => (trade ? pickArtForTrade(trade.id, up) : WIN_ARTS[0]),
+    [trade?.id, up],
+  )
   const resolvedLogo = !logoFailed ? trade?.imageUrl ?? tokenLogoUrl ?? null : null
   const linkHost = useMemo(() => getTrenchFunLink(), [])
 
@@ -278,7 +315,7 @@ export function PnlCardModal({
     if (!trade || busy) return
     setBusy(true)
     try {
-      const canvas = await renderPnlCardCanvas(trade, art.id, resolvedLogo)
+      const canvas = await renderPnlCardCanvas(trade, art, resolvedLogo)
       const link = document.createElement('a')
       link.download = `trenchfun-${trade.symbol.toLowerCase()}-pnl.png`
       link.href = canvas.toDataURL('image/png')
@@ -294,7 +331,7 @@ export function PnlCardModal({
     if (!trade || busy) return
     setBusy(true)
     try {
-      const canvas = await renderPnlCardCanvas(trade, art.id, resolvedLogo)
+      const canvas = await renderPnlCardCanvas(trade, art, resolvedLogo)
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
       if (blob && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
@@ -315,8 +352,6 @@ export function PnlCardModal({
       setBusy(false)
     }
   }
-
-  const up = (trade?.pnlSol ?? 0) >= 0
 
   return (
     <AnimatePresence>
@@ -361,20 +396,25 @@ export function PnlCardModal({
                 style={{ backgroundColor: CARD_BG }}
                 className="relative flex min-h-[300px] w-full flex-col justify-between overflow-hidden rounded-[18px] p-5 text-white ring-1 ring-white/[0.08] select-none sm:min-h-[326px] sm:p-6"
               >
-                {/* Soft touch of TrenchFun emerald green glow behind right-side graphic */}
+                {/* Right-side random Pepe or degen graphic */}
+                <PnlDegenArt
+                  art={art}
+                  className={
+                    art.kind === 'image'
+                      ? 'absolute right-0 bottom-0 aspect-square w-[50%] max-w-[205px] object-contain'
+                      : 'absolute right-[3%] bottom-[6%] aspect-square w-[43%] max-w-[172px] object-contain'
+                  }
+                />
+
+                {/* Soft touch of TrenchFun emerald green (win) or coral red (loss) glow around right-side graphic */}
                 <div
                   aria-hidden="true"
                   style={{
-                    background:
-                      'radial-gradient(circle at 78% 60%, rgba(20, 241, 149, 0.19) 0%, rgba(20, 241, 149, 0.05) 36%, rgba(9, 11, 12, 0) 68%)',
+                    background: up
+                      ? 'radial-gradient(circle at 78% 62%, rgba(20, 241, 149, 0.16) 0%, rgba(20, 241, 149, 0.05) 36%, rgba(9, 11, 13, 0) 68%)'
+                      : 'radial-gradient(circle at 78% 62%, rgba(242, 73, 87, 0.16) 0%, rgba(242, 73, 87, 0.05) 36%, rgba(9, 11, 13, 0) 68%)',
                   }}
-                  className="pointer-events-none absolute inset-0"
-                />
-
-                {/* Right-side random degen graphic */}
-                <PnlDegenArt
-                  id={art.id}
-                  className="absolute right-[3%] bottom-[6%] aspect-square w-[43%] max-w-[172px] object-contain"
+                  className="pointer-events-none absolute inset-0 mix-blend-screen"
                 />
 
                 {/* Top content block */}
