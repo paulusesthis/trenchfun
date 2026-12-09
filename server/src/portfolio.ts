@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { LivePool, RiskLevel } from './coingecko.js'
 import { buildTradeAutopsy, type TradeAutopsy } from './autopsy.js'
+import { getDbPool, initDb, isDbConfigured } from './db.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = path.resolve(__dirname, '..', 'data')
@@ -81,68 +82,73 @@ const DEFAULT_STATE: PortfolioState = {
   fills: [],
 }
 
+function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
+  if (typeof parsed.balanceSol === 'number' && Array.isArray(parsed.positions)) {
+    const positions = parsed.positions
+    const history = Array.isArray(parsed.history) ? parsed.history : []
+    let fills: TradeFillRecord[] = Array.isArray(parsed.fills) ? parsed.fills : []
+    // Backfill markers from existing open positions & closed trades if fills log was empty
+    if (fills.length === 0 && (positions.length > 0 || history.length > 0)) {
+      const seeded: TradeFillRecord[] = []
+      for (const p of positions) {
+        const ts = Math.floor((Date.parse(p.openedAt) || Date.now()) / 1000)
+        seeded.push({
+          id: `seed-buy-${p.poolAddress}-${ts}`,
+          poolAddress: p.poolAddress,
+          symbol: p.symbol,
+          side: 'buy',
+          sol: Number(p.costSol.toFixed(2)),
+          price: p.entryPrice,
+          timestamp: ts,
+        })
+      }
+      for (const h of history) {
+        const ts = Math.floor((Date.parse(h.closedAt) || Date.now()) / 1000)
+        seeded.push({
+          id: `seed-sell-${h.id}`,
+          poolAddress: h.poolAddress,
+          symbol: h.symbol,
+          side: 'sell',
+          sol: Number(h.sizeSol.toFixed(2)),
+          price: h.exitPrice,
+          timestamp: ts,
+        })
+      }
+      fills = seeded.sort((a, b) => a.timestamp - b.timestamp)
+    }
+    // Backfill past Buy entries into history if existing state only recorded sells
+    const hasBuyHistory = history.some((h) => h.side === 'buy')
+    let mergedHistory = history
+    if (!hasBuyHistory && fills.some((f) => f.side === 'buy')) {
+      const buyEntries: ClosedTrade[] = fills
+        .filter((f) => f.side === 'buy')
+        .map((f) => ({
+          id: `hist-${f.id}`,
+          symbol: f.symbol,
+          poolAddress: f.poolAddress,
+          side: 'buy' as const,
+          sizeSol: Number(f.sol.toFixed(3)),
+          entryPrice: f.price,
+          exitPrice: f.price,
+          pnlSol: 0,
+          pnlPct: 0,
+          closedAt: new Date(f.timestamp * 1000).toISOString(),
+        }))
+      mergedHistory = [...history, ...buyEntries]
+        .sort((a, b) => (Date.parse(b.closedAt) || 0) - (Date.parse(a.closedAt) || 0))
+        .slice(0, 80)
+    }
+    return { balanceSol: parsed.balanceSol, positions, history: mergedHistory, fills }
+  }
+  return structuredClone(DEFAULT_STATE)
+}
+
 function loadState(sessionId: string): PortfolioState {
   const filePath = stateFileFor(sessionId)
   try {
     if (fs.existsSync(filePath)) {
       const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<PortfolioState>
-      if (typeof parsed.balanceSol === 'number' && Array.isArray(parsed.positions)) {
-        const positions = parsed.positions
-        const history = Array.isArray(parsed.history) ? parsed.history : []
-        let fills: TradeFillRecord[] = Array.isArray(parsed.fills) ? parsed.fills : []
-        // Backfill markers from existing open positions & closed trades if fills log was empty
-        if (fills.length === 0 && (positions.length > 0 || history.length > 0)) {
-          const seeded: TradeFillRecord[] = []
-          for (const p of positions) {
-            const ts = Math.floor((Date.parse(p.openedAt) || Date.now()) / 1000)
-            seeded.push({
-              id: `seed-buy-${p.poolAddress}-${ts}`,
-              poolAddress: p.poolAddress,
-              symbol: p.symbol,
-              side: 'buy',
-              sol: Number(p.costSol.toFixed(2)),
-              price: p.entryPrice,
-              timestamp: ts,
-            })
-          }
-          for (const h of history) {
-            const ts = Math.floor((Date.parse(h.closedAt) || Date.now()) / 1000)
-            seeded.push({
-              id: `seed-sell-${h.id}`,
-              poolAddress: h.poolAddress,
-              symbol: h.symbol,
-              side: 'sell',
-              sol: Number(h.sizeSol.toFixed(2)),
-              price: h.exitPrice,
-              timestamp: ts,
-            })
-          }
-          fills = seeded.sort((a, b) => a.timestamp - b.timestamp)
-        }
-        // Backfill past Buy entries into history if existing state only recorded sells
-        const hasBuyHistory = history.some((h) => h.side === 'buy')
-        let mergedHistory = history
-        if (!hasBuyHistory && fills.some((f) => f.side === 'buy')) {
-          const buyEntries: ClosedTrade[] = fills
-            .filter((f) => f.side === 'buy')
-            .map((f) => ({
-              id: `hist-${f.id}`,
-              symbol: f.symbol,
-              poolAddress: f.poolAddress,
-              side: 'buy' as const,
-              sizeSol: Number(f.sol.toFixed(3)),
-              entryPrice: f.price,
-              exitPrice: f.price,
-              pnlSol: 0,
-              pnlPct: 0,
-              closedAt: new Date(f.timestamp * 1000).toISOString(),
-            }))
-          mergedHistory = [...history, ...buyEntries]
-            .sort((a, b) => (Date.parse(b.closedAt) || 0) - (Date.parse(a.closedAt) || 0))
-            .slice(0, 80)
-        }
-        return { balanceSol: parsed.balanceSol, positions, history: mergedHistory, fills }
-      }
+      return hydrateState(parsed)
     }
   } catch {
     // Fallback to clean state
@@ -150,7 +156,66 @@ function loadState(sessionId: string): PortfolioState {
   return structuredClone(DEFAULT_STATE)
 }
 
+function isUserAccountSession(sessionId: string): boolean {
+  return sessionId.startsWith('user_')
+}
+
+const writeQueues = new Map<string, Promise<void>>()
+
+async function persistSnapshotToDb(sessionId: string, snapshotJson: string): Promise<void> {
+  if (!isDbConfigured() || !isUserAccountSession(sessionId)) return
+  const ready = await initDb()
+  const pool = getDbPool()
+  if (!ready || !pool) {
+    throw new Error('Database temporarily unavailable')
+  }
+  await pool.query(
+    `INSERT INTO portfolios (session_id, state, updated_at)
+     VALUES ($1, $2::jsonb, NOW())
+     ON CONFLICT (session_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+    [sessionId, snapshotJson],
+  )
+}
+
+function enqueueDbSave(sessionId: string, state: PortfolioState): Promise<void> {
+  const snapshotJson = JSON.stringify(state)
+  const prev = writeQueues.get(sessionId) ?? Promise.resolve()
+  const next = prev
+    .catch(() => {})
+    .then(() => persistSnapshotToDb(sessionId, snapshotJson))
+    .catch((err) => {
+      console.error('[Portfolio] Postgres save error:', err instanceof Error ? err.message : err)
+      throw err
+    })
+  writeQueues.set(sessionId, next)
+  next
+    .catch(() => {})
+    .finally(() => {
+      if (writeQueues.get(sessionId) === next) {
+        writeQueues.delete(sessionId)
+      }
+    })
+  return next
+}
+
+/** Awaits any pending serialized Postgres write for the given session so state is durable before responding. */
+export async function flushPortfolioWrite(rawSessionId?: string): Promise<void> {
+  const sid = normalizeSessionId(rawSessionId)
+  const pending = writeQueues.get(sid)
+  if (pending) {
+    await pending
+  }
+}
+
 function saveState(sessionId: string, state: PortfolioState) {
+  if (isDbConfigured()) {
+    // Only persist signed-in user accounts to Neon Postgres; guest sessions stay in memory for the active session
+    if (isUserAccountSession(sessionId)) {
+      enqueueDbSave(sessionId, state).catch(() => {})
+    }
+    return
+  }
+  if (!isUserAccountSession(sessionId)) return
   const filePath = stateFileFor(sessionId)
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
@@ -161,25 +226,67 @@ function saveState(sessionId: string, state: PortfolioState) {
 }
 
 const sessionStates = new Map<string, PortfolioState>()
+const dbLoadedSessions = new Set<string>()
+
+function cacheSessionState(sid: string, state: PortfolioState) {
+  if (sessionStates.has(sid)) {
+    sessionStates.delete(sid)
+  }
+  sessionStates.set(sid, state)
+  if (sessionStates.size > MAX_SESSIONS) {
+    const oldestKey = sessionStates.keys().next().value
+    if (oldestKey && oldestKey !== 'default') {
+      sessionStates.delete(oldestKey)
+      dbLoadedSessions.delete(oldestKey)
+    }
+  }
+}
 
 function ensureSessionState(rawSessionId?: string): { sid: string; state: PortfolioState } {
   const sid = normalizeSessionId(rawSessionId)
   const existing = sessionStates.get(sid)
   if (existing) {
-    // Refresh insertion order for simple LRU eviction
-    sessionStates.delete(sid)
-    sessionStates.set(sid, existing)
+    cacheSessionState(sid, existing)
     return { sid, state: existing }
   }
-  const loaded = loadState(sid)
-  sessionStates.set(sid, loaded)
-  if (sessionStates.size > MAX_SESSIONS) {
-    const oldestKey = sessionStates.keys().next().value
-    if (oldestKey && oldestKey !== 'default') {
-      sessionStates.delete(oldestKey)
+  const loaded = isUserAccountSession(sid) ? loadState(sid) : structuredClone(DEFAULT_STATE)
+  cacheSessionState(sid, loaded)
+  return { sid, state: loaded }
+}
+
+/**
+ * Loads a signed-in user's portfolio from Neon Postgres if not yet hydrated in memory.
+ * Throws on transient Postgres failure instead of returning a fake 100 SOL default state,
+ * preventing accidental overwrites of real account balances.
+ */
+export async function ensurePortfolioLoaded(rawSessionId?: string): Promise<PortfolioState> {
+  const sid = normalizeSessionId(rawSessionId)
+  if (isDbConfigured() && isUserAccountSession(sid) && !dbLoadedSessions.has(sid)) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (!ready || !pool) {
+      throw new Error('Portfolio database is temporarily unavailable. Please retry in a moment.')
+    }
+    try {
+      const res = await pool.query<{ state: Partial<PortfolioState> }>(
+        'SELECT state FROM portfolios WHERE session_id = $1 LIMIT 1',
+        [sid],
+      )
+      dbLoadedSessions.add(sid)
+      if (res.rows[0]?.state) {
+        const hydrated = hydrateState(res.rows[0].state)
+        cacheSessionState(sid, hydrated)
+        return hydrated
+      }
+      const fresh = structuredClone(DEFAULT_STATE)
+      cacheSessionState(sid, fresh)
+      return fresh
+    } catch (err) {
+      console.error('[Portfolio] Postgres load error:', err instanceof Error ? err.message : err)
+      throw new Error('Could not load your saved portfolio right now. Please retry.')
     }
   }
-  return { sid, state: loaded }
+  return ensureSessionState(sid).state
 }
 
 export function getPortfolio(sessionId?: string) {
@@ -189,90 +296,42 @@ export function getPortfolio(sessionId?: string) {
 export function resetPortfolio(sessionId?: string) {
   const sid = normalizeSessionId(sessionId)
   const fresh = structuredClone(DEFAULT_STATE)
-  sessionStates.set(sid, fresh)
+  cacheSessionState(sid, fresh)
+  dbLoadedSessions.add(sid)
   saveState(sid, fresh)
   return fresh
 }
 
-export function restorePortfolio(raw: unknown, sessionId?: string): PortfolioState {
-  const sid = normalizeSessionId(sessionId)
-  const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<PortfolioState>
-  const balanceSol =
-    typeof input.balanceSol === 'number' && Number.isFinite(input.balanceSol) && input.balanceSol >= 0 && input.balanceSol <= 1_000_000
-      ? Number(input.balanceSol.toFixed(4))
-      : 100
+/** Copies a non-empty guest portfolio into a newly registered user account session and clears the guest slot. */
+export async function migratePortfolioSession(
+  fromSessionId: string | undefined,
+  toSessionId: string,
+): Promise<void> {
+  if (!fromSessionId) return
+  const fromSid = normalizeSessionId(fromSessionId)
+  const toSid = normalizeSessionId(toSessionId)
+  if (fromSid === 'default' || fromSid === toSid || isUserAccountSession(fromSid)) return
 
-  const positions: PaperPosition[] = Array.isArray(input.positions)
-    ? input.positions
-        .filter(
-          (p): p is PaperPosition =>
-            Boolean(p) &&
-            typeof p.poolAddress === 'string' &&
-            p.poolAddress.length > 0 &&
-            typeof p.symbol === 'string' &&
-            p.symbol.length > 0 &&
-            typeof p.tokens === 'number' &&
-            Number.isFinite(p.tokens) &&
-            p.tokens > 0 &&
-            typeof p.costSol === 'number' &&
-            Number.isFinite(p.costSol) &&
-            p.costSol >= 0 &&
-            typeof p.entryPrice === 'number' &&
-            Number.isFinite(p.entryPrice) &&
-            p.entryPrice > 0,
-        )
-        .slice(0, 60)
-        .map((p) => ({
-          symbol: p.symbol,
-          name: typeof p.name === 'string' ? p.name : undefined,
-          imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl : null,
-          poolAddress: p.poolAddress,
-          baseTokenAddress: typeof p.baseTokenAddress === 'string' ? p.baseTokenAddress : p.poolAddress,
-          tokens: p.tokens,
-          costSol: Number(p.costSol.toFixed(4)),
-          entryPrice: p.entryPrice,
-          entryImpactPct: typeof p.entryImpactPct === 'number' ? p.entryImpactPct : undefined,
-          entryReserveUsd: typeof p.entryReserveUsd === 'number' ? p.entryReserveUsd : undefined,
-          entryRisk: p.entryRisk,
-          entryGtScore: typeof p.entryGtScore === 'number' ? p.entryGtScore : null,
-          locked: Boolean(p.locked),
-          openedAt: typeof p.openedAt === 'string' ? p.openedAt : new Date().toISOString(),
-        }))
-    : []
+  const source = await ensurePortfolioLoaded(fromSid)
+  const hasActivity =
+    Math.abs(source.balanceSol - 100) > 0.0001 ||
+    source.positions.length > 0 ||
+    source.history.length > 0 ||
+    source.fills.length > 0
+  if (!hasActivity) return
 
-  const history: ClosedTrade[] = Array.isArray(input.history)
-    ? input.history
-        .filter(
-          (h): h is ClosedTrade =>
-            Boolean(h) &&
-            typeof h.id === 'string' &&
-            typeof h.symbol === 'string' &&
-            typeof h.poolAddress === 'string' &&
-            (h.side === 'buy' || h.side === 'sell'),
-        )
-        .slice(0, 80)
-    : []
+  const cloned = structuredClone(source)
+  cacheSessionState(toSid, cloned)
+  dbLoadedSessions.add(toSid)
+  if (isDbConfigured()) {
+    await enqueueDbSave(toSid, cloned)
+  } else {
+    saveState(toSid, cloned)
+  }
 
-  const fills: TradeFillRecord[] = Array.isArray(input.fills)
-    ? input.fills
-        .filter(
-          (f): f is TradeFillRecord =>
-            Boolean(f) &&
-            typeof f.id === 'string' &&
-            typeof f.poolAddress === 'string' &&
-            typeof f.symbol === 'string' &&
-            (f.side === 'buy' || f.side === 'sell') &&
-            typeof f.sol === 'number' &&
-            typeof f.price === 'number' &&
-            typeof f.timestamp === 'number',
-        )
-        .slice(-200)
-    : []
-
-  const restored: PortfolioState = { balanceSol, positions, history, fills }
-  sessionStates.set(sid, restored)
-  saveState(sid, restored)
-  return restored
+  // Clear the consumed guest session so logging out or creating another account won't replay these trades
+  sessionStates.delete(fromSid)
+  dbLoadedSessions.delete(fromSid)
 }
 
 export function executePaperTrade(params: {

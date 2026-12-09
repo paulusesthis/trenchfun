@@ -172,11 +172,12 @@ export function WalletDrawer({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  const availableSol = portfolio?.balanceSol ?? 100
+  const portfolioReady = portfolio !== null
+  const availableSol = portfolio?.balanceSol ?? 0
   const inPositionsSol = portfolio?.inPositionsSol ?? 0
   const totalSol = portfolio?.totalEquitySol ?? availableSol
-  const totalPnlSol = totalSol - 100
-  const totalPnlPct = (totalPnlSol / 100) * 100
+  const totalPnlSol = portfolioReady ? totalSol - 100 : 0
+  const totalPnlPct = portfolioReady ? (totalPnlSol / 100) * 100 : 0
   const isUp = totalPnlSol >= 0
   const totalUsd = solPriceUsd > 0 ? totalSol * solPriceUsd : 0
   const availUsd = solPriceUsd > 0 ? availableSol * solPriceUsd : 0

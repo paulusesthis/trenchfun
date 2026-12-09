@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { RiskBadge } from '../shared/components/RiskBadge'
 import { TrenchLoader } from '../shared/components/TrenchLoader'
+import { useAuth } from '../shared/context/AuthContext'
 import { useMarket } from '../shared/context/MarketContext'
 import {
   trenchApi,
@@ -27,6 +29,7 @@ import { PoolHealth } from './components/PoolHealth'
 import { FlowBar } from './components/FlowBar'
 import { HoneypotModal, type HoneypotEvent } from './components/HoneypotModal'
 import { PnlCardModal } from '../shared/components/PnlCardModal'
+import { FirstTradePromptModal } from '../shared/components/FirstTradePromptModal'
 import { CoachConsole, type CoachAction, type CoachTradeEvent } from './components/CoachConsole'
 
 type Props = {
@@ -38,6 +41,7 @@ type Props = {
 
 const LAST_TERMINAL_POOL_KEY = 'trenchfun:last_terminal_pool_v1'
 const CHART_HEIGHT_KEY = 'trenchfun:terminal_chart_height_v1'
+const FIRST_TRADE_PROMPT_KEY = 'trenchfun:signup_prompt_dismissed_v1'
 const DEFAULT_DESKTOP_CHART_H = 450
 const DEFAULT_MOBILE_CHART_H = 380
 
@@ -100,6 +104,9 @@ function useIsDesktop(): boolean {
 }
 
 export default function Terminal({ poolQuery, dark = false, onNavigate, onSelectPool }: Props) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const { findPool, resolvePool, allPools, portfolio, loading, error, solPriceUsd, wsConnected, refresh } = useMarket()
   const [savedPoolQuery, setSavedPoolQuery] = useState<string | null>(() =>
     poolQuery ? null : readLastTerminalPool(),
@@ -181,10 +188,30 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const [top10Pct, setTop10Pct] = useState<number | null>(null)
   const [honeypotEvent, setHoneypotEvent] = useState<HoneypotEvent | null>(null)
   const [pnlCardTrade, setPnlCardTrade] = useState<ClosedTrade | null>(null)
+  const [pendingSignupPrompt, setPendingSignupPrompt] = useState(false)
+  const [showSignupPrompt, setShowSignupPrompt] = useState(false)
   const [toast, setToast] = useState<null | { kind: 'fill' | 'trap'; text: string }>(null)
   const oldestTsRef = useRef<number>(0)
   const loadingMoreRef = useRef(false)
   const restReadyRef = useRef(false)
+
+  // Reveal the post-first-trade signup prompt once any higher-priority modal (PnL / Honeypot) closes
+  useEffect(() => {
+    if (user) {
+      setPendingSignupPrompt(false)
+      setShowSignupPrompt(false)
+      return
+    }
+    if (!pendingSignupPrompt || pnlCardTrade || honeypotEvent) return
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(FIRST_TRADE_PROMPT_KEY, '1')
+      } catch {}
+      setPendingSignupPrompt(false)
+      setShowSignupPrompt(true)
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [user, pendingSignupPrompt, pnlCardTrade, honeypotEvent])
 
   // Close mobile sheet cleanly when resizing up to desktop
   useEffect(() => {
@@ -504,7 +531,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   if ((loading || resolving) && !pool) {
     return (
       <div
-        className={`${dark ? 'terminal-dark ' : ''}flex min-h-[calc(100dvh-56px)] items-center justify-center bg-[var(--t-gutter)] px-4`}
+        className={`${dark ? 'terminal-dark ' : ''}flex min-h-[calc(100dvh-64px)] items-center justify-center bg-[var(--t-gutter)] px-4`}
       >
         <div className="inline-flex items-center gap-2.5 rounded-full border border-[var(--t-border)] bg-paper px-4 py-2 font-mono text-xs text-mute">
           <span className="h-2 w-2 animate-pulse rounded-full bg-signal" />
@@ -517,7 +544,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   if (!pool) {
     return (
       <div
-        className={`${dark ? 'terminal-dark ' : ''}min-h-[calc(100dvh-56px)] bg-[var(--t-gutter)] px-4 py-20 text-center text-ink`}
+        className={`${dark ? 'terminal-dark ' : ''}min-h-[calc(100dvh-64px)] bg-[var(--t-gutter)] px-4 py-20 text-center text-ink`}
       >
         <p className="text-base font-semibold text-down">
           {notFoundQuery ? 'Solana pool not found' : 'Live CoinGecko data unavailable'}
@@ -674,6 +701,15 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
     setMobileTradeSheet(null)
     if (f.market && view !== 'chart') {
       setView('chart')
+    }
+    if (!user) {
+      let dismissed = false
+      try {
+        dismissed = window.sessionStorage.getItem(FIRST_TRADE_PROMPT_KEY) === '1'
+      } catch {}
+      if (!dismissed) {
+        setPendingSignupPrompt(true)
+      }
     }
   }
 
@@ -1230,6 +1266,21 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
             : null
         }
         onClose={() => setPnlCardTrade(null)}
+      />
+
+      {/* One-time post-first-trade Create Account prompt for guests */}
+      <FirstTradePromptModal
+        open={showSignupPrompt}
+        dark={dark}
+        onCreateAccount={() => {
+          setShowSignupPrompt(false)
+          navigate('/signup', { state: { from: location.pathname } })
+        }}
+        onLogin={() => {
+          setShowSignupPrompt(false)
+          navigate('/login', { state: { from: location.pathname } })
+        }}
+        onDismiss={() => setShowSignupPrompt(false)}
       />
 
       {/* Toast (elevated above mobile floating Buy/Sell dock, docked bottom-left on desktop) */}
