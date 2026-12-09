@@ -113,10 +113,10 @@ export function LiveCandles({
   const maxVisible = Math.max(22, Math.floor(plotW / targetPitch))
   const candles = allCandles.length > maxVisible ? allCandles.slice(-maxVisible) : allCandles
 
-  const maxStepX = isMobile ? 12 : 11.5
+  const maxStepX = isMobile ? 16 : 18
   const stepX = Math.min(maxStepX, plotW / Math.max(1, candles.length))
   const startX = Math.max(0, plotW - candles.length * stepX)
-  const bodyW = Math.max(4, Math.min(7.5, stepX * 0.66))
+  const bodyW = Math.max(4, Math.min(9.5, stepX * 0.66))
   const volH = showVolume ? height * 0.16 : 0
   const chartH = height - volH - 8
   const hi = Math.max(...candles.map((c) => c.h))
