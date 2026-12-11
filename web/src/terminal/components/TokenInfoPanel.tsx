@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { ArrowUpRight, Check, Copy } from 'lucide-react'
 
 import type { LivePool } from '../../shared/api/trenchApi'
@@ -30,13 +30,11 @@ export function TokenInfoPanel({
   solPriceUsd,
   buysH1,
   sellsH1,
-  height = 520,
 }: {
   pool: LivePool
   solPriceUsd: number
   buysH1: number
   sellsH1: number
-  height?: number
 }) {
   const [copiedKey, setCopiedKey] = useState<'ca' | 'pool' | null>(null)
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
@@ -66,10 +64,7 @@ export function TokenInfoPanel({
   ]
 
   return (
-    <div
-      style={{ height, maxHeight: height }}
-      className="subtle-scroll w-full max-w-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none bg-paper p-5 lg:p-6"
-    >
+    <div className="w-full max-w-full overflow-x-hidden bg-paper p-5 lg:p-6">
       {/* Token Identity Header */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
         <div className="flex min-w-0 items-center gap-3">
