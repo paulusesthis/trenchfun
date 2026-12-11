@@ -1068,7 +1068,6 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   solPriceUsd={solPriceUsd}
                   buysH1={buysH1}
                   sellsH1={sellsH1}
-                  height={activeChartHeight + 90}
                 />
               ) : (
                 <div className="flex-1 p-3">
