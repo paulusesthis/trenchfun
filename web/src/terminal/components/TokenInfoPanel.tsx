@@ -68,10 +68,10 @@ export function TokenInfoPanel({
   return (
     <div
       style={{ height, maxHeight: height }}
-      className="subtle-scroll overflow-y-auto bg-paper p-5 lg:p-6"
+      className="subtle-scroll w-full max-w-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none bg-paper p-5 lg:p-6"
     >
       {/* Token Identity Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
         <div className="flex min-w-0 items-center gap-3">
           {pool.imageUrl ? (
             <img
@@ -118,22 +118,22 @@ export function TokenInfoPanel({
       </div>
 
       {/* Clean 2-column Info body */}
-      <div className="mt-5 grid grid-cols-1 gap-8 md:grid-cols-2">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-2">
         {/* Left column: Pool Fundamentals */}
-        <div>
+        <div className="min-w-0">
           <h3 className="text-[14.5px] font-bold tracking-[-0.02em] text-ink">Fundamentals</h3>
           <dl className="mt-3.5 space-y-3">
             {fundamentals.map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-4 text-[13px]">
-                <dt className="font-normal text-[var(--t-muted)]">{row.label}</dt>
-                <dd className="font-semibold text-ink tabular">{row.value}</dd>
+              <div key={row.label} className="flex min-w-0 items-center justify-between gap-4 text-[13px]">
+                <dt className="shrink-0 font-normal text-[var(--t-muted)]">{row.label}</dt>
+                <dd className="min-w-0 truncate text-right font-semibold text-ink tabular">{row.value}</dd>
               </div>
             ))}
           </dl>
         </div>
 
         {/* Right column: On-Chain Contracts */}
-        <div>
+        <div className="min-w-0">
           <h3 className="text-[14.5px] font-bold tracking-[-0.02em] text-ink">Addresses</h3>
           <div className="mt-3 space-y-2.5">
             {pool.baseTokenAddress && (

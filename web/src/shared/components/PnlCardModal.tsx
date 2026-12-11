@@ -29,13 +29,7 @@ export function pickArtForTrade(tradeId: string, isProfit: boolean): DegenArtIte
 }
 
 function getTrenchFunLink(): string {
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname
-    if (host && host !== 'localhost' && host !== '127.0.0.1' && !host.startsWith('192.168.')) {
-      return host
-    }
-  }
-  return 'trenchfun.vercel.app'
+  return 'trenchfun.live'
 }
 
 function fmtSignedPct(n: number): string {
@@ -257,14 +251,10 @@ async function renderPnlCardCanvas(
     ctx.fillText(v, padX + labelW, y)
   })
 
-  // 8. Clean bottom-left TrenchFun link & zero-risk note
+  // 8. Clean bottom-left TrenchFun link
   ctx.fillStyle = 'rgba(255,255,255,0.92)'
   ctx.font = '600 25px Inter, system-ui, sans-serif'
   ctx.fillText(linkHost, padX, 836)
-
-  ctx.fillStyle = 'rgba(255,255,255,0.46)'
-  ctx.font = '400 21px Inter, system-ui, sans-serif'
-  ctx.fillText('Trade live Solana pools, risk zero SOL.', padX, 874)
 
   return canvas
 }
@@ -597,9 +587,6 @@ export function PnlCardModal({
                 {/* Bottom TrenchFun link */}
                 <div className="relative z-10 mt-5 max-w-[62%] sm:mt-6">
                   <div className="text-[11px] leading-tight font-semibold text-white/90">{linkHost}</div>
-                  <div className="mt-0.5 text-[10px] leading-snug text-white/45">
-                    Trade live Solana pools, risk zero SOL.
-                  </div>
                 </div>
               </div>
 
