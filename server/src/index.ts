@@ -922,7 +922,7 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       return
     }
     const sessionId = getSessionId(req)
-    await ensurePortfolioLoaded(sessionId)
+    await ensurePortfolioLoaded(sessionId, true)
     const sol = await getSolPrice()
     const result = executePaperTrade({
       pool,
@@ -966,7 +966,7 @@ app.post('/api/levels/claim', tradeRateLimit, async (req, res) => {
       return
     }
     const sessionId = `user_${authUser.id}`
-    await ensurePortfolioLoaded(sessionId)
+    await ensurePortfolioLoaded(sessionId, true)
     const { level } = req.body ?? {}
     const result = claimLevelReward(Number(level), sessionId)
     if (!result.ok) {

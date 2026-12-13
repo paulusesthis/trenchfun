@@ -291,9 +291,12 @@ export async function flushPortfolioWrite(rawSessionId?: string): Promise<void> 
       // Discard unpersisted in-memory mutations for DB-backed accounts so retries reload true Postgres state
       if (isDbConfigured() && isUserAccountSession(sid)) {
         sessionStates.delete(sid)
-        dbLoadedSessions.delete(sid)
+        dbLoadedAt.delete(sid)
       }
       throw err
+    }
+    if (isDbConfigured() && isUserAccountSession(sid)) {
+      dbLoadedAt.set(sid, Date.now())
     }
   }
 }
@@ -316,8 +319,9 @@ function saveState(sessionId: string, state: PortfolioState) {
   }
 }
 
+const DB_CACHE_TTL_MS = 3_000
 const sessionStates = new Map<string, PortfolioState>()
-const dbLoadedSessions = new Set<string>()
+const dbLoadedAt = new Map<string, number>()
 
 function cacheSessionState(sid: string, state: PortfolioState) {
   if (sessionStates.has(sid)) {
@@ -328,7 +332,7 @@ function cacheSessionState(sid: string, state: PortfolioState) {
     const oldestKey = sessionStates.keys().next().value
     if (oldestKey && oldestKey !== 'default') {
       sessionStates.delete(oldestKey)
-      dbLoadedSessions.delete(oldestKey)
+      dbLoadedAt.delete(oldestKey)
     }
   }
 }
@@ -346,35 +350,47 @@ function ensureSessionState(rawSessionId?: string): { sid: string; state: Portfo
 }
 
 /**
- * Loads a signed-in user's portfolio from Neon Postgres if not yet hydrated in memory.
- * Throws on transient Postgres failure instead of returning a fake 100 SOL default state,
- * preventing accidental overwrites of real account balances.
+ * Loads a signed-in user's portfolio from Neon Postgres, refreshing whenever the
+ * local cache is older than DB_CACHE_TTL_MS (or immediately when forceRefresh=true)
+ * so multiple instances (e.g. Render + localhost) never serve or overwrite stale state.
  */
-export async function ensurePortfolioLoaded(rawSessionId?: string): Promise<PortfolioState> {
+export async function ensurePortfolioLoaded(
+  rawSessionId?: string,
+  forceRefresh = false,
+): Promise<PortfolioState> {
   const sid = normalizeSessionId(rawSessionId)
-  if (isDbConfigured() && isUserAccountSession(sid) && !dbLoadedSessions.has(sid)) {
-    const ready = await initDb()
-    const pool = getDbPool()
-    if (!ready || !pool) {
-      throw new Error('Portfolio database is temporarily unavailable. Please retry in a moment.')
-    }
-    try {
-      const res = await pool.query<{ state: Partial<PortfolioState> }>(
-        'SELECT state FROM portfolios WHERE session_id = $1 LIMIT 1',
-        [sid],
-      )
-      dbLoadedSessions.add(sid)
-      if (res.rows[0]?.state) {
-        const hydrated = hydrateState(res.rows[0].state)
-        cacheSessionState(sid, hydrated)
-        return hydrated
+  if (isDbConfigured() && isUserAccountSession(sid)) {
+    const lastLoaded = dbLoadedAt.get(sid) ?? 0
+    const isStale = forceRefresh || !sessionStates.has(sid) || Date.now() - lastLoaded >= DB_CACHE_TTL_MS
+    if (isStale) {
+      // Wait for any in-flight write on this instance before reloading from Postgres
+      const pending = writeQueues.get(sid)
+      if (pending) {
+        await pending.catch(() => {})
       }
-      const fresh = structuredClone(DEFAULT_STATE)
-      cacheSessionState(sid, fresh)
-      return fresh
-    } catch (err) {
-      console.error('[Portfolio] Postgres load error:', err instanceof Error ? err.message : err)
-      throw new Error('Could not load your saved portfolio right now. Please retry.')
+      const ready = await initDb()
+      const pool = getDbPool()
+      if (!ready || !pool) {
+        throw new Error('Portfolio database is temporarily unavailable. Please retry in a moment.')
+      }
+      try {
+        const res = await pool.query<{ state: Partial<PortfolioState> }>(
+          'SELECT state FROM portfolios WHERE session_id = $1 LIMIT 1',
+          [sid],
+        )
+        dbLoadedAt.set(sid, Date.now())
+        if (res.rows[0]?.state) {
+          const hydrated = hydrateState(res.rows[0].state)
+          cacheSessionState(sid, hydrated)
+          return hydrated
+        }
+        const fresh = structuredClone(DEFAULT_STATE)
+        cacheSessionState(sid, fresh)
+        return fresh
+      } catch (err) {
+        console.error('[Portfolio] Postgres load error:', err instanceof Error ? err.message : err)
+        throw new Error('Could not load your saved portfolio right now. Please retry.')
+      }
     }
   }
   return ensureSessionState(sid).state
@@ -457,7 +473,7 @@ export async function migratePortfolioSession(
 
   const cloned = structuredClone(source)
   cacheSessionState(toSid, cloned)
-  dbLoadedSessions.add(toSid)
+  dbLoadedAt.set(toSid, Date.now())
   if (isDbConfigured()) {
     await enqueueDbSave(toSid, cloned)
   } else {
@@ -466,7 +482,7 @@ export async function migratePortfolioSession(
 
   // Clear the consumed guest session so logging out or creating another account won't replay these trades
   sessionStates.delete(fromSid)
-  dbLoadedSessions.delete(fromSid)
+  dbLoadedAt.delete(fromSid)
 }
 
 export function executePaperTrade(params: {

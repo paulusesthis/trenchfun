@@ -67,8 +67,8 @@ export function TokenInfoPanel({
 
   return (
     <div
-      style={{ height, maxHeight: height }}
-      className="subtle-scroll w-full max-w-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none bg-paper p-5 lg:p-6"
+      style={{ '--info-h': `${height}px` } as React.CSSProperties}
+      className="subtle-scroll w-full max-w-full overflow-x-hidden bg-paper p-4 sm:p-5 lg:h-[var(--info-h)] lg:max-h-[var(--info-h)] lg:overflow-y-auto lg:p-6"
     >
       {/* Token Identity Header */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
