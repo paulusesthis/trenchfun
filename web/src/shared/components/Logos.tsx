@@ -2,16 +2,16 @@ import React, { useId } from 'react'
 import type { AgentId } from '../data/agents'
 import { TrenchMascot } from './TrenchMascot'
 
-/** CoinGecko mark: the gecko head in its brand green. */
-export function CoinGeckoLogo({ className = '' }: { className?: string }) {
+/** Official CoinGecko symbol from the CoinGecko Brand Kit (unmodified). */
+export function CoinGeckoLogo({ className = 'h-8 w-8' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-label="CoinGecko">
-      <circle cx="16" cy="16" r="15.5" fill="#8DC63F" />
-      <path d="M16 1.5a14.5 14.5 0 0 0-7.6 26.85C9.4 22 11 17.5 14.5 15.4 18.6 13 23.4 14.3 27 17.2 27.8 9 22.5 1.5 16 1.5z" fill="#F9E988" opacity="0.55" />
-      <circle cx="20.2" cy="11.2" r="4.4" fill="#fff" />
-      <circle cx="20.8" cy="11.2" r="2.1" fill="#0a0a0a" />
-      <path d="M8 22.5c3.2 1.6 8.6 1.9 13.5-.6" stroke="#5A8F29" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-    </svg>
+    <img
+      src="/brand/coingecko-symbol.svg"
+      alt="CoinGecko"
+      loading="lazy"
+      decoding="async"
+      className={`block shrink-0 object-contain select-none ${className}`}
+    />
   )
 }
 

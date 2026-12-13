@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowUpRight, CandlestickChart, ChevronDown } from 'lucide-react'
 
-import { AgentLogo, CoinGeckoLogo } from '../../shared/components/Logos'
+import { CoinGeckoAttribution } from '../../shared/components/CoinGeckoAttribution'
+import { AgentLogo } from '../../shared/components/Logos'
 import type { AgentReasoningEntry, LiveAgentId } from '../../shared/api/trenchApi'
 import { fmtPrice } from '../../shared/data/tokens'
 
@@ -228,10 +229,11 @@ export function ReasoningFeed({
         )}
       </ol>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-line bg-wash/40 px-5 py-2.5 text-[11px] text-mute">
-        <span className="inline-flex items-center gap-2">
-          <CoinGeckoLogo className="h-3.5 w-3.5 opacity-70" />
-          100% live CoinGecko Solana pools, G2 swaps &amp; reserve telemetry
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-wash/40 px-5 py-2.5 text-[11px] text-mute">
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>Live Solana pools, swaps &amp; reserve telemetry</span>
+          <span aria-hidden="true" className="text-black/25">·</span>
+          <CoinGeckoAttribution variant="text" textPreset="api" />
         </span>
         <span className="hidden font-mono text-[10px] sm:inline">{shown.length} entries</span>
       </footer>

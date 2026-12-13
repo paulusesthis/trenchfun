@@ -3,6 +3,7 @@ import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, Sh
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { CoinGeckoAttribution } from '../shared/components/CoinGeckoAttribution'
 import { RiskBadge } from '../shared/components/RiskBadge'
 import { TrenchLoader } from '../shared/components/TrenchLoader'
 import { useAuth } from '../shared/context/AuthContext'
@@ -1074,6 +1075,14 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} dark={dark} />
                 </div>
               )}
+              </div>
+
+              {/* Official CoinGecko API attribution bar (adapts cleanly to terminal light & dark modes) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2">
+                <span className="text-[11px] text-[var(--t-muted)]">
+                  Live Solana prices, OHLCV candles, swaps &amp; security telemetry
+                </span>
+                <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" dark={dark} />
               </div>
             </section>
 

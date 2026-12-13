@@ -56,7 +56,7 @@ The backend maintains a single upstream WebSocket hub (`CoinGeckoWsHub`) and fan
 - **`OnchainPoolStats` (G5):** Rolling buy/sell flow and volume momentum updates.
 
 ### CoinGecko Attribution
-CoinGecko API data is attributed across the application (landing page, footer, terminal, and arenas) with links to [CoinGecko](https://www.coingecko.com/en/api) following the CoinGecko API attribution guide.
+CoinGecko API data is attributed across the application (landing hero chart & footer, trading arenas, light/dark trading terminal, AI agents arena, and paper wallet) using the official unmodified CoinGecko API Brand Kit logos and referral hyperlinks to [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=trenchfun&utm_medium=referral), following the [CoinGecko Attribution Guide](https://brand.coingecko.com/resources/attribution-guide).
 
 ---
 
@@ -153,4 +153,4 @@ TrenchFun was designed and built from scratch starting **December 1, 2026** for 
 
 ## Data Attribution
 
-Market prices, on-chain Solana pool data, OHLCV candlesticks, live swaps, token security scores, and top-holder telemetry are powered by the **[CoinGecko API](https://www.coingecko.com/en/api)**. TrenchFun is a paper-trading simulator for educational purposes only and is not financial advice.
+Market prices, on-chain Solana pool data, OHLCV candlesticks, live swaps, token security scores, and top-holder telemetry are powered by the **[CoinGecko API](https://www.coingecko.com/en/api/?utm_source=trenchfun&utm_medium=referral)**. TrenchFun is a paper-trading simulator for educational purposes only and is not financial advice.

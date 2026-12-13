@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CandlestickChart } from 'lucide-react'
 
+import { CoinGeckoAttribution } from '../../shared/components/CoinGeckoAttribution'
 import { AgentLogo } from '../../shared/components/Logos'
 import { TrenchLoader } from '../../shared/components/TrenchLoader'
 import {
@@ -335,9 +336,12 @@ export function BotTradesChart({
           )}
         </div>
 
-        <span className="font-mono text-[10.5px] text-mute">
-          {markers.length} {markers.length === 1 ? 'marker' : 'markers'} on chart · {activePool.liq} liq
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-[10.5px] text-mute">
+            {markers.length} {markers.length === 1 ? 'marker' : 'markers'} on chart · {activePool.liq} liq
+          </span>
+          <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
+        </div>
       </div>
     </section>
   )

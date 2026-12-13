@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowUpRight, ArrowRight } from 'lucide-react'
 
+import { CoinGeckoAttribution } from '../shared/components/CoinGeckoAttribution'
 import { LiveCandles } from '../shared/components/LiveCandles'
 import { LogoLockup } from '../shared/components/Logos'
 import { Pill } from '../shared/components/Pill'
@@ -385,6 +386,10 @@ export default function Landing(props: Props) {
               />
             </div>
           )}
+
+          <div className="mt-2.5 flex justify-end px-1">
+            <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
+          </div>
         </motion.div>
 
         {/* Powered by */}
@@ -650,9 +655,9 @@ export default function Landing(props: Props) {
             </div>
           </div>
         </div>
-        <div className="mt-8 flex flex-col justify-between gap-2 border-t border-line pt-5 text-[11px] text-mute sm:flex-row">
+        <div className="mt-8 flex flex-col justify-between gap-3 border-t border-line pt-5 text-[11px] text-mute sm:flex-row sm:items-center">
           <span>© {new Date().getFullYear()} TrenchFun · Simulation only, not financial advice.</span>
-          <span>Data by CoinGecko</span>
+          <CoinGeckoAttribution variant="logo" prefix="Data powered by" />
         </div>
       </footer>
     </div>
