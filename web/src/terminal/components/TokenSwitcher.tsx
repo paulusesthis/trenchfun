@@ -44,6 +44,15 @@ export function TokenSwitcher({
   const localMatches = useMemo(() => {
     if (!trimmed) return allPools
     const lower = trimmed.toLowerCase()
+    if (isCa) {
+      const exact = allPools
+        .filter(
+          (t) =>
+            t.baseTokenAddress.toLowerCase() === lower || t.poolAddress.toLowerCase() === lower,
+        )
+        .sort((a, b) => b.reserveUsd + b.vol24h - (a.reserveUsd + a.vol24h))
+      return exact.length > 0 ? [exact[0]] : []
+    }
     return allPools.filter(
       (t) =>
         t.symbol.toLowerCase().includes(lower) ||
@@ -52,7 +61,7 @@ export function TokenSwitcher({
         t.baseTokenAddress.toLowerCase() === lower ||
         t.poolAddress.toLowerCase() === lower,
     )
-  }, [allPools, trimmed])
+  }, [allPools, trimmed, isCa])
 
   // Live CoinGecko search whenever user pastes a Solana CA or searches beyond curated arenas
   useEffect(() => {
@@ -73,9 +82,22 @@ export function TokenSwitcher({
         .searchPools(trimmed)
         .then((res) => {
           if (!active) return
-          const localAddrs = new Set(localMatches.map((p) => p.poolAddress.toLowerCase()))
-          const extra = res.pools.filter((p) => !localAddrs.has(p.poolAddress.toLowerCase()))
-          setRemotePools(extra)
+          const lower = trimmed.toLowerCase()
+          if (isCa) {
+            // Strictly keep only the single best pool belonging to this exact CA
+            const exact = res.pools
+              .filter(
+                (p) =>
+                  p.baseTokenAddress.toLowerCase() === lower ||
+                  p.poolAddress.toLowerCase() === lower,
+              )
+              .sort((a, b) => b.reserveUsd + b.vol24h - (a.reserveUsd + a.vol24h))
+            setRemotePools(exact.length > 0 ? [exact[0]] : [])
+          } else {
+            const localAddrs = new Set(localMatches.map((p) => p.poolAddress.toLowerCase()))
+            const extra = res.pools.filter((p) => !localAddrs.has(p.poolAddress.toLowerCase()))
+            setRemotePools(extra)
+          }
           setSearchDone(true)
         })
         .catch(() => {
@@ -94,6 +116,14 @@ export function TokenSwitcher({
     }
   }, [open, trimmed, isCa, localMatches])
 
+  // When a CA is pasted, display only the single best matching token (never duplicate across sections)
+  const displayRemote = isCa ? (remotePools.length > 0 ? [remotePools[0]] : []) : remotePools
+  const displayLocal = isCa
+    ? displayRemote.length > 0
+      ? []
+      : localMatches.slice(0, 1)
+    : localMatches
+
   const selectPool = (pool: LivePool) => {
     registerPool(pool)
     onPick(pool.poolAddress)
@@ -104,7 +134,7 @@ export function TokenSwitcher({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
-    const first = localMatches[0] ?? remotePools[0]
+    const first = displayRemote[0] ?? displayLocal[0]
     if (first) {
       e.preventDefault()
       selectPool(first)
@@ -178,14 +208,14 @@ export function TokenSwitcher({
             </label>
 
             <div className="max-h-80 overflow-y-auto py-1">
-              {remotePools.length > 0 && (
+              {displayRemote.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between px-3 py-1.5 font-mono text-[10px] tracking-wider text-mute uppercase">
                     <span>{isCa ? 'Matched Solana contract' : 'All Solana pools · CoinGecko'}</span>
                     <span>Liq / 24h</span>
                   </div>
                   <ul>
-                    {remotePools.map((t) => (
+                    {displayRemote.map((t) => (
                       <PoolRow
                         key={t.poolAddress}
                         pool={t}
@@ -198,15 +228,15 @@ export function TokenSwitcher({
                 </div>
               )}
 
-              {localMatches.length > 0 && (
+              {displayLocal.length > 0 && (
                 <div>
-                  {remotePools.length > 0 && (
+                  {displayRemote.length > 0 && (
                     <div className="border-t border-line px-3 py-1.5 font-mono text-[10px] tracking-wider text-mute uppercase">
                       Curated arenas
                     </div>
                   )}
                   <ul>
-                    {localMatches.map((t) => (
+                    {displayLocal.map((t) => (
                       <PoolRow
                         key={t.poolAddress}
                         pool={t}
@@ -218,7 +248,7 @@ export function TokenSwitcher({
                 </div>
               )}
 
-              {localMatches.length === 0 && remotePools.length === 0 && (
+              {displayLocal.length === 0 && displayRemote.length === 0 && (
                 <div className="px-4 py-6 text-center text-xs text-mute">
                   {searching ? (
                     'Searching all live Solana pools on CoinGecko…'

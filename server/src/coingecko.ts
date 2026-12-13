@@ -610,16 +610,39 @@ export async function searchSolanaPools(rawQuery: string): Promise<LivePool[]> {
 
   return cached(`search-solana:${q.toLowerCase()}`, 20_000, async () => {
     if (isSolanaAddress(q)) {
-      // 1. Most users paste a token mint CA -> fetch its highest-liquidity/volume pools
+      const lower = q.toLowerCase()
+
+      // 1. Token mint CA -> keep only pools where this CA is the actual base token,
+      //    and return the single top liquidity/volume pool so only that token is shown.
       const tokenPools = await getTopPoolsForToken(q)
-      if (tokenPools.length > 0) return tokenPools
+      const exactBase = tokenPools
+        .filter((p) => p.baseTokenAddress.toLowerCase() === lower)
+        .sort((a, b) => b.reserveUsd + b.vol24h - (a.reserveUsd + a.vol24h))
+      if (exactBase.length > 0) return [exactBase[0]]
 
       // 2. Otherwise they may have pasted a specific DEX pool address
       const directPool = await getPoolByAddress(q)
       if (directPool) return [directPool]
+
+      // 3. Fallback search restricted strictly to exact CA or pool-address match
+      try {
+        const res = await cgFetch<RawPoolResponse>(
+          `/onchain/search/pools?query=${encodeURIComponent(q)}&network=solana&include=base_token,dex`,
+        )
+        const mapped = mapRawPools(res, 'longtail', { dedupeBySymbol: false })
+        const exact = mapped
+          .filter(
+            (p) =>
+              p.baseTokenAddress.toLowerCase() === lower || p.poolAddress.toLowerCase() === lower,
+          )
+          .sort((a, b) => b.reserveUsd + b.vol24h - (a.reserveUsd + a.vol24h))
+        return exact.length > 0 ? [exact[0]] : []
+      } catch {
+        return []
+      }
     }
 
-    // 3. Fallback / name & symbol search across all Solana pools on CoinGecko
+    // 4. Name & symbol search across all Solana pools on CoinGecko
     try {
       const res = await cgFetch<RawPoolResponse>(
         `/onchain/search/pools?query=${encodeURIComponent(q)}&network=solana&include=base_token,dex`,
