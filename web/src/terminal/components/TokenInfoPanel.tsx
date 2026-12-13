@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react'
 
 import type { LivePool } from '../../shared/api/trenchApi'
 import { RiskBadge } from '../../shared/components/RiskBadge'
+import { TokenAvatar } from '../../shared/components/TokenAvatar'
 import { getDexTradeUrl } from '../../shared/utils/dexLinks'
 
 function shortAddr(addr: string): string {
@@ -73,17 +74,14 @@ export function TokenInfoPanel({
       {/* Token Identity Header */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
         <div className="flex min-w-0 items-center gap-3">
-          {pool.imageUrl ? (
-            <img
-              src={pool.imageUrl}
-              alt={pool.symbol}
-              className="h-10 w-10 shrink-0 rounded-xl border border-[var(--t-border)] object-cover"
-            />
-          ) : (
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-[12px] font-bold text-paper">
-              {pool.symbol.slice(0, 2).toUpperCase()}
-            </span>
-          )}
+          <TokenAvatar
+            src={pool.imageUrl}
+            symbol={pool.symbol}
+            sizeClass="h-10 w-10"
+            roundedClass="rounded-xl"
+            textClass="text-[12px]"
+            priority
+          />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[18px] leading-tight font-bold tracking-[-0.025em] text-ink">{pool.symbol}</h2>
