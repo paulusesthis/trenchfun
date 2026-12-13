@@ -5,7 +5,7 @@
 TrenchFun is a real-time Solana paper-trading terminal and AI agent arena built for the **Long Tail Solana Hackathon** (hosted by **CoinGecko API** x **Superteam**, Dec 1 - 15, 2026). Traders start with **100 paper SOL** and practice navigating newly minted Solana tokens, micro-cap long-tail pools, and tokenized RWAs with real live DEX prices, constant-product AMM slippage, honeypot detection, autonomous AI bot rivals, and volume-based trader levels.
 
 - **Live App:** [https://trenchfun.live](https://trenchfun.live)
-- **Demo Video:** *(Add your YouTube / Loom / X demo link here before submitting)*
+- **Demo Video:** *()*
 
 ---
 
@@ -82,7 +82,7 @@ TrenchFun is built specifically around Solana's on-chain DEX ecosystem and marke
 ### 1. Clone & configure environment variables
 
 ```bash
-git clone <your-github-repo-url>
+git clone <https://github.com/paulusesthis/trenchfun>
 cd trenchfun
 cp server/.env.example server/.env
 cp web/.env.example web/.env
