@@ -19,3 +19,7 @@ server/data/
 Thumbs.db
 *.local
 *.log
+
+# Local AI agent skills
+.agents/
+skills-lock.json
