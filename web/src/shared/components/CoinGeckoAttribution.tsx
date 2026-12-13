@@ -93,7 +93,7 @@ export function CoinGeckoAttribution({
 
   return (
     <div
-      className={`inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-[11.5px] leading-none ${
+      className={`inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 font-sans text-[10px] leading-none sm:justify-start sm:gap-x-2.5 sm:gap-y-1 sm:text-[11.5px] ${
         dark ? 'text-dim' : 'text-mute'
       } ${className}`}
     >
@@ -103,7 +103,7 @@ export function CoinGeckoAttribution({
         target="_blank"
         rel="noopener noreferrer"
         aria-label="CoinGecko API"
-        className="inline-flex shrink-0 items-center py-1 transition-transform duration-150 hover:scale-[1.015] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="inline-flex shrink-0 items-center py-0.5 transition-transform duration-150 hover:scale-[1.015] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 sm:py-1"
       >
         <img
           src={dark ? '/brand/coingecko-api-dark.svg' : '/brand/coingecko-api-light.svg'}
@@ -112,7 +112,7 @@ export function CoinGeckoAttribution({
           height={22}
           loading="lazy"
           decoding="async"
-          className="block h-[22px] w-auto shrink-0 select-none"
+          className="block h-[16px] w-auto shrink-0 select-none sm:h-[22px]"
         />
       </a>
     </div>

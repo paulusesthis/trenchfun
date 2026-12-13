@@ -1078,7 +1078,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               </div>
 
               {/* Official CoinGecko API attribution bar (adapts cleanly to terminal light & dark modes) */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2">
+              <div className="flex flex-col items-center justify-between gap-1.5 border-t border-line px-4 py-2 text-center sm:flex-row sm:gap-2 sm:text-left">
                 <span className="text-[11px] text-[var(--t-muted)]">
                   Live Solana prices, OHLCV candles, swaps &amp; security telemetry
                 </span>

@@ -387,7 +387,7 @@ export default function Landing(props: Props) {
             </div>
           )}
 
-          <div className="mt-2.5 flex justify-end px-1">
+          <div className="mt-2.5 flex justify-center px-1 sm:justify-end">
             <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
           </div>
         </motion.div>
@@ -655,7 +655,7 @@ export default function Landing(props: Props) {
             </div>
           </div>
         </div>
-        <div className="mt-8 flex flex-col justify-between gap-3 border-t border-line pt-5 text-[11px] text-mute sm:flex-row sm:items-center">
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-line pt-5 text-center text-[11px] text-mute sm:flex-row sm:text-left">
           <span>© {new Date().getFullYear()} TrenchFun · Simulation only, not financial advice.</span>
           <CoinGeckoAttribution variant="logo" prefix="Data powered by" />
         </div>

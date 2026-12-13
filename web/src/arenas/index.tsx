@@ -382,7 +382,7 @@ export default function Arenas(props: Props) {
               ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-wash/35 px-4 py-2.5">
+          <div className="flex flex-col items-center justify-between gap-1.5 border-t border-line bg-wash/35 px-4 py-2.5 text-center sm:flex-row sm:gap-2 sm:text-left">
             <span className="text-[11px] text-mute">
               Live Solana DEX pools across Raydium, Orca, Meteora &amp; Pump
             </span>
