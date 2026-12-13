@@ -112,7 +112,8 @@ async function cached<T>(key: string, ttlMs: number, fetcher: () => Promise<T>):
 
 async function cgFetch<T>(endpoint: string): Promise<T> {
   if (!API_KEY) {
-    throw new Error('COINGECKO_API_KEY is missing in .env or web/.env')
+    console.error('[CoinGecko] COINGECKO_API_KEY is missing in environment')
+    throw new Error('Live market data is temporarily unavailable. Please try again shortly.')
   }
   const res = await fetch(`${BASE_URL}${endpoint}`, {
     headers: {

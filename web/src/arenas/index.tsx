@@ -269,7 +269,7 @@ export default function Arenas(props: Props) {
             <h2 className="text-lg font-semibold tracking-tight">{current.name}</h2>
             <span className="flex items-center gap-1.5 font-mono text-xs text-mute">
               <span className={`h-1.5 w-1.5 rounded-full ${error ? 'bg-down' : 'animate-blink bg-up'}`} />
-              {loading ? 'fetching CoinGecko…' : error ? 'API offline' : `${rows.length} live pools`}
+              {loading ? 'Loading live pools…' : error ? 'Temporarily unavailable' : `${rows.length} live pools`}
             </span>
           </div>
           <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
@@ -338,7 +338,9 @@ export default function Arenas(props: Props) {
             {!loading && error && (
               <div className="px-4 py-16 text-center">
                 <p className="text-[15px] font-medium text-down">Unable to load live CoinGecko pools</p>
-                <p className="mt-1 text-xs text-mute">{error}. Make sure the API server (`npm --prefix server run dev`) is running.</p>
+                <p className="mt-1 text-xs text-mute">
+              {error || 'Live market data is temporarily unavailable. Please try again in a moment.'}
+            </p>
                 <button
                   onClick={() => refresh()}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-2 text-xs font-medium hover:border-ink"

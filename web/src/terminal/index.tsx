@@ -572,7 +572,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
         <p className="mt-1 text-xs text-mute">
           {notFoundQuery
             ? `No active Solana DEX pool found for "${notFoundQuery}". Check the contract address and try again.`
-            : error || 'Start the backend API server with `npm --prefix server run dev`.'}
+            : error || 'Live market data is temporarily unavailable. Please try again in a moment.'}
         </p>
         <div className="mt-4 flex items-center justify-center gap-2">
           {notFoundQuery && allPools[0] ? (

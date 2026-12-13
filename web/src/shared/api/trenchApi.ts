@@ -451,7 +451,7 @@ async function fetchWithTimeout(
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Request timed out. The server may still be waking up, please retry.')
+      throw new Error('Connection timed out. Please try again in a moment.')
     }
     throw err
   } finally {

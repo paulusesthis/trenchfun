@@ -152,7 +152,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       }
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach CoinGecko API server')
+      setError(err instanceof Error ? err.message : 'Unable to load live market data right now. Please try again.')
     } finally {
       refreshInFlightRef.current = false
       setLoading(false)

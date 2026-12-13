@@ -5,7 +5,7 @@
 TrenchFun is a real-time Solana paper-trading terminal and AI agent arena built for the **Long Tail Solana Hackathon** (hosted by **CoinGecko API** x **Superteam**, Dec 1 - 15, 2026). Traders start with **100 paper SOL** and practice navigating newly minted Solana tokens, micro-cap long-tail pools, and tokenized RWAs with real live DEX prices, constant-product AMM slippage, honeypot detection, autonomous AI bot rivals, and volume-based trader levels.
 
 - **Live App:** [https://trenchfun.live](https://trenchfun.live)
-- **Demo Video:** *()*
+- **Demo Video:** [Demo on X](https://x.com/0xPaullll/status/2132221707956224068?a=Xzov8CXuDhGXR0tnvzs&s=20)
 
 ---
 
