@@ -387,13 +387,11 @@ export default function Landing(props: Props) {
             </div>
           )}
 
-          <div className="mt-2.5 flex justify-center px-1 sm:justify-end">
+          <div className="mt-3 flex flex-col items-center justify-between gap-2.5 px-1 pb-4 lg:flex-row">
+            <PoweredBy />
             <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
           </div>
         </motion.div>
-
-        {/* Powered by */}
-        <PoweredBy />
       </section>
 
       {/* 01 · Live markets */}

@@ -87,17 +87,25 @@ export function PoolHealth({
     }
   }, [holdersOpen, holdersLoaded, pool.baseTokenAddress])
 
-  const checks = health?.checks ?? [
+  const isDrained = pool.reserveUsd < 500
+  const rawChecks = health?.checks ?? [
+    { label: 'On-chain rug check', ok: !isDrained && pool.risk !== 'trap', note: isDrained ? 'Drained' : 'Scanning…' },
     { label: 'GT Security Score', ok: pool.risk === 'clean', note: pool.gtScore != null ? `${Math.round(pool.gtScore)}/100` : 'Scanning…' },
-    { label: 'Pool liquidity', ok: pool.reserveUsd >= 15_000, note: pool.liq },
+    { label: 'Pool liquidity & depth', ok: pool.reserveUsd >= 15_000, note: pool.liq },
     { label: 'Sell activity (1h)', ok: pool.sellsH1 > 0 || pool.buysH1 < 10, note: `${pool.sellsH1} sells` },
     { label: 'Holder spread', ok: pool.risk === 'clean', note: 'Checking…' },
   ]
+  const checks = rawChecks.map((c) =>
+    isDrained && c.label.toLowerCase().includes('liquidity')
+      ? { ...c, ok: false, note: `Drained (${pool.liq})` }
+      : c,
+  )
   const passed = checks.filter((c) => c.ok).length
+  const effectiveRisk = isDrained ? 'trap' : (health?.risk ?? pool.risk)
   const tone =
-    (health?.risk ?? pool.risk) === 'trap'
+    effectiveRisk === 'trap'
       ? 'text-down'
-      : (health?.risk ?? pool.risk) === 'caution'
+      : effectiveRisk === 'caution'
         ? 'text-caution'
         : 'text-up'
 

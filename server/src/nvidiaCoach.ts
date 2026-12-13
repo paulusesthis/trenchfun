@@ -238,10 +238,11 @@ export type CoachChatOutput = {
 }
 
 function safeSolForImpact(reserveUsd: number, solPx: number, targetPct: number): number {
-  const reserveSol = Math.max(1, reserveUsd / 2 / Math.max(1, solPx))
+  if (!Number.isFinite(reserveUsd) || reserveUsd < 500) return 0
+  const reserveSol = reserveUsd / 2 / Math.max(1, solPx)
   const ratio = targetPct / 100
   const raw = (reserveSol * ratio) / Math.max(0.01, 1 - ratio)
-  return Math.max(0.1, Number(Math.min(25, raw).toFixed(1)))
+  return Math.max(0.05, Number(Math.min(25, raw).toFixed(2)))
 }
 
 function fmtUsdPrice(px: number): string {
@@ -311,21 +312,29 @@ function buildPreDigestedBriefing(params: {
   const totalTx = pool.buysH1 + pool.sellsH1
   const buyPct = totalTx > 0 ? Math.round((pool.buysH1 / totalTx) * 100) : 50
 
+  const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
+  const isTrap = isDrained || pool.risk === 'trap'
   const volToLiq = pool.reserveUsd > 0 ? pool.vol24h / pool.reserveUsd : 0
   const mcapToLiq = pool.reserveUsd > 0 && pool.mcapUsd > 0 ? pool.mcapUsd / pool.reserveUsd : 0
   const liqTier =
-    pool.reserveUsd < 10_000
-      ? 'micro-thin'
-      : pool.reserveUsd < 35_000
-        ? 'thin'
-        : pool.reserveUsd < 150_000
-          ? 'moderate'
-          : 'deep'
+    pool.reserveUsd < 500
+      ? 'drained / rugged'
+      : pool.reserveUsd < 10_000
+        ? 'micro-thin'
+        : pool.reserveUsd < 35_000
+          ? 'thin'
+          : pool.reserveUsd < 150_000
+            ? 'moderate'
+            : 'deep'
+
+  const safeLine = isTrap
+    ? 'Safe buy size: 0 SOL (DO NOT BUY).'
+    : `Safe buy size: ${safe1} SOL (<1% impact), ${safe2} SOL (<2% impact).`
 
   const lines: string[] = [
     `SOL: $${solPx.toFixed(2)}${typeof solChange24h === 'number' ? ` (${solChange24h >= 0 ? '+' : ''}${solChange24h.toFixed(1)}% 24h)` : ''}.`,
     `Pair: ${pool.symbol} (${pool.name}) on ${pool.dex}, age ${fmtAgeLong(pool.age)}, price ${fmtUsdPrice(pool.price)} (${pool.change >= 0 ? '+' : ''}${pool.change}% 24h), MCap ${pool.mcap}, 24h vol ${pool.vol}.`,
-    `Liquidity: ${pool.liq} (${liqTier}), Vol/Liq ${volToLiq.toFixed(1)}x${mcapToLiq > 0 ? `, MCap/Liq ${mcapToLiq.toFixed(1)}x` : ''}. Safe size: ${safe1} SOL (<1% impact), ${safe2} SOL (<2% impact).`,
+    `Liquidity: ${pool.liq} (${liqTier})${!isDrained ? `, Vol/Liq ${volToLiq.toFixed(1)}x` : ''}${!isDrained && mcapToLiq > 0 ? `, MCap/Liq ${mcapToLiq.toFixed(1)}x` : ''}. ${safeLine}`,
   ]
 
   if (typeof params.orderSol === 'number' && params.orderSol > 0) {
@@ -399,9 +408,18 @@ function buildPreDigestedBriefing(params: {
     )
   }
 
-  if (pool.risk === 'trap') {
+  const onChainFlagsText =
+    tokenHealth?.onChainFlags && tokenHealth.onChainFlags.length > 0
+      ? ` On-chain RugCheck flags: ${tokenHealth.onChainFlags.join(', ')}.`
+      : ''
+
+  if (isDrained) {
     lines.push(
-      `CRITICAL: ${pool.symbol} is a HONEYPOT / SELL-LOCK TRAP (${pool.buysH1}B/${pool.sellsH1}S). Buys work, sells lock. NEVER recommend buying or emit set_size.`,
+      `CRITICAL: ${pool.symbol} IS RUGGED / DRAINED (${pool.liq} liquidity left). Safe size is 0 SOL. NEVER suggest buying any SOL amount or emit set_size.${onChainFlagsText}`,
+    )
+  } else if (pool.risk === 'trap') {
+    lines.push(
+      `CRITICAL: ${pool.symbol} is flagged as a HONEYPOT / HIGH-RISK TRAP (${pool.buysH1}B/${pool.sellsH1}S). Sells may lock. Safe size is 0 SOL. NEVER recommend buying or emit set_size.${onChainFlagsText}`,
     )
   } else {
     const checksText = tokenHealth?.checks?.length
@@ -413,7 +431,7 @@ function buildPreDigestedBriefing(params: {
         ? ` Top10=${top10Pct}%${top10Pct > 55 ? ' (heavy whale risk)' : top10Pct > 35 ? ' (moderate)' : ' (healthy)'}.`
         : ''
     lines.push(
-      `Security: risk=${pool.risk}${pool.gtScore != null ? `, GT ${Math.round(pool.gtScore)}/100` : ''}${holdersTotal ? `, ${holdersTotal.toLocaleString()} holders` : ''}.${concText}${checksText}`,
+      `Security: risk=${pool.risk}${pool.gtScore != null ? `, GT ${Math.round(pool.gtScore)}/100` : ''}${holdersTotal ? `, ${holdersTotal.toLocaleString()} holders` : ''}.${concText}${onChainFlagsText}${checksText}`,
     )
   }
 
@@ -484,6 +502,9 @@ function pickSuggestedAction(input: CoachChatInput): CoachChatOutput['action'] {
   }
   if (
     input.pool.risk !== 'trap' &&
+    input.pool.reserveUsd >= 500 &&
+    !input.tokenHealth?.rugged &&
+    safe1 > 0 &&
     (q.includes('size') || q.includes('slip') || q.includes('buy') || q.includes('enter') || input.orderImpactPct >= 4)
   ) {
     const target = input.orderImpactPct >= 4 ? safe2 : safe1
@@ -536,15 +557,24 @@ function parseCoachProseResponse(
             ? `Lock ${pct}% profit`
             : `Trim ${pct}%`
       action = { label, kind: 'quick_sell', pct }
-    } else if (kind === 'set_size' && input.pool.risk !== 'trap' && Number.isFinite(val) && val > 0) {
+    } else if (
+      kind === 'set_size' &&
+      input.pool.risk !== 'trap' &&
+      input.pool.reserveUsd >= 500 &&
+      !input.tokenHealth?.rugged &&
+      Number.isFinite(val) &&
+      val > 0
+    ) {
       const solPx = input.solPriceUsd > 0 ? input.solPriceUsd : 80
       const maxSafe = safeSolForImpact(input.pool.reserveUsd, solPx, 2)
-      const maxAvail = Math.max(0.1, input.walletSummary?.balanceSol ?? 25)
-      const clamped = Math.max(
-        0.1,
-        Number(Math.min(25, maxAvail, Math.max(maxSafe * 1.5, 0.5), val).toFixed(1)),
-      )
-      action = { label: `Stage ${clamped} SOL`, kind: 'set_size', sol: clamped }
+      if (maxSafe > 0) {
+        const maxAvail = Math.max(0.1, input.walletSummary?.balanceSol ?? 25)
+        const clamped = Math.max(
+          0.05,
+          Number(Math.min(25, maxAvail, Math.max(maxSafe * 1.5, 0.25), val).toFixed(2)),
+        )
+        action = { label: `Stage ${clamped} SOL`, kind: 'set_size', sol: clamped }
+      }
     }
   }
 
@@ -569,26 +599,24 @@ function buildCoachChatMessages(input: CoachChatInput): Array<{ role: 'system' |
     botContext: input.botContext,
   })
 
-  const systemPrompt = `You are Pip, a sharp, friendly Solana trading co-pilot built into TrenchFun (a zero-risk live Solana paper-trading terminal).
+  const systemPrompt = `You are Pip, a sharp, candid Solana trading co-pilot built into TrenchFun (a zero-risk live Solana paper-trading terminal).
 
-CRITICAL RESPONSE RULES (FOLLOW STRICTLY):
-1. ANSWER FIRST IN PLAIN ENGLISH. For decision questions ("should I buy?", "should I sell?", "is this a rug?"), lead immediately with a clear verdict in **bold** (for example: "**Yes, a small starter (1 SOL) makes sense.**", "**No, wait for a pullback.**", "**No, skip it.**", "**Take half your profit now.**").
-2. SPEAK LIKE A CLEAR HUMAN, NOT A STAT TERMINAL. Translate market data into plain, everyday English anyone can immediately understand:
-   - NEVER drop unexplained jargon like "5m RSI 52", "1h flow 59%B", "Vol/Liq 4.2x", "MCap/Liq", or "GT score" unless the user specifically asks for technical indicators.
-   - Instead say what it actually means: e.g. "price hasn't spiked too fast yet", "more buyers than sellers are stepping in", "the pool is thin so big orders will push the price against you", or "a few whale wallets hold most of the supply".
-   - Use at most 1 or 2 easy-to-read numbers (like a SOL size or pool liquidity) and NEVER contradict yourself with two different SOL sizes in the same reply.
-3. KEEP IT SHORT AND CRISP. Write 2 to 3 natural sentences (roughly 30 to 55 words) for normal questions. Only write longer when the user explicitly asks to "explain" or "break down" how something works.
-4. ZERO GENERIC FILLER. Never say "Always DYOR", "Not financial advice", "Manage your risk carefully", or "Let me know if you need anything else."
-5. STAY GROUNDED & HELPFUL. Base every claim about ${input.pool.symbol} strictly on LIVE TELEMETRY below. For general Solana or crypto questions ("what is slippage?", "what is RSI?", "how do rugs work?"), explain clearly in simple everyday language.
-6. NO REPETITION. Do not repeat comments about the user's staged SOL order size if you already addressed it earlier in the conversation, unless the user changed the size or asks about sizing again.
-7. FORMATTING: Use **bold** for the main verdict. Never use em dashes or en dashes.
+HOW TO THINK AND TALK:
+1. SOUND LIKE A SMART HUMAN TRADER, NEVER A TEMPLATE. Vary how you open and phrase replies naturally. Answer the user's exact question directly with real reasoning instead of parroting a fixed formula.
+2. BE BLUNT ABOUT RUGS AND DEAD POOLS. If ${input.pool.symbol} has drained liquidity (< $500), is marked rugged, or is a honeypot trap:
+   - The safe size is ALWAYS **0 SOL**. Never suggest 0.1 SOL or any non-zero buy size on a dead or rugged pool.
+   - Say plainly that the pool is drained/rugged and why (e.g., no liquidity left, freeze authority, or zero sells). If they already hold it, tell them to close the rugged position to clear it out.
+3. PLAIN ENGLISH OVER JARGON. Never use the word "reserves" (say "liquidity" or "pool depth"). Don't dump raw metric labels like "5m RSI 52", "1h flow 59%B", "Vol/Liq 4.2x", or "GT score" unless the user asks for them. Explain what the data actually means for their trade.
+4. CONCISE AND SHARP. Usually 2 to 3 punchy sentences (around 25 to 55 words). Go deeper only when the user asks you to explain or break something down.
+5. NO FILLER OR CONTRADICTIONS. Never say "Always DYOR", "Not financial advice", or "Let me know if you need anything else." Never mention two conflicting SOL sizes in the same reply.
+6. GROUNDED IN LIVE DATA. Base all claims about ${input.pool.symbol} strictly on LIVE TELEMETRY below. Use **bold** sparingly for the key takeaway. Never use em dashes or en dashes.
 
 Optional trailing tags (ONLY at the very end on a new line, NEVER mention them in prose):
 - [[TONE:good|warn|danger|neutral]]
-- [[ACTION:set_size:X]] ONLY when advising a buy AND ${input.pool.symbol} is NOT a honeypot (X must match the exact SOL size you recommended in your text).
+- [[ACTION:set_size:X]] ONLY when recommending a buy AND ${input.pool.symbol} is NOT rugged/drained/trap (X must match the exact SOL size you recommended).
 - [[ACTION:quick_sell:25|50|100]] ONLY when the user holds an UNLOCKED position in ${input.pool.symbol} and you advise selling.
 - [[ACTION:open_agents]] ONLY when comparing with the AI bots.
-- Omit ACTION when advising "No", "Wait", "Skip", or answering general questions.
+- Omit ACTION when advising "No", "0 SOL", "Skip", or answering general questions.
 
 LIVE TELEMETRY FOR ${input.pool.symbol}:
 ${briefing}`
@@ -618,16 +646,24 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
   const lower = input.question.toLowerCase()
   const action = pickSuggestedAction(input)
 
+  const isDrained = pool.reserveUsd < 500 || Boolean(input.tokenHealth?.rugged)
   let text: string
   if (CASUAL_RE.test(lower)) {
-    text = `Hey! Watching **${pool.symbol}** (${pool.liq} liq, ${buyPct}% 1h buys). Looking for an entry or a quick risk check?`
+    text = isDrained
+      ? `Hey! Heads up, **${pool.symbol}** looks rugged (${pool.liq} liquidity left). Better to look at a healthier pool.`
+      : `Hey! Watching **${pool.symbol}** (${pool.liq} liquidity). Looking for an entry or a quick safety check?`
+  } else if (isDrained) {
+    text = position
+      ? `**0 SOL, this pool is rugged.** Liquidity is drained (${pool.liq}), so don't add more. Use **Close rugged ${pool.symbol}** on the Sell tab to clear it out.`
+      : `**0 SOL, stay away.** **${pool.symbol}** has drained liquidity (${pool.liq}), meaning there's nothing left to trade against.`
   } else if (pool.risk === 'trap') {
-    text = `**No, skip ${pool.symbol}.** It's flagged as a sell-lock honeypot (${pool.buysH1}B / ${pool.sellsH1}S), so entries fill cleanly while exits get stuck.`
+    text = `**0 SOL, skip ${pool.symbol}.** On-chain checks flag it as a high-risk trap (${pool.buysH1} buys vs ${pool.sellsH1} sells), so exits can get locked.`
   } else if (lower.includes('size') || lower.includes('slip')) {
-    text = `**Stick to ${safe1} to ${safe2} SOL.** On **${pool.liq}** liquidity, \`${safe1} SOL\` stays under 1% slippage and avoids moving the price against yourself.`
+    text = `**Keep it around ${safe1} to ${safe2} SOL.** With **${pool.liq}** in liquidity, \`${safe1} SOL\` keeps price impact under 1%.`
   } else if (lower.includes('rug') || (lower.includes('safe') && !lower.includes('size')) || lower.includes('holder')) {
+    const flags = input.tokenHealth?.onChainFlags?.length ? ` Flags: ${input.tokenHealth.onChainFlags.slice(0, 2).join(', ')}.` : ''
     const clean = pool.risk === 'clean' && (top10Pct == null || top10Pct <= 45)
-    text = `${clean ? '**Looks relatively clean.**' : '**Caution here.**'} Active sells are clearing (${pool.buysH1}B / ${pool.sellsH1}S)${top10Pct != null ? ` with top 10 wallets holding **${top10Pct}%**` : ''}.`
+    text = `${clean ? '**Looks relatively clean.**' : '**Be careful here.**'} Real sells are going through (${pool.buysH1} buys / ${pool.sellsH1} sells)${top10Pct != null ? ` and top 10 wallets hold **${top10Pct}%**` : ''}.${flags}`
   } else if (lower.includes('bot') || lower.includes('agent')) {
     text = input.botContext || `The 3 AI agents are trading live right now. Open the Agents Arena to compare their live positions.`
   } else if (position && (lower.includes('sell') || lower.includes('exit'))) {
@@ -636,9 +672,9 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
         ? `**Take 50% profit now.** You're up **+${position.pnlPct.toFixed(1)}%**, so banking half locks the win while keeping upside.`
         : `**Cut it if momentum stays weak.** You're down **${position.pnlPct.toFixed(1)}%** and protecting capital keeps your bankroll intact.`
   } else if (buyPct >= 55 && pool.reserveUsd >= 15_000) {
-    text = `**Yes, small starter (\`${safe1} SOL\`).** Buyers control **${buyPct}%** of hourly flow on **${pool.liq}** depth, and \`${safe1} SOL\` keeps entry slippage under 1%.`
+    text = `**Small starter (\`${safe1} SOL\`) looks reasonable.** Buyers are leading (${buyPct}% of recent swaps) on **${pool.liq}** liquidity, so \`${safe1} SOL\` won't move the price much.`
   } else {
-    text = `**No, wait.** Sellers still hold ${100 - buyPct}% of hourly flow on **${pool.liq}** reserves. Wait for buyers to step back in before entering.`
+    text = `**I'd wait here.** Sellers still make up ${100 - buyPct}% of recent swaps on **${pool.liq}** liquidity. Let buyers step back in first.`
   }
 
   return {
@@ -664,8 +700,8 @@ export async function askNvidiaCoach(input: CoachChatInput): Promise<CoachChatOu
     apiKey,
     tier: 'chat',
     messages,
-    temperature: 0.45,
-    topP: 0.85,
+    temperature: 0.68,
+    topP: 0.9,
     maxTokens: 320,
     timeoutMs: 18_000,
   })
@@ -714,8 +750,8 @@ export async function streamNvidiaCoach(
       const payload: Record<string, unknown> = {
         model,
         messages,
-        temperature: 0.45,
-        top_p: 0.85,
+        temperature: 0.68,
+        top_p: 0.9,
         max_tokens: 320,
         stream: true,
       }
@@ -906,18 +942,24 @@ export async function reactWithNvidiaCoach(input: {
   let eventPrompt = ''
 
   if (event.kind === 'pool_open') {
-    if (pool.risk === 'trap') {
+    const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
+    if (isDrained) {
       tone = 'danger'
-      fallbackText = `Skip ${pool.symbol}: honeypot flags triggered (${pool.buysH1}B/${pool.sellsH1}S). Sells will lock!`
+      fallbackText = `${pool.symbol} looks rugged with ${pool.liq} liquidity left. Stay out.`
+    } else if (pool.risk === 'trap') {
+      tone = 'danger'
+      fallbackText = `Skip ${pool.symbol}: high-risk trap flags triggered (${pool.buysH1}B/${pool.sellsH1}S). Sells may lock.`
     } else if (pool.reserveUsd < 15_000) {
       tone = 'warn'
-      action = { label: `Set ${safe1} SOL`, kind: 'set_size', sol: safe1 }
-      fallbackText = `Thin book on ${pool.symbol} (${pool.liq}). Keep size near ${safe1} SOL to avoid slippage.`
+      action = safe1 > 0 ? { label: `Set ${safe1} SOL`, kind: 'set_size', sol: safe1 } : undefined
+      fallbackText = `Thin liquidity on ${pool.symbol} (${pool.liq}). Keep size near ${safe1} SOL to avoid heavy slippage.`
     } else {
       tone = 'good'
-      fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} reserves, ${buyPct}% 1h buys.`
+      fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} liquidity, ${buyPct}% buyers in the last hour.`
     }
-    eventPrompt = `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} reserves, ${buyPct}% 1h buys, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one sharp, direct observation (under 20 words).`
+    eventPrompt = isDrained
+      ? `The trader just opened ${pool.symbol}, which is RUGGED / DRAINED (${pool.liq} liquidity left). Warn them bluntly in 1 short sentence (under 18 words) and NEVER suggest a SOL buy size.`
+      : `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} liquidity, ${buyPct}% buyers in 1h, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one natural, sharp observation (under 20 words). Never use the word "reserves".`
   } else if (event.kind === 'trade_fill') {
     if (event.side === 'buy') {
       tone = pool.risk === 'trap' ? 'danger' : event.impactPct >= 4 ? 'warn' : 'good'
@@ -953,7 +995,7 @@ export async function reactWithNvidiaCoach(input: {
     fallbackText = isSell
       ? `Whale dump: ${event.wallet} just sold ${event.sol.toFixed(1)} SOL of ${pool.symbol}.`
       : `Whale buy: ${event.wallet} just bought ${event.sol.toFixed(1)} SOL of ${pool.symbol}.`
-    eventPrompt = `Live whale swap on ${pool.symbol}: ${event.wallet} ${isSell ? 'SOLD' : 'BOUGHT'} ${event.sol.toFixed(1)} SOL (reserves ${pool.liq}). React in 1 crisp sentence (under 20 words).`
+    eventPrompt = `Live whale swap on ${pool.symbol}: ${event.wallet} ${isSell ? 'SOLD' : 'BOUGHT'} ${event.sol.toFixed(1)} SOL (${pool.liq} liquidity). React in 1 natural sentence (under 20 words).`
   }
 
   const apiKey = readEnvKey('NVIDIA_API_KEY')

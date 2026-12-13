@@ -492,8 +492,10 @@ export function executePaperTrade(params: {
   slippagePct: number
   solPriceUsd: number
   sessionId?: string
+  forceExit?: boolean
+  onChainTrap?: boolean
 }) {
-  const { pool, side, amountSol, slippagePct, solPriceUsd, sessionId } = params
+  const { pool, side, amountSol, slippagePct, solPriceUsd, sessionId, forceExit = false, onChainTrap = false } = params
   const { sid, state } = ensureSessionState(sessionId)
   if (!Number.isFinite(amountSol) || amountSol <= 0) {
     return { ok: false as const, error: 'Order amount must be greater than 0 SOL.' }
@@ -502,19 +504,25 @@ export function executePaperTrade(params: {
     return { ok: false as const, error: 'Live pricing unavailable for this pool.' }
   }
 
+  const isDrainedPool = pool.reserveUsd < 500
   // Constant-product reserve impact: ΔP / P = ΔSOL / (reserveSOL + ΔSOL)
-  const reserveSol = Math.max(1, pool.reserveUsd / 2 / solPriceUsd)
-  const impactPct = (amountSol / (reserveSol + amountSol)) * 100
+  const reserveSol = pool.reserveUsd > 0 ? Math.max(0.05, pool.reserveUsd / 2 / solPriceUsd) : 0
+  const impactPct = reserveSol > 0 ? (amountSol / (reserveSol + amountSol)) * 100 : 100
   const feeRate = 0.0025 // 0.25% standard Solana AMM fee
 
-  if (impactPct > slippagePct) {
-    return {
-      ok: false as const,
-      error: `Price impact (${impactPct.toFixed(2)}%) exceeds your ${slippagePct}% slippage limit.`,
-    }
-  }
-
   if (side === 'buy') {
+    if (isDrainedPool) {
+      return {
+        ok: false as const,
+        error: `Pool liquidity is drained (${pool.liq}). Buying into a rugged or empty pool is disabled.`,
+      }
+    }
+    if (impactPct > slippagePct) {
+      return {
+        ok: false as const,
+        error: `Price impact (${impactPct.toFixed(2)}%) exceeds your ${slippagePct}% slippage limit.`,
+      }
+    }
     if (amountSol > state.balanceSol) {
       return {
         ok: false as const,
@@ -527,6 +535,7 @@ export function executePaperTrade(params: {
     state.balanceSol = Number((state.balanceSol - amountSol).toFixed(4))
 
     const existing = state.positions.find((p) => p.poolAddress === pool.poolAddress)
+    const isTrap = pool.risk === 'trap' || onChainTrap
     if (existing) {
       const totalTokens = existing.tokens + tokensBought
       const totalCost = existing.costSol + amountSol
@@ -539,7 +548,7 @@ export function executePaperTrade(params: {
       existing.entryGtScore = pool.gtScore
       existing.name = pool.name || existing.name
       existing.imageUrl = pool.imageUrl ?? existing.imageUrl ?? null
-      existing.locked = existing.locked || pool.risk === 'trap'
+      existing.locked = existing.locked || isTrap
     } else {
       state.positions.unshift({
         symbol: pool.symbol,
@@ -554,7 +563,7 @@ export function executePaperTrade(params: {
         entryReserveUsd: pool.reserveUsd,
         entryRisk: pool.risk,
         entryGtScore: pool.gtScore,
-        locked: pool.risk === 'trap',
+        locked: isTrap,
         openedAt: new Date().toISOString(),
       })
     }
@@ -608,8 +617,10 @@ export function executePaperTrade(params: {
   }
   const pos = state.positions[idx]
 
-  // Honeypot trap physics: lock sell when GT Security / pool risk flagged as trap
-  if (pos.locked || pool.risk === 'trap') {
+  // Honeypot trap physics runs BEFORE slippage rejection so real traps show the honeypot warning
+  // instead of silently failing on slippage. Users can still pass forceExit to write off a rugged/trapped position.
+  const isContractHoneypot = (pos.locked || pool.risk === 'trap' || onChainTrap) && !isDrainedPool
+  if (isContractHoneypot && !forceExit) {
     pos.locked = true
     saveState(sid, state)
     return {
@@ -625,12 +636,19 @@ export function executePaperTrade(params: {
     }
   }
 
+  if (!forceExit && impactPct > slippagePct) {
+    return {
+      ok: false as const,
+      error: `Price impact (${impactPct.toFixed(2)}%) exceeds your ${slippagePct}% slippage limit.`,
+    }
+  }
+
   const currentValSol = (pos.tokens * pool.price) / solPriceUsd
-  const sellRatio = Math.min(1, amountSol / Math.max(0.0001, currentValSol))
+  const sellRatio = forceExit && isDrainedPool ? 1 : Math.min(1, amountSol / Math.max(0.0001, currentValSol))
   const tokensToSell = pos.tokens * sellRatio
   const costSold = pos.costSol * sellRatio
-  const execPrice = pool.price * (1 - impactPct / 100)
-  const solOut = ((tokensToSell * execPrice) / solPriceUsd) * (1 - feeRate)
+  const execPrice = pool.reserveUsd <= 0 ? 0 : pool.price * (1 - Math.min(0.995, impactPct / 100))
+  const solOut = pool.reserveUsd <= 0 ? 0 : ((tokensToSell * execPrice) / solPriceUsd) * (1 - feeRate)
   const pnlSol = solOut - costSold
   const pnlPct = costSold > 0 ? (pnlSol / costSold) * 100 : 0
   const holdSeconds = Math.max(1, Math.round((Date.now() - Date.parse(pos.openedAt || new Date().toISOString())) / 1000))

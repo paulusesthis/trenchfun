@@ -79,11 +79,23 @@ export type PoolTrade = {
   txHash: string
 }
 
+export type RugCheckSummary = {
+  rugged: boolean
+  isHoneypot: boolean
+  freezeAuthority: boolean
+  mintAuthority: boolean
+  dangerFlags: string[]
+  warnFlags: string[]
+  scoreNormalised: number | null
+}
+
 export type TokenHealth = {
   gtScore: number | null
   top10Pct: number | null
   holdersCount: number | null
   risk: RiskLevel
+  rugged?: boolean
+  onChainFlags?: string[]
   checks: { label: string; ok: boolean; note?: string }[]
 }
 
@@ -197,10 +209,17 @@ function classifyPoolRisk(
   gtScore: number | null,
 ): RiskLevel {
   // Real heuristic grounded in CoinGecko telemetry:
-  // Flag as trap if GT score is very low OR extreme one-sided buy-only honeypot signature OR ultra-thin reserve with zero sells
+  // Flag as trap if liquidity is drained/rugged (< $500), GT score is very low,
+  // or one-sided buy-only honeypot signature is present.
+  if (reserveUsd < 500) return 'trap'
   if (gtScore !== null && gtScore < 40) return 'trap'
   if (buysH1 >= 25 && sellsH1 <= 1) return 'trap'
-  if (reserveUsd < 10_000 || (gtScore !== null && gtScore < 65) || (buysH1 + sellsH1 > 20 && sellsH1 / Math.max(1, buysH1 + sellsH1) < 0.08)) {
+  if (buysH1 >= 12 && sellsH1 === 0 && reserveUsd < 5_000) return 'trap'
+  if (
+    reserveUsd < 10_000 ||
+    (gtScore !== null && gtScore < 65) ||
+    (buysH1 + sellsH1 > 20 && sellsH1 / Math.max(1, buysH1 + sellsH1) < 0.08)
+  ) {
     return 'caution'
   }
   return 'clean'
@@ -486,6 +505,86 @@ export async function getPoolTrades(poolAddress: string, solPriceUsd: number): P
   })
 }
 
+export async function getRugCheckSummary(tokenAddress: string): Promise<RugCheckSummary | null> {
+  if (!tokenAddress || !SOLANA_BASE58_RE.test(tokenAddress)) return null
+  return cached(`rugcheck:${tokenAddress}`, 300_000, async () => {
+    type RugCheckResp = {
+      score?: number
+      score_normalised?: number
+      rugged?: boolean
+      risks?: Array<{
+        name?: string
+        description?: string
+        level?: string
+        score?: number
+      }>
+    }
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 3500)
+    try {
+      const res = await fetch(
+        `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(tokenAddress)}/report/summary`,
+        {
+          headers: { accept: 'application/json' },
+          signal: ctrl.signal,
+        },
+      )
+      if (!res.ok) return null
+      const data = (await res.json()) as RugCheckResp
+      const risks = Array.isArray(data.risks) ? data.risks : []
+      const dangerFlags: string[] = []
+      const warnFlags: string[] = []
+      let freezeAuthority = false
+      let mintAuthority = false
+      let transferTrap = false
+
+      for (const r of risks) {
+        const name = (r.name || '').trim()
+        const lower = `${name} ${r.description || ''}`.toLowerCase()
+        const lvl = (r.level || '').toLowerCase()
+        if (lower.includes('freeze authority')) freezeAuthority = true
+        if (lower.includes('mint authority')) mintAuthority = true
+        if (
+          lower.includes('honeypot') ||
+          lower.includes('transfer fee') ||
+          lower.includes('permanent delegate') ||
+          lower.includes('non-transferable') ||
+          lower.includes('freeze')
+        ) {
+          if (lvl === 'danger' || lvl === 'critical' || lower.includes('honeypot') || lower.includes('permanent delegate')) {
+            transferTrap = true
+          }
+        }
+        if (name) {
+          if (lvl === 'danger' || lvl === 'critical') dangerFlags.push(name)
+          else if (lvl === 'warn' || lvl === 'warning') warnFlags.push(name)
+        }
+      }
+
+      const rugged = Boolean(data.rugged)
+      const isHoneypot = rugged || freezeAuthority || transferTrap
+      const scoreNormalised =
+        typeof data.score_normalised === 'number' && Number.isFinite(data.score_normalised)
+          ? Math.round(data.score_normalised)
+          : null
+
+      return {
+        rugged,
+        isHoneypot,
+        freezeAuthority,
+        mintAuthority,
+        dangerFlags: dangerFlags.slice(0, 5),
+        warnFlags: warnFlags.slice(0, 5),
+        scoreNormalised,
+      }
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+}
+
 export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLevel): Promise<TokenHealth> {
   return cached(`health:${tokenAddress}`, 60_000, async () => {
     type TokenInfoResp = {
@@ -507,9 +606,12 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
       }
     }
 
-    const info = await cgFetch<TokenInfoResp>(
-      `/onchain/networks/solana/tokens/${encodeURIComponent(tokenAddress)}/info`,
-    ).catch(() => null)
+    const [info, rug] = await Promise.all([
+      cgFetch<TokenInfoResp>(
+        `/onchain/networks/solana/tokens/${encodeURIComponent(tokenAddress)}/info`,
+      ).catch(() => null),
+      getRugCheckSummary(tokenAddress).catch(() => null),
+    ])
 
     const attrs = info?.data?.attributes
     const gtScore = typeof attrs?.gt_score === 'number' ? Math.round(attrs.gt_score) : null
@@ -518,7 +620,7 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
     const holdersCount = typeof attrs?.holders?.count === 'number' ? attrs.holders.count : null
 
     const d = attrs?.gt_score_details
-    const risk: RiskLevel =
+    let risk: RiskLevel =
       gtScore !== null
         ? gtScore < 40
           ? 'trap'
@@ -527,7 +629,33 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
             : 'clean'
         : fallbackRisk
 
+    if (fallbackRisk === 'trap' || rug?.rugged || rug?.isHoneypot) {
+      risk = 'trap'
+    } else if (rug && (rug.dangerFlags.length > 0 || rug.mintAuthority) && risk === 'clean') {
+      risk = 'caution'
+    }
+
+    const onChainOk = rug ? !rug.rugged && !rug.isHoneypot && rug.dangerFlags.length === 0 : fallbackRisk !== 'trap'
+    const onChainNote = rug
+      ? rug.rugged
+        ? 'Rugged'
+        : rug.freezeAuthority
+          ? 'Freeze auth active'
+          : rug.dangerFlags[0]
+            ? rug.dangerFlags[0]
+            : rug.mintAuthority
+              ? 'Mint auth active'
+              : 'Verified'
+      : fallbackRisk === 'trap'
+        ? 'High risk'
+        : 'Scanning'
+
     const checks = [
+      {
+        label: 'On-chain rug check',
+        ok: onChainOk,
+        note: onChainNote,
+      },
       {
         label: 'GT Security Score',
         ok: gtScore === null ? fallbackRisk === 'clean' : gtScore >= 65,
@@ -555,6 +683,8 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
       top10Pct,
       holdersCount,
       risk,
+      rugged: rug?.rugged ?? false,
+      onChainFlags: rug ? [...rug.dangerFlags, ...rug.warnFlags].slice(0, 4) : [],
       checks,
     }
   })

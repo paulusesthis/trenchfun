@@ -61,6 +61,8 @@ export type TokenHealth = {
   top10Pct: number | null
   holdersCount: number | null
   risk: RiskLevel
+  rugged?: boolean
+  onChainFlags?: string[]
   checks: { label: string; ok: boolean; note?: string }[]
 }
 
@@ -635,6 +637,7 @@ export const trenchApi = {
     side: 'buy' | 'sell'
     amountSol: number
     slippagePct: number
+    forceExit?: boolean
   }): Promise<TradeResult> => {
     const res = await fetchWithTimeout(
       apiUrl('/api/trade'),

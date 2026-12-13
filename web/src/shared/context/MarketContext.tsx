@@ -26,6 +26,7 @@ type MarketContextValue = {
     side: 'buy' | 'sell'
     amountSol: number
     slippagePct: number
+    forceExit?: boolean
   }) => Promise<TradeResult>
   claimLevelReward: (level: number) => Promise<{ level: number; title: string; rewardSol: number }>
   refresh: () => Promise<void>
@@ -265,11 +266,13 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       side,
       amountSol,
       slippagePct,
+      forceExit,
     }: {
       pool: LivePool
       side: 'buy' | 'sell'
       amountSol: number
       slippagePct: number
+      forceExit?: boolean
     }) => {
       const reqUserId = activeUserIdRef.current
       const res = await trenchApi.executeTrade({
@@ -278,6 +281,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         side,
         amountSol,
         slippagePct,
+        forceExit,
       })
 
       const updated = await trenchApi.getPortfolio().catch(() => null)

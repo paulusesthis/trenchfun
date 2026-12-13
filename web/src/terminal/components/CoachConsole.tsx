@@ -37,10 +37,11 @@ function nowTime() {
 }
 
 function safeSolForImpact(reserveUsd: number, solPx: number, targetPct: number): number {
-  const reserveSol = Math.max(1, reserveUsd / 2 / Math.max(1, solPx))
+  if (!Number.isFinite(reserveUsd) || reserveUsd < 500) return 0
+  const reserveSol = reserveUsd / 2 / Math.max(1, solPx)
   const ratio = targetPct / 100
   const raw = (reserveSol * ratio) / Math.max(0.01, 1 - ratio)
-  return Math.max(0.1, Number(Math.min(25, raw).toFixed(1)))
+  return Math.max(0.05, Number(Math.min(25, raw).toFixed(2)))
 }
 
 const QUICK_PROMPTS = [
@@ -961,8 +962,11 @@ export function CoachConsole({
 
       if (!streamedAny) {
         upsertCoachMsg({
-          tone: 'warn',
-          text: `Coach server temporarily unreachable. Keep orders sized to \`${safe1Pct} SOL\` against **${pool.liq}** reserves.`,
+          tone: pool.reserveUsd < 500 ? 'danger' : 'warn',
+          text:
+            pool.reserveUsd < 500
+              ? `Pip is briefly offline, but **${pool.symbol}** has drained liquidity (${pool.liq}). Safe size is **0 SOL**, stay away.`
+              : `Pip is briefly offline. With **${pool.liq}** in liquidity, keeping buys near \`${safe1Pct} SOL\` avoids heavy slippage.`,
         })
       }
     } finally {

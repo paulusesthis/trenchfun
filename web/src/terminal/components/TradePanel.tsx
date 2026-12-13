@@ -121,18 +121,26 @@ export function TradePanel({
   }
 
   const isBuy = side === 'buy'
+  const isDrainedPool = pool.reserveUsd < 500
   const solPx = solPriceUsd > 0 ? solPriceUsd : 100
   const priceInSol = pool.price / solPx
   const inputVal = Math.max(0, parseFloat(amount) || 0)
   // Buy input is denominated in SOL; Sell input is denominated in token quantity
   const sellTokens = isBuy ? 0 : inputVal
   const sol = isBuy ? inputVal : sellTokens * priceInSol
-  const reserveSol = Math.max(1, pool.reserveUsd / 2 / solPx)
-  const impact = sol > 0 ? (sol / (reserveSol + sol)) * 100 : 0
-  const avg = isBuy ? pool.price * (1 + impact / 100) : pool.price * (1 - impact / 100)
+  const reserveSol = pool.reserveUsd > 0 ? Math.max(0.05, pool.reserveUsd / 2 / solPx) : 0
+  const impact = sol > 0 ? (reserveSol > 0 ? (sol / (reserveSol + sol)) * 100 : 100) : 0
+  const avg = isBuy
+    ? pool.price * (1 + impact / 100)
+    : pool.reserveUsd <= 0
+      ? 0
+      : pool.price * (1 - Math.min(0.995, impact / 100))
   const tokensOut = sol > 0 && priceInSol > 0 ? (sol / priceInSol) * (1 - impact / 100) * (1 - 0.0025) : 0
-  const solOut = sol * (1 - impact / 100) * (1 - 0.0025)
-  const blocked = impact > slip
+  const solOut = pool.reserveUsd <= 0 ? 0 : sol * (1 - Math.min(0.995, impact / 100)) * (1 - 0.0025)
+  const slippageExceeded = impact > slip
+  const buyBlocked = isBuy && (isDrainedPool || slippageExceeded)
+  const highImpactSell = !isBuy && (isDrainedPool || slippageExceeded)
+  const blocked = buyBlocked
   const impactTone =
     impact > 10
       ? { text: 'text-down', dot: 'bg-down' }
@@ -194,11 +202,11 @@ export function TradePanel({
   })
 
   const runOrder = useCallback(
-    async (execSide: 'buy' | 'sell', execSol: number, maxSlip = slip) => {
+    async (execSide: 'buy' | 'sell', execSol: number, maxSlip = slip, forceExit = false) => {
       if (busy || execSol <= 0) return
       setBusy(true)
       try {
-        const res = await executeTrade({ pool, side: execSide, amountSol: execSol, slippagePct: maxSlip })
+        const res = await executeTrade({ pool, side: execSide, amountSol: execSol, slippagePct: maxSlip, forceExit })
         if (!res.ok) {
           if (res.trapped) {
             onHoneypot?.({
@@ -240,14 +248,21 @@ export function TradePanel({
   )
 
   const submit = () => {
-    if (blocked || inputVal <= 0 || overBalance) return
+    if (blocked || overBalance) return
     if (isBuy) {
+      if (inputVal <= 0) return
       void runOrder('buy', sol)
     } else if (position && position.tokens > 0) {
+      if (isDrainedPool) {
+        const execSol = Math.max(0.01, position.costSol)
+        void runOrder('sell', execSol, 100, true)
+        return
+      }
+      if (inputVal <= 0) return
       const sellRatio = Math.min(1, sellTokens / position.tokens)
       // When selling >= 99.9% of holdings, pad slightly so live price ticks never leave dust
       const execSol = sellRatio >= 0.999 ? Math.max(sol, position.valueSol * 1.005) : sol
-      void runOrder('sell', execSol)
+      void runOrder('sell', execSol, slip, highImpactSell)
     }
   }
 
@@ -538,10 +553,10 @@ export function TradePanel({
               <div className="mt-2.5 space-y-2 rounded-[8px] border border-[var(--t-border)] bg-[var(--t-well)] px-3 py-2.5 text-[12.5px]">
                 <Row k="Exec price" v={fmtPrice(avg)} />
                 <Row k="LP fee" v="0.25%" />
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <dt className="font-normal text-[var(--t-muted)]">Max slippage</dt>
-                  <dd className="flex gap-1">
-                    {[1, 5, 15, 30].map((s) => (
+                  <dd className="flex items-center gap-1">
+                    {[1, 5, 15, 50].map((s) => (
                       <button
                         key={s}
                         type="button"
@@ -553,6 +568,22 @@ export function TradePanel({
                         {s}%
                       </button>
                     ))}
+                    <label className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-paper px-1.5 py-0.5 text-[12px] tabular focus-within:border-ink">
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={99}
+                        step={1}
+                        aria-label="Custom slippage percent"
+                        value={slip}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value)
+                          if (Number.isFinite(v)) setSlip(Math.min(99, Math.max(0.5, v)))
+                        }}
+                        className="w-8 bg-transparent text-right font-semibold text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      />
+                      <span className="ml-0.5 text-[11px] text-[var(--t-muted)]">%</span>
+                    </label>
                   </dd>
                 </div>
               </div>
@@ -561,7 +592,15 @@ export function TradePanel({
         </AnimatePresence>
 
         {/* Safety / validation callouts */}
-        {pool.risk === 'trap' && (
+        {isDrainedPool && (
+          <p className="mt-3 flex gap-2 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[12px] leading-snug font-medium text-down">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            {isBuy
+              ? `Pool liquidity is drained (${pool.liq}). Buying into a rugged pool is disabled.`
+              : `Pool liquidity is drained (${pool.liq}). You can close this rugged position at ~${solOut.toFixed(3)} SOL.`}
+          </p>
+        )}
+        {!isDrainedPool && pool.risk === 'trap' && (
           <p className="mt-3 flex gap-2 rounded-[8px] border border-down/25 bg-down/10 px-3 py-2 text-[12px] leading-snug font-medium text-down">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             Honeypot risk detected. Sells may lock on chain.
@@ -574,9 +613,11 @@ export function TradePanel({
               : `Exceeds your ${position ? fmtQty(position.tokens) : '0'} ${pool.symbol} balance.`}
           </p>
         )}
-        {blocked && sol > 0 && (
+        {!isDrainedPool && slippageExceeded && sol > 0 && (
           <p className="mt-3 rounded-[8px] border border-warn/40 bg-warn/12 px-3 py-2 text-[12px] leading-snug font-medium text-caution">
-            Impact exceeds {slip}% slippage. Lower size or raise slippage.
+            {isBuy
+              ? `Impact (${impact.toFixed(1)}%) exceeds ${slip}% slippage. Lower size or raise slippage.`
+              : `High impact (${impact.toFixed(1)}%) exceeds ${slip}% slippage. You can still force-exit at ~${solOut.toFixed(3)} SOL.`}
           </p>
         )}
 
@@ -584,7 +625,11 @@ export function TradePanel({
         <button
           type="button"
           onClick={submit}
-          disabled={busy || inputVal <= 0 || blocked || overBalance || (!isBuy && !position)}
+          disabled={
+            busy ||
+            overBalance ||
+            (isBuy ? inputVal <= 0 || blocked : !position || (!isDrainedPool && inputVal <= 0))
+          }
           className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-[15.5px] font-bold tracking-[-0.015em] transition-all duration-150 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 ${
             isBuy
               ? 'bg-[#2fe3a0] text-[#0a0a0a] hover:bg-[#22d693]'
@@ -598,6 +643,12 @@ export function TradePanel({
             </>
           ) : !isBuy && !position ? (
             <span>No {pool.symbol} to sell</span>
+          ) : !isBuy && isDrainedPool ? (
+            <span>Close rugged {pool.symbol}</span>
+          ) : isBuy && isDrainedPool ? (
+            <span>Liquidity drained</span>
+          ) : !isBuy && slippageExceeded && inputVal > 0 ? (
+            <span>Sell anyway ({impact.toFixed(0)}% impact)</span>
           ) : inputVal > 0 ? (
             <span>
               {isBuy ? 'Buy' : 'Sell'} {pool.symbol}

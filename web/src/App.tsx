@@ -492,7 +492,7 @@ function AppShell() {
     currentPage === 'leaderboard' ||
     currentPage === 'levels'
   const darkTerminalActive = isTerminal && terminalDark
-  const balanceText = portfolio ? portfolio.balanceSol.toFixed(2) : null
+  const balanceText = portfolio ? portfolio.totalEquitySol.toFixed(2) : null
 
   // Keep root html/body, color-scheme, and Safari theme-color matched to dark terminal
   useLayoutEffect(() => {

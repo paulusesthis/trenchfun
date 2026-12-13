@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -605,8 +606,13 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const rawPosition = portfolio?.positions.find((p) => p.poolAddress === activePool.poolAddress)
   const livePosition: EnrichedPosition | undefined = rawPosition
     ? (() => {
-        const markPrice = activePool.price
-        const valueSol = solPriceUsd > 0 ? (rawPosition.tokens * markPrice) / solPriceUsd : rawPosition.valueSol
+        const markPrice = activePool.reserveUsd <= 0 ? 0 : activePool.price
+        const valueSol =
+          activePool.reserveUsd <= 0
+            ? 0
+            : solPriceUsd > 0
+              ? (rawPosition.tokens * markPrice) / solPriceUsd
+              : rawPosition.valueSol
         const pnlSol = valueSol - rawPosition.costSol
         const pnlPct = rawPosition.costSol > 0 ? (pnlSol / rawPosition.costSol) * 100 : 0
         return {
@@ -1078,10 +1084,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               </div>
 
               {/* Official CoinGecko API attribution bar (adapts cleanly to terminal light & dark modes) */}
-              <div className="flex flex-col items-center justify-between gap-1.5 border-t border-line px-4 py-2 text-center sm:flex-row sm:gap-2 sm:text-left">
-                <span className="text-[11px] text-[var(--t-muted)]">
-                  Live Solana prices, OHLCV candles, swaps &amp; security telemetry
-                </span>
+              <div className="flex items-center justify-center border-t border-line px-4 py-2 sm:justify-start">
                 <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" dark={dark} />
               </div>
             </section>
@@ -1166,103 +1169,112 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
         </div>
       </main>
 
-      {/* MEXC-style Mobile Floating Bottom Buy / Sell Action Bar */}
-      {!isDesktop && (
-        <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/98 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden"
-        >
-          <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setTradeCommand(null)
-                setMobileTradeSheet('buy')
-              }}
-              className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15.5px] font-bold tracking-[-0.015em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
-            >
-              Buy
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTradeCommand(null)
-                setMobileTradeSheet('sell')
-              }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15.5px] font-bold tracking-[-0.015em] text-white shadow-xs transition-transform active:scale-[0.98]"
-            >
-              <span>Sell</span>
-              {livePosition && (
-                <span className="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MEXC-style Mobile Slide-Up Trade Bottom Sheet Dialog */}
-      <AnimatePresence>
-        {!isDesktop && mobileTradeSheet && (
-          <motion.div
-            key="mobile-trade-sheet"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, pointerEvents: 'none' }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden lg:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Trade ${activePool.symbol}`}
+      {/* MEXC-style Mobile Floating Bottom Buy / Sell Action Bar (portaled to body so iOS Safari fixed positioning never detaches inside animated route containers) */}
+      {!isDesktop &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            style={{ fontFamily: 'var(--font-wallet)', transform: 'translate3d(0, 0, 0)' }}
+            className={`${dark ? 'terminal-dark ' : ''}fixed inset-x-0 bottom-0 z-30 border-t border-[var(--t-border)] bg-paper/98 px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-ink lg:hidden`}
           >
-            <div
-              aria-hidden="true"
-              onClick={() => setMobileTradeSheet(null)}
-              className="absolute inset-0 bg-black/60"
-            />
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] border-t border-[var(--t-border)] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.28)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {/* Centered drag handle + quiet close button */}
-              <div className="relative flex items-center justify-center pt-2.5 pb-1">
-                <span aria-hidden="true" className="h-1 w-10 rounded-full bg-[var(--t-subtle)]" />
-                <button
-                  type="button"
-                  onClick={() => setMobileTradeSheet(null)}
-                  aria-label="Close trade dialog"
-                  className="absolute top-2 right-3 grid h-7 w-7 place-items-center rounded-full text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <TradePanel
-                key={`${activePool.poolAddress}:${mobileTradeSheet}`}
-                pool={activePool}
-                livePosition={livePosition}
-                externalCommand={tradeCommand}
-                onCommandConsumed={(seq) => setTradeCommand((cur) => (cur?.seq === seq ? null : cur))}
-                sheetMode
-                initialSide={mobileTradeSheet}
-                onOrderChange={setOrderPreview}
-                onFill={handleTradeFill}
-                onTrap={(text) => setToast({ kind: 'trap', text })}
-                onHoneypot={(ev) => {
-                  setMobileTradeSheet(null)
-                  setHoneypotEvent(ev)
+            <div className="mx-auto grid max-w-md grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTradeCommand(null)
+                  setMobileTradeSheet('buy')
                 }}
-                onCloseTrade={(trade) => {
-                  setMobileTradeSheet(null)
-                  setPnlCardTrade(trade)
+                className="flex h-11 items-center justify-center rounded-full bg-[#2fe3a0] text-[15.5px] font-bold tracking-[-0.015em] text-[#0a0a0a] shadow-xs transition-transform active:scale-[0.98]"
+              >
+                Buy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTradeCommand(null)
+                  setMobileTradeSheet('sell')
                 }}
-              />
-            </motion.div>
-          </motion.div>
+                className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#f24957] text-[15.5px] font-bold tracking-[-0.015em] text-white shadow-xs transition-transform active:scale-[0.98]"
+              >
+                <span>Sell</span>
+                {livePosition && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>,
+          document.body,
         )}
-      </AnimatePresence>
+
+      {/* MEXC-style Mobile Slide-Up Trade Bottom Sheet Dialog (portaled to body for reliable iOS Safari fixed viewport anchoring) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {!isDesktop && mobileTradeSheet && (
+              <motion.div
+                key="mobile-trade-sheet"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, pointerEvents: 'none' }}
+                transition={{ duration: 0.2 }}
+                style={{ fontFamily: 'var(--font-wallet)' }}
+                className={`${dark ? 'terminal-dark ' : ''}fixed inset-0 z-50 flex flex-col justify-end overflow-hidden text-ink lg:hidden`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Trade ${activePool.symbol}`}
+              >
+                <div
+                  aria-hidden="true"
+                  onClick={() => setMobileTradeSheet(null)}
+                  className="absolute inset-0 bg-black/60"
+                />
+                <motion.div
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative z-10 max-h-[88dvh] overflow-y-auto rounded-t-[20px] border-t border-[var(--t-border)] bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(0,0,0,0.28)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {/* Centered drag handle + quiet close button */}
+                  <div className="relative flex items-center justify-center pt-2.5 pb-1">
+                    <span aria-hidden="true" className="h-1 w-10 rounded-full bg-[var(--t-subtle)]" />
+                    <button
+                      type="button"
+                      onClick={() => setMobileTradeSheet(null)}
+                      aria-label="Close trade dialog"
+                      className="absolute top-2 right-3 grid h-7 w-7 place-items-center rounded-full text-[var(--t-muted)] transition-colors hover:bg-[var(--t-hover)] hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <TradePanel
+                    key={`${activePool.poolAddress}:${mobileTradeSheet}`}
+                    pool={activePool}
+                    livePosition={livePosition}
+                    externalCommand={tradeCommand}
+                    onCommandConsumed={(seq) => setTradeCommand((cur) => (cur?.seq === seq ? null : cur))}
+                    sheetMode
+                    initialSide={mobileTradeSheet}
+                    onOrderChange={setOrderPreview}
+                    onFill={handleTradeFill}
+                    onTrap={(text) => setToast({ kind: 'trap', text })}
+                    onHoneypot={(ev) => {
+                      setMobileTradeSheet(null)
+                      setHoneypotEvent(ev)
+                    }}
+                    onCloseTrade={(trade) => {
+                      setMobileTradeSheet(null)
+                      setPnlCardTrade(trade)
+                    }}
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
 
       {/* Peeping Animated AI Coach docked to right screen edge + clickable chat */}
       <CoachConsole

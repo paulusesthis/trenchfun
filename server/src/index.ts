@@ -8,6 +8,7 @@ import {
   getPoolByAddress,
   getPoolOhlcv,
   getPoolTrades,
+  getRugCheckSummary,
   getSolPrice,
   getTokenHealth,
   getTokenTopHolders,
@@ -483,8 +484,9 @@ async function buildEnrichedPortfolio(sessionId?: string) {
       allPools.find((p) => p.poolAddress === pos.poolAddress) ||
       customPoolMap.get(pos.poolAddress) ||
       allPools.find((p) => p.symbol === pos.symbol)
-    const markPrice = livePool?.price ?? pos.entryPrice
-    const currentValSol = sol.usd > 0 ? (pos.tokens * markPrice) / sol.usd : pos.costSol
+    const drained = Boolean(livePool && livePool.reserveUsd < 500)
+    const markPrice = drained ? 0 : (livePool?.price ?? pos.entryPrice)
+    const currentValSol = drained ? 0 : sol.usd > 0 ? (pos.tokens * markPrice) / sol.usd : pos.costSol
     const pnlSol = currentValSol - pos.costSol
     const pnlPct = pos.costSol > 0 ? (pnlSol / pos.costSol) * 100 : 0
     return {
@@ -557,6 +559,7 @@ app.get('/api/agents', async (req, res) => {
 
     const inPositionsSol = portfolio.positions.reduce((sum, pos) => {
       const live = allPools.find((p) => p.poolAddress === pos.poolAddress)
+      if (live && live.reserveUsd < 500) return sum
       const mark = live?.price ?? pos.entryPrice
       return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)
     }, 0)
@@ -918,7 +921,7 @@ app.post('/api/coach/react', coachRateLimit, async (req, res) => {
 
 app.post('/api/trade', tradeRateLimit, async (req, res) => {
   try {
-    const { poolAddress, symbol, side, amountSol, slippagePct = 5 } = req.body ?? {}
+    const { poolAddress, symbol, side, amountSol, slippagePct = 5, forceExit = false } = req.body ?? {}
     const pool = await findPool(String(poolAddress || symbol || ''))
     if (!pool) {
       res.status(404).json({ ok: false, error: 'No active Solana pool found for that contract address.' })
@@ -926,7 +929,10 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
     }
     const sessionId = getSessionId(req)
     await ensurePortfolioLoaded(sessionId, true)
-    const sol = await getSolPrice()
+    const [sol, rug] = await Promise.all([
+      getSolPrice(),
+      getRugCheckSummary(pool.baseTokenAddress).catch(() => null),
+    ])
     const result = executePaperTrade({
       pool,
       side: side === 'sell' ? 'sell' : 'buy',
@@ -934,6 +940,8 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       slippagePct: Number(slippagePct) || 5,
       solPriceUsd: sol.usd,
       sessionId,
+      forceExit: Boolean(forceExit),
+      onChainTrap: Boolean(rug?.rugged || rug?.isHoneypot),
     })
 
     if (result.ok && 'autopsy' in result && result.autopsy && result.closedTrade) {
