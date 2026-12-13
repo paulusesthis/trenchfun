@@ -82,7 +82,7 @@ TrenchFun is built specifically around Solana's on-chain DEX ecosystem and marke
 ### 1. Clone & configure environment variables
 
 ```bash
-git clone <https://github.com/paulusesthis/trenchfun>
+git clone https://github.com/paulusesthis/trenchfun
 cd trenchfun
 cp server/.env.example server/.env
 cp web/.env.example web/.env
