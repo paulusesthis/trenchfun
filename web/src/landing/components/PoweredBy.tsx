@@ -1,24 +1,26 @@
 import React, { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { COINGECKO_API_URL } from '../../shared/components/CoinGeckoAttribution'
 
-type Partner = {
+type DataSource = {
   id: string
   name: string
   role: string
   href: string
   logoUrl: string
   circular?: boolean
+  noRing?: boolean
 }
 
-const PARTNERS: Partner[] = [
+const DATA_SOURCES: DataSource[] = [
   {
     id: 'coingecko',
     name: 'CoinGecko',
-    role: 'Analyst API & live 0.1s WebSocket feed',
-    href: 'https://www.coingecko.com',
-    logoUrl:
-      'https://docs.coingecko.com/mintlify-assets/_mintlify/favicons/coingecko/cEsEN1BHYMTujBc-/_generated/favicon/android-chrome-192x192.png',
+    role: 'Market prices, on-chain pools & live WebSocket data',
+    href: COINGECKO_API_URL,
+    logoUrl: '/brand/coingecko-symbol.svg',
     circular: true,
+    noRing: true,
   },
   {
     id: 'solana',
@@ -62,26 +64,30 @@ const PARTNERS: Partner[] = [
   },
 ]
 
-function PartnerLogo({ partner }: { partner: Partner }) {
+function SourceLogo({ source }: { source: DataSource }) {
   const [failed, setFailed] = useState(false)
 
   if (failed) {
     return (
       <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink font-mono text-[9px] font-semibold text-paper">
-        {partner.name.slice(0, 2).toUpperCase()}
+        {source.name.slice(0, 2).toUpperCase()}
       </span>
     )
   }
 
   return (
     <img
-      src={partner.logoUrl}
-      alt={`${partner.name} logo`}
+      src={source.logoUrl}
+      alt={`${source.name} logo`}
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className={`h-5 w-5 shrink-0 object-cover transition-transform duration-200 group-hover:scale-105 ${
-        partner.circular ? 'rounded-full ring-1 ring-black/[0.08]' : 'object-contain'
+      className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+        source.noRing
+          ? 'object-contain'
+          : source.circular
+            ? 'rounded-full object-cover ring-1 ring-black/[0.08]'
+            : 'object-contain'
       }`}
     />
   )
@@ -90,7 +96,7 @@ function PartnerLogo({ partner }: { partner: Partner }) {
 export function PoweredBy() {
   const reduced = useReducedMotion()
   const [hovered, setHovered] = useState<string | null>(null)
-  const active = PARTNERS.find((p) => p.id === hovered)
+  const active = DATA_SOURCES.find((p) => p.id === hovered)
 
   return (
     <div className="mt-8 border-t border-line bg-paper">
@@ -123,11 +129,11 @@ export function PoweredBy() {
           </AnimatePresence>
         </div>
 
-        {/* Clean editorial hairline grid with official partner logos (2x3 mobile, 3x2 tablet, 6x1 desktop) */}
+        {/* Clean editorial hairline grid with market data sources & venues (2x3 mobile, 3x2 tablet, 6x1 desktop) */}
         <div className="mt-6 grid grid-cols-2 border-y border-black/[0.06] sm:grid-cols-3 lg:grid-cols-6">
-          {PARTNERS.map((p, idx) => {
+          {DATA_SOURCES.map((p, idx) => {
             const isHovered = hovered === p.id
-            const dimmed = hovered !== null && !isHovered
+            const dimmed = hovered !== null && !isHovered && p.id !== 'coingecko'
             return (
               <motion.a
                 key={p.id}
@@ -153,13 +159,27 @@ export function PoweredBy() {
                     ? 'bg-[#fafafa] text-ink opacity-100'
                     : dimmed
                       ? 'text-ink opacity-40'
-                      : 'text-ink opacity-85 hover:opacity-100'
+                      : 'text-ink opacity-100'
                 }`}
               >
-                <PartnerLogo partner={p} />
-                <span className="text-[14px] font-semibold tracking-[-0.02em] whitespace-nowrap">
-                  {p.name}
-                </span>
+                {p.id === 'coingecko' ? (
+                  <img
+                    src="/brand/coingecko-api-light.svg"
+                    alt="CoinGecko API"
+                    width={121}
+                    height={22}
+                    loading="lazy"
+                    decoding="async"
+                    className="block h-[22px] w-auto shrink-0 select-none"
+                  />
+                ) : (
+                  <>
+                    <SourceLogo source={p} />
+                    <span className="text-[14px] font-semibold tracking-[-0.02em] whitespace-nowrap">
+                      {p.name}
+                    </span>
+                  </>
+                )}
               </motion.a>
             )
           })}

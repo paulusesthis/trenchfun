@@ -1,6 +1,7 @@
 import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Search, RefreshCw } from 'lucide-react'
 
+import { CoinGeckoAttribution } from '../shared/components/CoinGeckoAttribution'
 import { Sparkline } from '../shared/components/Sparkline'
 import { TokenTicker } from '../shared/components/TokenTicker'
 import { getRiskReasons } from '../shared/components/RiskBadge'
@@ -377,6 +378,13 @@ export default function Arenas(props: Props) {
               rows.map((t, idx) => (
                 <Row key={t.poolAddress} t={t} isFirst={idx === 0} onTrade={() => openPool(t)} />
               ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-wash/35 px-4 py-2.5">
+            <span className="text-[11px] text-mute">
+              Live Solana DEX pools across Raydium, Orca, Meteora &amp; Pump
+            </span>
+            <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
           </div>
         </div>
       </div>

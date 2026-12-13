@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 
+import { CoinGeckoAttribution } from './CoinGeckoAttribution'
 import { useAuth } from '../context/AuthContext'
 import { useMarket } from '../context/MarketContext'
 import { TraderAvatar } from '../data/avatars'
@@ -696,6 +697,12 @@ export function WalletDrawer({
                           })}
                         </ul>
                       )}
+
+                      {(canShowUsd || positions.length > 0) && (
+                        <div className="mt-3 flex justify-center">
+                          <CoinGeckoAttribution variant="text" textPreset="price" dark={dark} />
+                        </div>
+                      )}
                       </div>
                     ) : (
                       /* Dedicated History View with smooth fade + gentle staggered row reveal */
@@ -820,6 +827,12 @@ export function WalletDrawer({
                             )
                           })}
                         </ul>
+                      )}
+
+                      {(canShowUsd || positions.length > 0) && (
+                        <div className="mt-3 flex justify-center">
+                          <CoinGeckoAttribution variant="text" textPreset="price" dark={dark} />
+                        </div>
                       )}
                       </div>
                     )}
