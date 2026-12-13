@@ -1,19 +1,27 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 
-/** Shared set of image URLs already decoded into the browser cache during this session. */
+/** URLs that have actually finished loading and decoding in the browser. */
 const decodedUrls = new Set<string>()
+/** URLs whose background preload has already been started (prevents duplicate requests). */
+const preloadingUrls = new Set<string>()
 
-/** Warms the browser image cache for a list of token image URLs (idempotent). */
-export function preloadTokenImages(urls: Array<string | null | undefined>, maxBatch = 48) {
+/**
+ * Lightly warms the top visible token logos in the background without saturating
+ * mobile LTE connections. Only marks a URL as decoded once img.onload actually fires.
+ */
+export function preloadTokenImages(urls: Array<string | null | undefined>, maxBatch = 10) {
   if (typeof window === 'undefined') return
   let count = 0
   for (const raw of urls) {
     if (count >= maxBatch) break
     const url = raw?.trim()
-    if (!url || decodedUrls.has(url)) continue
-    decodedUrls.add(url)
+    if (!url || decodedUrls.has(url) || preloadingUrls.has(url)) continue
+    preloadingUrls.add(url)
     const img = new Image()
     img.decoding = 'async'
+    img.onload = () => {
+      decodedUrls.add(url)
+    }
     img.src = url
     count++
   }
@@ -21,8 +29,8 @@ export function preloadTokenImages(urls: Array<string | null | undefined>, maxBa
 
 /**
  * Renders a token logo with:
- * - Zero blank-box flash (shows crisp initials fallback until the image is decoded)
- * - Instant 0ms display for already-cached URLs
+ * - Instant 0ms display for images that have genuinely finished decoding
+ * - Clean initials fallback while downloading (never an empty white square)
  * - No stale previous-token image lingering when switching tokens
  */
 export function TokenAvatar({
@@ -65,8 +73,10 @@ export function TokenAvatar({
 
   return (
     <span
-      className={`relative inline-grid shrink-0 place-items-center overflow-hidden bg-ink font-bold text-paper ${sizeClass} ${roundedClass} ${
-        isLoaded ? `${borderClass} bg-paper` : ''
+      className={`relative inline-grid shrink-0 place-items-center overflow-hidden font-bold ${sizeClass} ${roundedClass} ${
+        isLoaded
+          ? `${borderClass} bg-paper text-paper`
+          : 'bg-[var(--t-well-alt)] text-[var(--t-muted)] ring-1 ring-inset ring-[var(--t-border-soft)]'
       }`}
     >
       {!isLoaded && <span className={`leading-none select-none ${textClass}`}>{initials}</span>}
@@ -76,7 +86,7 @@ export function TokenAvatar({
           ref={imgRef}
           src={cleanSrc}
           alt={symbol}
-          loading={priority ? 'eager' : 'lazy'}
+          loading="eager"
           decoding={priority ? 'sync' : 'async'}
           fetchPriority={priority ? 'high' : 'auto'}
           onLoad={() => {

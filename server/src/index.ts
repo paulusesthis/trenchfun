@@ -36,7 +36,7 @@ import {
 } from './auth.js'
 import { isDbConfigured, isDbReady } from './db.js'
 import { buildSessionCoachSummary } from './autopsy.js'
-import { AutonomousAgentsEngine } from './agentsEngine.js'
+import { SessionAgentsManager } from './agentsEngine.js'
 import {
   askNvidiaCoach,
   enrichAutopsyWithNvidia,
@@ -52,7 +52,7 @@ import { CoinGeckoWsHub } from './wsHub.js'
 const app = express()
 const httpServer = http.createServer(app)
 const PORT = Number(process.env.PORT || 4000)
-const agentsEngine = new AutonomousAgentsEngine()
+const agentsEngine = new SessionAgentsManager()
 const wsHub = new CoinGeckoWsHub(httpServer, 0, (poolAddress, trade) => {
   agentsEngine.onLiveTrade(poolAddress, trade)
 })
@@ -549,8 +549,9 @@ app.get('/api/portfolio', async (req, res) => {
 
 app.get('/api/agents', async (req, res) => {
   try {
-    const snap = agentsEngine.getSnapshot()
-    const portfolio = await ensurePortfolioLoaded(getSessionId(req))
+    const sessionId = getSessionId(req)
+    const snap = agentsEngine.getSnapshot(sessionId)
+    const portfolio = await ensurePortfolioLoaded(sessionId)
     const [sol, arenas] = await Promise.all([getSolPrice().catch(() => ({ usd: 80 })), getArenas().catch(() => null)])
     const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
 
@@ -596,6 +597,7 @@ app.get('/api/agents', async (req, res) => {
       })),
     ].sort((x, y) => y.pnlSol - x.pnlSol)
 
+    res.setHeader('Cache-Control', 'no-store')
     res.json({
       ...snap,
       leaderboard,
@@ -772,6 +774,7 @@ async function prepareCoachChatInput(req: express.Request): Promise<PreparedCoac
     return { ok: false, errorStatus: 404, error: 'Pool not found' }
   }
 
+  const sessionId = getSessionId(req)
   const {
     solUsd,
     solChange24h,
@@ -781,9 +784,9 @@ async function prepareCoachChatInput(req: express.Request): Promise<PreparedCoac
     topHolders,
     arenaAlternatives,
     walletSummary,
-  } = await gatherCoachLiveContext(pool, getSessionId(req))
+  } = await gatherCoachLiveContext(pool, sessionId)
 
-  const snap = agentsEngine.getSnapshot()
+  const snap = agentsEngine.getSnapshot(sessionId)
   const holders = snap.agents.filter((a) =>
     a.positions.some((p) => p.poolAddress.toLowerCase() === pool.poolAddress.toLowerCase()),
   )

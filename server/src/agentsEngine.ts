@@ -170,10 +170,29 @@ function scoreWhaleCandidate(p: LivePool): number {
   return Math.round(Math.max(45, Math.min(99, volScore + avgSizeScore + depthScore + accumScore)))
 }
 
+function hashSessionSeed(input: string): number {
+  let h = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+/** Deterministic unit float in [-1, 1] for per-session candidate & sizing variety. */
+function seededSignedUnit(seed: number, salt: string): number {
+  const h = hashSessionSeed(`${seed}:${salt}`)
+  return (h / 0xffffffff) * 2 - 1
+}
+
+type ArenasSnapshot = Awaited<ReturnType<typeof getArenas>>
+
 /**
  * Autonomous AI Agent Trading Engine:
  * Runs The Quant, The Momentum Degen, and The Whale Shadower live against
  * real CoinGecko Solana pools and live WebSocket G2 swaps.
+ * Each user session gets its own seeded instance so every trader competes
+ * against distinct agent positions, sizing, and trade feeds.
  */
 export class AutonomousAgentsEngine {
   private agents: Record<AgentId, InternalAgent>
@@ -184,8 +203,10 @@ export class AutonomousAgentsEngine {
   private ticking = false
   private lastSolPrice = 80
   private tickCount = 0
+  private readonly sessionSeed: number
 
-  constructor() {
+  constructor(sessionKey = 'default') {
+    this.sessionSeed = hashSessionSeed(sessionKey)
     this.agents = {
       quant: {
         id: 'quant',
@@ -393,37 +414,46 @@ export class AutonomousAgentsEngine {
   private async tick(isInitial: boolean) {
     if (this.ticking) return
     this.ticking = true
-    this.tickCount += 1
     try {
       const [arenas, sol] = await Promise.all([getArenas(), getSolPrice()])
-      if (sol.usd > 0) this.lastSolPrice = sol.usd
-
-      const all = [...arenas.fresh, ...arenas.longtail, ...arenas.rwa]
-      for (const p of all) {
-        this.latestPools.set(p.poolAddress.toLowerCase(), p)
-      }
-
-      this.markAllPositions()
-      this.evaluateExits()
-
-      // Run each trained strategy against fresh CoinGecko telemetry
-      this.runQuant(arenas.longtail, arenas.rwa, arenas.fresh, isInitial)
-      this.runDegen(arenas.fresh, arenas.longtail, isInitial)
-      this.runWhale(all, isInitial)
-
-      // Update live equity curves
-      this.markAllPositions()
-      for (const id of ['quant', 'degen', 'whale'] as AgentId[]) {
-        const a = this.agents[id]
-        const inPos = a.positions.reduce((s, p) => s + p.sizeSol + p.pnlSol, 0)
-        const pnl = Number((a.balanceSol + inPos - 100).toFixed(3))
-        a.curve = [...a.curve.slice(-27), pnl]
-      }
+      this.tickWithMarketData(arenas, sol.usd, isInitial)
     } catch {
       // CoinGecko temporarily unavailable; retry next tick
     } finally {
       this.ticking = false
     }
+  }
+
+  /** Runs a single strategy tick using already-fetched shared market data (zero extra CoinGecko calls). */
+  public tickWithMarketData(arenas: ArenasSnapshot, solUsd: number, isInitial: boolean) {
+    this.tickCount += 1
+    if (solUsd > 0) this.lastSolPrice = solUsd
+
+    const all = [...arenas.fresh, ...arenas.longtail, ...arenas.rwa]
+    for (const p of all) {
+      this.latestPools.set(p.poolAddress.toLowerCase(), p)
+    }
+
+    this.markAllPositions()
+    this.evaluateExits()
+
+    // Run each trained strategy against fresh CoinGecko telemetry
+    this.runQuant(arenas.longtail, arenas.rwa, arenas.fresh, isInitial)
+    this.runDegen(arenas.fresh, arenas.longtail, isInitial)
+    this.runWhale(all, isInitial)
+
+    // Update live equity curves
+    this.markAllPositions()
+    for (const id of ['quant', 'degen', 'whale'] as AgentId[]) {
+      const a = this.agents[id]
+      const inPos = a.positions.reduce((s, p) => s + p.sizeSol + p.pnlSol, 0)
+      const pnl = Number((a.balanceSol + inPos - 100).toFixed(3))
+      a.curve = [...a.curve.slice(-27), pnl]
+    }
+  }
+
+  private poolAffinity(poolAddress: string, agentId: AgentId): number {
+    return seededSignedUnit(this.sessionSeed, `${agentId}:${poolAddress}:${Math.floor(this.tickCount / 4)}`) * 18
   }
 
   private markAllPositions() {
@@ -510,8 +540,12 @@ export class AutonomousAgentsEngine {
           !a.positions.some((pos) => pos.poolAddress === p.poolAddress) &&
           (a.cooldownUntil.get(p.poolAddress) ?? 0) < now,
       )
-      .map((pool) => ({ pool, score: scoreQuantCandidate(pool) }))
-      .sort((x, y) => y.score - x.score)
+      .map((pool) => ({
+        pool,
+        score: scoreQuantCandidate(pool),
+        rank: scoreQuantCandidate(pool) + this.poolAffinity(pool.poolAddress, 'quant'),
+      }))
+      .sort((x, y) => y.rank - x.rank)
 
     const targetPositions = isInitial ? 2 : 3
     if (a.positions.length < targetPositions && scored.length > 0) {
@@ -519,7 +553,8 @@ export class AutonomousAgentsEngine {
       for (const { pool, score } of picks) {
         if (a.positions.length >= 3) break
         const capSol = maxSolForImpact(pool.reserveUsd, this.lastSolPrice, 0.65)
-        const sizeSol = Number(Math.min(3.5, Math.max(1.5, capSol)).toFixed(1))
+        const jitter = seededSignedUnit(this.sessionSeed, `qsize:${pool.poolAddress}`) * 0.45
+        const sizeSol = Number(Math.min(3.8, Math.max(1.3, capSol + jitter)).toFixed(1))
         const impact = computeImpactPct(sizeSol, pool.reserveUsd, this.lastSolPrice)
         if (impact > 0.7 || a.balanceSol < sizeSol) continue
         const total = pool.buysH1 + pool.sellsH1
@@ -582,17 +617,22 @@ export class AutonomousAgentsEngine {
           (a.cooldownUntil.get(p.poolAddress) ?? 0) < now
         )
       })
-      .map((pool) => ({ pool, score: scoreDegenCandidate(pool) }))
-      .sort((x, y) => y.score - x.score)
+      .map((pool) => ({
+        pool,
+        score: scoreDegenCandidate(pool),
+        rank: scoreDegenCandidate(pool) + this.poolAffinity(pool.poolAddress, 'degen'),
+      }))
+      .sort((x, y) => y.rank - x.rank)
 
     const targetPositions = isInitial ? 2 : 3
     if (a.positions.length < targetPositions && scored.length > 0) {
       const picks = isInitial ? scored.slice(0, 2) : [scored[0]]
       for (const { pool, score } of picks) {
         if (a.positions.length >= 3) break
-        const desired = score >= 82 ? 6.0 : score >= 70 ? 5.0 : 4.0
+        const jitter = seededSignedUnit(this.sessionSeed, `dsize:${pool.poolAddress}`) * 0.65
+        const desired = (score >= 82 ? 6.0 : score >= 70 ? 5.0 : 4.0) + jitter
         const capSol = maxSolForImpact(pool.reserveUsd, this.lastSolPrice, 4.0)
-        const sizeSol = Number(Math.min(desired, Math.max(2.5, capSol)).toFixed(1))
+        const sizeSol = Number(Math.min(Math.max(2.5, desired), Math.max(2.5, capSol)).toFixed(1))
         const impact = computeImpactPct(sizeSol, pool.reserveUsd, this.lastSolPrice)
         if (impact > 4.2 || a.balanceSol < sizeSol) continue
         const total = pool.buysH1 + pool.sellsH1
@@ -636,17 +676,22 @@ export class AutonomousAgentsEngine {
           !a.positions.some((pos) => pos.poolAddress === p.poolAddress) &&
           (a.cooldownUntil.get(p.poolAddress) ?? 0) < now,
       )
-      .map((pool) => ({ pool, score: scoreWhaleCandidate(pool) }))
-      .sort((x, y) => y.score - x.score)
+      .map((pool) => ({
+        pool,
+        score: scoreWhaleCandidate(pool),
+        rank: scoreWhaleCandidate(pool) + this.poolAffinity(pool.poolAddress, 'whale'),
+      }))
+      .sort((x, y) => y.rank - x.rank)
 
     const targetPositions = isInitial ? 2 : 3
     if (a.positions.length < targetPositions && scored.length > 0) {
       const picks = isInitial ? scored.slice(0, 2) : [scored[0]]
       for (const { pool, score } of picks) {
         if (a.positions.length >= 3) break
-        const desired = score >= 82 ? 5.0 : 4.0
+        const jitter = seededSignedUnit(this.sessionSeed, `wsize:${pool.poolAddress}`) * 0.55
+        const desired = (score >= 82 ? 5.0 : 4.0) + jitter
         const capSol = maxSolForImpact(pool.reserveUsd, this.lastSolPrice, 1.4)
-        const sizeSol = Number(Math.min(desired, Math.max(2.5, capSol)).toFixed(1))
+        const sizeSol = Number(Math.min(Math.max(2.5, desired), Math.max(2.5, capSol)).toFixed(1))
         const impact = computeImpactPct(sizeSol, pool.reserveUsd, this.lastSolPrice)
         if (impact > 1.5 || a.balanceSol < sizeSol) continue
         this.enterPosition(
@@ -846,5 +891,95 @@ export class AutonomousAgentsEngine {
         entry.why = upgraded
       }
     })
+  }
+}
+
+const MAX_AGENT_SESSIONS = 120
+const SESSION_IDLE_MS = 30 * 60_000
+
+/**
+ * Manages independent per-user AutonomousAgentsEngine instances while sharing
+ * a single CoinGecko market-data refresh loop (zero extra upstream API calls).
+ */
+export class SessionAgentsManager {
+  private sessions = new Map<string, { engine: AutonomousAgentsEngine; lastAccess: number }>()
+  private latestArenas: ArenasSnapshot | null = null
+  private lastSolPrice = 80
+  private timer: NodeJS.Timeout | null = null
+  private ticking = false
+
+  public start() {
+    if (this.timer) return
+    setTimeout(() => {
+      void this.tickAll()
+    }, 1500)
+    this.timer = setInterval(() => {
+      void this.tickAll()
+    }, 12_000)
+  }
+
+  public onLiveTrade(poolAddress: string, trade: PoolTrade) {
+    for (const { engine } of this.sessions.values()) {
+      engine.onLiveTrade(poolAddress, trade)
+    }
+  }
+
+  public getSnapshot(rawSessionId?: string) {
+    const sid = (rawSessionId || 'default').trim() || 'default'
+    const engine = this.getOrCreate(sid)
+    return engine.getSnapshot()
+  }
+
+  private getOrCreate(sid: string): AutonomousAgentsEngine {
+    const now = Date.now()
+    const existing = this.sessions.get(sid)
+    if (existing) {
+      existing.lastAccess = now
+      // Refresh LRU order
+      this.sessions.delete(sid)
+      this.sessions.set(sid, existing)
+      return existing.engine
+    }
+
+    const engine = new AutonomousAgentsEngine(sid)
+    if (this.latestArenas) {
+      engine.tickWithMarketData(this.latestArenas, this.lastSolPrice, true)
+    }
+    this.sessions.set(sid, { engine, lastAccess: now })
+    this.evictIfNeeded(now)
+    return engine
+  }
+
+  private evictIfNeeded(now: number) {
+    for (const [key, entry] of this.sessions) {
+      if (now - entry.lastAccess > SESSION_IDLE_MS) {
+        this.sessions.delete(key)
+      }
+    }
+    while (this.sessions.size > MAX_AGENT_SESSIONS) {
+      const oldestKey = this.sessions.keys().next().value
+      if (!oldestKey) break
+      this.sessions.delete(oldestKey)
+    }
+  }
+
+  private async tickAll() {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      const [arenas, sol] = await Promise.all([getArenas(), getSolPrice()])
+      this.latestArenas = arenas
+      if (sol.usd > 0) this.lastSolPrice = sol.usd
+
+      const now = Date.now()
+      this.evictIfNeeded(now)
+      for (const { engine } of this.sessions.values()) {
+        engine.tickWithMarketData(arenas, this.lastSolPrice, false)
+      }
+    } catch {
+      // CoinGecko temporarily unavailable; retry next tick
+    } finally {
+      this.ticking = false
+    }
   }
 }
