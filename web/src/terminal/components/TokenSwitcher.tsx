@@ -5,7 +5,6 @@ import { ChevronDown, Loader2, Search } from 'lucide-react'
 import { useMarket } from '../../shared/context/MarketContext'
 import { trenchApi, type LivePool } from '../../shared/api/trenchApi'
 import { fmtPrice, fmtChange } from '../../shared/data/tokens'
-import { TokenAvatar } from '../../shared/components/TokenAvatar'
 
 const SOLANA_CA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
@@ -155,14 +154,17 @@ export function TokenSwitcher({
         className="-ml-1.5 flex items-center gap-2.5 rounded-xl px-2 py-1 text-left transition-colors duration-150 hover:bg-[var(--t-hover)]"
         aria-expanded={open}
       >
-        <TokenAvatar
-          src={current.imageUrl}
-          symbol={current.symbol}
-          sizeClass="h-9 w-9"
-          roundedClass="rounded-xl"
-          textClass="text-[12px]"
-          priority
-        />
+        {current.imageUrl ? (
+          <img
+            src={current.imageUrl}
+            alt={current.symbol}
+            className="h-9 w-9 shrink-0 rounded-xl border border-[var(--t-border)] bg-paper object-cover"
+          />
+        ) : (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-[12px] font-bold text-paper">
+            {current.symbol.slice(0, 2).toUpperCase()}
+          </span>
+        )}
         <span className="flex min-w-0 flex-col justify-center">
           <span className="text-[17.5px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap text-ink lg:text-[18.5px]">
             {current.symbol}
@@ -285,13 +287,17 @@ function PoolRow({
         }`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <TokenAvatar
-            src={pool.imageUrl}
-            symbol={pool.symbol}
-            sizeClass="h-8 w-8"
-            roundedClass="rounded-xl"
-            textClass="text-[11px]"
-          />
+          {pool.imageUrl ? (
+            <img
+              src={pool.imageUrl}
+              alt={pool.symbol}
+              className="h-8 w-8 shrink-0 rounded-xl border border-[var(--t-border)] object-cover"
+            />
+          ) : (
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ink text-[11px] font-bold text-paper">
+              {pool.symbol.slice(0, 2).toUpperCase()}
+            </span>
+          )}
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-[14px] font-bold tracking-[-0.015em]">
               <span className="truncate">{pool.symbol}</span>

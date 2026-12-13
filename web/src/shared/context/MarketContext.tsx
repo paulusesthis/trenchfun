@@ -9,7 +9,6 @@ import {
 } from '../api/trenchApi'
 import { wsClient } from '../api/wsClient'
 import { useAuth } from './AuthContext'
-import { preloadTokenImages } from '../components/TokenAvatar'
 
 type MarketContextValue = {
   arenas: ArenasResponse | null
@@ -202,7 +201,6 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, [activeUserId])
 
   const registerPool = useCallback((pool: LivePool) => {
-    if (pool.imageUrl) preloadTokenImages([pool.imageUrl], 1)
     setCustomPools((prev) => {
       const idx = prev.findIndex((p) => p.poolAddress === pool.poolAddress)
       if (idx >= 0) {
@@ -228,16 +226,6 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     }
     return merged
   }, [arenas, customPools])
-
-  // Warm browser image cache as soon as pools or positions load so token logos appear instantly
-  useEffect(() => {
-    const urls: Array<string | null | undefined> = []
-    for (const p of allPools) urls.push(p.imageUrl)
-    if (portfolio?.positions) {
-      for (const pos of portfolio.positions) urls.push(pos.imageUrl)
-    }
-    if (urls.length > 0) preloadTokenImages(urls)
-  }, [allPools, portfolio?.positions])
 
   const findPool = useCallback(
     (query?: string) => {
