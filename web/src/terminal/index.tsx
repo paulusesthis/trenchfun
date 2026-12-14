@@ -42,14 +42,16 @@ type Props = {
 }
 
 const LAST_TERMINAL_POOL_KEY = 'trenchfun:last_terminal_pool_v1'
-const CHART_HEIGHT_KEY = 'trenchfun:terminal_chart_height_v1'
+const CHART_HEIGHT_KEY_DESKTOP = 'trenchfun:terminal_chart_height_v1'
+const CHART_HEIGHT_KEY_MOBILE = 'trenchfun:terminal_chart_height_mobile_v2'
 const FIRST_TRADE_PROMPT_KEY = 'trenchfun:signup_prompt_dismissed_v1'
 const DEFAULT_DESKTOP_CHART_H = 450
-const DEFAULT_MOBILE_CHART_H = 380
+const DEFAULT_MOBILE_CHART_H = 240
 
-function readSavedChartHeight(): number | null {
+function readSavedChartHeight(desktop: boolean): number | null {
   try {
-    const raw = window.localStorage.getItem(CHART_HEIGHT_KEY)
+    const key = desktop ? CHART_HEIGHT_KEY_DESKTOP : CHART_HEIGHT_KEY_MOBILE
+    const raw = window.localStorage.getItem(key)
     if (!raw) return null
     const n = Number(raw)
     return Number.isFinite(n) && n >= 240 && n <= 780 ? Math.round(n) : null
@@ -58,9 +60,10 @@ function readSavedChartHeight(): number | null {
   }
 }
 
-function writeSavedChartHeight(h: number) {
+function writeSavedChartHeight(h: number, desktop: boolean) {
   try {
-    window.localStorage.setItem(CHART_HEIGHT_KEY, String(Math.round(h)))
+    const key = desktop ? CHART_HEIGHT_KEY_DESKTOP : CHART_HEIGHT_KEY_MOBILE
+    window.localStorage.setItem(key, String(Math.round(h)))
   } catch {
     // Ignore storage quota / private mode failures
   }
@@ -155,12 +158,15 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
 
   const isDesktop = useIsDesktop()
   const [chartHeight, setChartHeight] = useState<number>(() => {
-    const saved = readSavedChartHeight()
+    const desktopNow = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+    const saved = readSavedChartHeight(desktopNow)
     if (saved !== null) return saved
-    return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-      ? DEFAULT_DESKTOP_CHART_H
-      : DEFAULT_MOBILE_CHART_H
+    return desktopNow ? DEFAULT_DESKTOP_CHART_H : DEFAULT_MOBILE_CHART_H
   })
+  useEffect(() => {
+    const saved = readSavedChartHeight(isDesktop)
+    setChartHeight(saved ?? (isDesktop ? DEFAULT_DESKTOP_CHART_H : DEFAULT_MOBILE_CHART_H))
+  }, [isDesktop])
   const [resizingChart, setResizingChart] = useState(false)
   const [tf, setTf] = useState('5m')
   const [view, setView] = useState<'chart' | 'info' | 'depth'>('chart')
@@ -679,7 +685,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
       setResizingChart(false)
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
-      writeSavedChartHeight(latestH)
+      writeSavedChartHeight(latestH, isDesktop)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -693,7 +699,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const resetChartHeight = () => {
     const def = isDesktop ? DEFAULT_DESKTOP_CHART_H : DEFAULT_MOBILE_CHART_H
     setChartHeight(def)
-    writeSavedChartHeight(def)
+    writeSavedChartHeight(def, isDesktop)
   }
 
   const handleResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -702,7 +708,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
       const delta = e.key === 'ArrowDown' ? 24 : -24
       const next = Math.min(maxChartH, Math.max(minChartH, activeChartHeight + delta))
       setChartHeight(next)
-      writeSavedChartHeight(next)
+      writeSavedChartHeight(next, isDesktop)
     }
   }
 

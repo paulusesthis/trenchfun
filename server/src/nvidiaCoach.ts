@@ -23,9 +23,9 @@ const CHAT_FALLBACK_MODELS = [
 ]
 
 const FAST_FALLBACK_MODELS = [
-  'meta/llama-3.1-8b-instruct',
-  'nvidia/nemotron-3.5-lightning-30b-a3b',
   'meta/llama-3.3-70b-instruct',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'meta/llama-3.1-8b-instruct',
 ]
 
 /** Cleans single-line model text (for floating speech bubbles, autopsy tips, and bot logs). */
@@ -237,6 +237,21 @@ export type CoachChatOutput = {
     | { label: string; kind: 'open_agents' }
 }
 
+function getPoolDangerState(
+  pool: LivePool,
+  tokenHealth?: TokenHealth | null,
+  position?: CoachChatInput['position'],
+) {
+  const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
+  const isHoneypot =
+    pool.risk === 'trap' ||
+    tokenHealth?.risk === 'trap' ||
+    Boolean(position?.locked) ||
+    (pool.buysH1 >= 10 && pool.sellsH1 === 0)
+  const isTrap = isDrained || isHoneypot
+  return { isDrained, isHoneypot, isTrap }
+}
+
 function safeSolForImpact(reserveUsd: number, solPx: number, targetPct: number): number {
   if (!Number.isFinite(reserveUsd) || reserveUsd < 500) return 0
   const reserveSol = reserveUsd / 2 / Math.max(1, solPx)
@@ -312,8 +327,7 @@ function buildPreDigestedBriefing(params: {
   const totalTx = pool.buysH1 + pool.sellsH1
   const buyPct = totalTx > 0 ? Math.round((pool.buysH1 / totalTx) * 100) : 50
 
-  const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
-  const isTrap = isDrained || pool.risk === 'trap'
+  const { isDrained, isHoneypot, isTrap } = getPoolDangerState(pool, tokenHealth, position)
   const volToLiq = pool.reserveUsd > 0 ? pool.vol24h / pool.reserveUsd : 0
   const mcapToLiq = pool.reserveUsd > 0 && pool.mcapUsd > 0 ? pool.mcapUsd / pool.reserveUsd : 0
   const liqTier =
@@ -417,9 +431,9 @@ function buildPreDigestedBriefing(params: {
     lines.push(
       `CRITICAL: ${pool.symbol} IS RUGGED / DRAINED (${pool.liq} liquidity left). Safe size is 0 SOL. NEVER suggest buying any SOL amount or emit set_size.${onChainFlagsText}`,
     )
-  } else if (pool.risk === 'trap') {
+  } else if (isHoneypot) {
     lines.push(
-      `CRITICAL: ${pool.symbol} is flagged as a HONEYPOT / HIGH-RISK TRAP (${pool.buysH1}B/${pool.sellsH1}S). Sells may lock. Safe size is 0 SOL. NEVER recommend buying or emit set_size.${onChainFlagsText}`,
+      `CRITICAL: ${pool.symbol} is a HONEYPOT / SELL-LOCK TRAP (${pool.buysH1} buys, ${pool.sellsH1} sells). Buys go through, sells get locked. Safe size is 0 SOL. NEVER recommend buying any SOL amount or emit set_size.${onChainFlagsText}`,
     )
   } else {
     const checksText = tokenHealth?.checks?.length
@@ -500,10 +514,9 @@ function pickSuggestedAction(input: CoachChatInput): CoachChatOutput['action'] {
     const pct = input.position.pnlPct >= 0 ? 50 : 100
     return { label: pct === 50 ? 'Lock 50% profit' : 'Close 100% now', kind: 'quick_sell', pct }
   }
+  const { isTrap } = getPoolDangerState(input.pool, input.tokenHealth, input.position)
   if (
-    input.pool.risk !== 'trap' &&
-    input.pool.reserveUsd >= 500 &&
-    !input.tokenHealth?.rugged &&
+    !isTrap &&
     safe1 > 0 &&
     (q.includes('size') || q.includes('slip') || q.includes('buy') || q.includes('enter') || input.orderImpactPct >= 4)
   ) {
@@ -539,7 +552,8 @@ function parseCoachProseResponse(
   let tone: CoachChatOutput['tone'] = toneMatch
     ? (toneMatch[1].toLowerCase() as CoachChatOutput['tone'])
     : inferTone(input)
-  if (input.pool.risk === 'trap') tone = 'danger'
+  const { isTrap: trapTone } = getPoolDangerState(input.pool, input.tokenHealth, input.position)
+  if (trapTone) tone = 'danger'
 
   let action: CoachChatOutput['action'] = undefined
   if (actionMatch) {
@@ -557,14 +571,7 @@ function parseCoachProseResponse(
             ? `Lock ${pct}% profit`
             : `Trim ${pct}%`
       action = { label, kind: 'quick_sell', pct }
-    } else if (
-      kind === 'set_size' &&
-      input.pool.risk !== 'trap' &&
-      input.pool.reserveUsd >= 500 &&
-      !input.tokenHealth?.rugged &&
-      Number.isFinite(val) &&
-      val > 0
-    ) {
+    } else if (kind === 'set_size' && !trapTone && Number.isFinite(val) && val > 0) {
       const solPx = input.solPriceUsd > 0 ? input.solPriceUsd : 80
       const maxSafe = safeSolForImpact(input.pool.reserveUsd, solPx, 2)
       if (maxSafe > 0) {
@@ -646,18 +653,20 @@ function buildFallbackAnswer(input: CoachChatInput): CoachChatOutput {
   const lower = input.question.toLowerCase()
   const action = pickSuggestedAction(input)
 
-  const isDrained = pool.reserveUsd < 500 || Boolean(input.tokenHealth?.rugged)
+  const { isDrained, isHoneypot } = getPoolDangerState(pool, input.tokenHealth, position)
   let text: string
   if (CASUAL_RE.test(lower)) {
     text = isDrained
       ? `Hey! Heads up, **${pool.symbol}** looks rugged (${pool.liq} liquidity left). Better to look at a healthier pool.`
-      : `Hey! Watching **${pool.symbol}** (${pool.liq} liquidity). Looking for an entry or a quick safety check?`
+      : isHoneypot
+        ? `Hey! Careful with **${pool.symbol}**, it's showing honeypot flags (${pool.buysH1} buys, ${pool.sellsH1} sells).`
+        : `Hey! Watching **${pool.symbol}** (${pool.liq} liquidity). Looking for an entry or a quick safety check?`
   } else if (isDrained) {
     text = position
       ? `**0 SOL, this pool is rugged.** Liquidity is drained (${pool.liq}), so don't add more. Use **Close rugged ${pool.symbol}** on the Sell tab to clear it out.`
       : `**0 SOL, stay away.** **${pool.symbol}** has drained liquidity (${pool.liq}), meaning there's nothing left to trade against.`
-  } else if (pool.risk === 'trap') {
-    text = `**0 SOL, skip ${pool.symbol}.** On-chain checks flag it as a high-risk trap (${pool.buysH1} buys vs ${pool.sellsH1} sells), so exits can get locked.`
+  } else if (isHoneypot) {
+    text = `**0 SOL, skip ${pool.symbol}.** On-chain checks flag it as a honeypot (${pool.buysH1} buys vs ${pool.sellsH1} sells), so exits can get locked.`
   } else if (lower.includes('size') || lower.includes('slip')) {
     text = `**Keep it around ${safe1} to ${safe2} SOL.** With **${pool.liq}** in liquidity, \`${safe1} SOL\` keeps price impact under 1%.`
   } else if (lower.includes('rug') || (lower.includes('safe') && !lower.includes('size')) || lower.includes('holder')) {
@@ -941,14 +950,22 @@ export async function reactWithNvidiaCoach(input: {
   let fallbackText = ''
   let eventPrompt = ''
 
+  const { isDrained, isHoneypot, isTrap } = getPoolDangerState(pool, tokenHealth, position)
+  const flagsNote =
+    tokenHealth?.onChainFlags && tokenHealth.onChainFlags.length > 0
+      ? `, flags: ${tokenHealth.onChainFlags.slice(0, 2).join(', ')}`
+      : ''
+
   if (event.kind === 'pool_open') {
-    const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
-    if (isDrained) {
+    if (position?.locked) {
       tone = 'danger'
-      fallbackText = `${pool.symbol} looks rugged with ${pool.liq} liquidity left. Stay out.`
-    } else if (pool.risk === 'trap') {
+      fallbackText = `Your ${pool.symbol} position is locked in a honeypot (${pool.buysH1} buys, ${pool.sellsH1} sells). Don't add more.`
+    } else if (isDrained) {
       tone = 'danger'
-      fallbackText = `Skip ${pool.symbol}: high-risk trap flags triggered (${pool.buysH1}B/${pool.sellsH1}S). Sells may lock.`
+      fallbackText = `${pool.symbol} is rugged with ${pool.liq} liquidity left. Safe size is 0 SOL, stay out.`
+    } else if (isHoneypot) {
+      tone = 'danger'
+      fallbackText = `Skip ${pool.symbol}: honeypot risk (${pool.buysH1} buys, ${pool.sellsH1} sells). Buys go through, sells lock.`
     } else if (pool.reserveUsd < 15_000) {
       tone = 'warn'
       action = safe1 > 0 ? { label: `Set ${safe1} SOL`, kind: 'set_size', sol: safe1 } : undefined
@@ -957,9 +974,13 @@ export async function reactWithNvidiaCoach(input: {
       tone = 'good'
       fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} liquidity, ${buyPct}% buyers in the last hour.`
     }
-    eventPrompt = isDrained
-      ? `The trader just opened ${pool.symbol}, which is RUGGED / DRAINED (${pool.liq} liquidity left). Warn them bluntly in 1 short sentence (under 18 words) and NEVER suggest a SOL buy size.`
-      : `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} liquidity, ${buyPct}% buyers in 1h, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one natural, sharp observation (under 20 words). Never use the word "reserves".`
+    eventPrompt = position?.locked
+      ? `The trader is viewing ${pool.symbol} where their position is LOCKED in a honeypot (${pool.buysH1} buys, ${pool.sellsH1} sells${flagsNote}). Give 1 short, sharp warning (under 18 words). NEVER mention any buy size or SOL amount.`
+      : isDrained
+        ? `The trader just opened ${pool.symbol}, which is RUGGED / DRAINED (${pool.liq} liquidity left${flagsNote}). Warn them bluntly in 1 short sentence (under 18 words) to stay out. NEVER suggest any SOL buy size.`
+        : isHoneypot
+          ? `The trader just opened ${pool.symbol}, which is a HONEYPOT / HIGH-RISK TRAP (${pool.buysH1} buys, ${pool.sellsH1} sells${flagsNote}). Warn them bluntly in 1 short sentence (under 18 words) that buys fill while sells lock. NEVER mention any SOL buy size or safe size.`
+          : `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} liquidity, ${buyPct}% buyers in 1h, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one natural, sharp observation (under 20 words). Never use the word "reserves".`
   } else if (event.kind === 'trade_fill') {
     if (event.side === 'buy') {
       tone = pool.risk === 'trap' ? 'danger' : event.impactPct >= 4 ? 'warn' : 'good'
@@ -1019,7 +1040,12 @@ export async function reactWithNvidiaCoach(input: {
   })
 
   const content = cleanSingleLineText(result?.content)
-  if (!content || !result) {
+  // Hard safety guard: never allow a reaction on a rugged/honeypot pool to suggest a non-zero safe buy size
+  const badTrapSize =
+    isTrap &&
+    event.kind === 'pool_open' &&
+    (/\b(?:safe\s*size|buy|enter|size|stage)\b/i.test(content) && /\b[1-9]\d*(?:\.\d+)?\s*sol\b/i.test(content))
+  if (!content || !result || badTrapSize) {
     return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
   }
   return {

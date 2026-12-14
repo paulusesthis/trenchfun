@@ -662,7 +662,7 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     const [recentCandles, recentTrades, tokenHealth, holdersData, arenas] = await Promise.all([
       withSoftTimeout(getPoolOhlcv(pool.poolAddress, '5m', { limit: 24 }), 1500, []),
       withSoftTimeout(getPoolTrades(pool.poolAddress, sol.usd), 1200, []),
-      withSoftTimeout(getTokenHealth(pool.baseTokenAddress, pool.risk), 900, null),
+      withSoftTimeout(getTokenHealth(pool.baseTokenAddress, pool.risk), 2400, null),
       withSoftTimeout(getTokenTopHolders(pool.baseTokenAddress, 5), 900, null),
       withSoftTimeout(getArenas(), 800, null),
     ])
