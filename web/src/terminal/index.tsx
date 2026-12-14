@@ -606,13 +606,13 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const rawPosition = portfolio?.positions.find((p) => p.poolAddress === activePool.poolAddress)
   const livePosition: EnrichedPosition | undefined = rawPosition
     ? (() => {
-        const markPrice = activePool.reserveUsd <= 0 ? 0 : activePool.price
-        const valueSol =
-          activePool.reserveUsd <= 0
-            ? 0
-            : solPriceUsd > 0
-              ? (rawPosition.tokens * markPrice) / solPriceUsd
-              : rawPosition.valueSol
+        const drained = activePool.reserveUsd < 500
+        const markPrice = drained ? 0 : activePool.price
+        const valueSol = drained
+          ? 0
+          : solPriceUsd > 0
+            ? (rawPosition.tokens * markPrice) / solPriceUsd
+            : rawPosition.valueSol
         const pnlSol = valueSol - rawPosition.costSol
         const pnlPct = rawPosition.costSol > 0 ? (pnlSol / rawPosition.costSol) * 100 : 0
         return {

@@ -87,6 +87,7 @@ export function TradePanel({
   )
   const [orderEdited, setOrderEdited] = useState(false)
   const [slip, setSlip] = useState(5)
+  const [slipDraft, setSlipDraft] = useState('5')
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const [buyPresets, setBuyPresets] = useState<[number, number, number, number]>(() => loadBuyPresets())
@@ -132,11 +133,11 @@ export function TradePanel({
   const impact = sol > 0 ? (reserveSol > 0 ? (sol / (reserveSol + sol)) * 100 : 100) : 0
   const avg = isBuy
     ? pool.price * (1 + impact / 100)
-    : pool.reserveUsd <= 0
+    : isDrainedPool
       ? 0
       : pool.price * (1 - Math.min(0.995, impact / 100))
   const tokensOut = sol > 0 && priceInSol > 0 ? (sol / priceInSol) * (1 - impact / 100) * (1 - 0.0025) : 0
-  const solOut = pool.reserveUsd <= 0 ? 0 : sol * (1 - Math.min(0.995, impact / 100)) * (1 - 0.0025)
+  const solOut = isDrainedPool ? 0 : sol * (1 - Math.min(0.995, impact / 100)) * (1 - 0.0025)
   const slippageExceeded = impact > slip
   const buyBlocked = isBuy && (isDrainedPool || slippageExceeded)
   const highImpactSell = !isBuy && (isDrainedPool || slippageExceeded)
@@ -269,13 +270,14 @@ export function TradePanel({
   const quickSellPct = useCallback(
     (pct: number) => {
       if (!position) return
-      const sellVal =
-        pct >= 100
+      const sellVal = isDrainedPool
+        ? Math.max(0.01, position.costSol)
+        : pct >= 100
           ? Math.max(0.01, Number((position.valueSol * 1.005).toFixed(4)))
           : Math.max(0.01, Number(((position.valueSol * pct) / 100).toFixed(4)))
-      void runOrder('sell', sellVal, Math.max(slip, 15))
+      void runOrder('sell', sellVal, isDrainedPool ? 100 : Math.max(slip, 15), true)
     },
-    [position, runOrder, slip],
+    [isDrainedPool, position, runOrder, slip],
   )
 
   // Execute one-click AI Coach commands once, then immediately mark consumed so remounts never replay them
@@ -560,7 +562,10 @@ export function TradePanel({
                       <button
                         key={s}
                         type="button"
-                        onClick={() => setSlip(s)}
+                        onClick={() => {
+                          setSlip(s)
+                          setSlipDraft(String(s))
+                        }}
                         className={`rounded-md px-2 py-0.5 text-[12px] transition-colors duration-150 tabular ${
                           slip === s ? 'bg-ink font-semibold text-paper' : 'font-normal text-[var(--t-muted)] hover:text-ink'
                         }`}
@@ -570,17 +575,25 @@ export function TradePanel({
                     ))}
                     <label className="inline-flex items-center rounded-md border border-[var(--t-border)] bg-paper px-1.5 py-0.5 text-[12px] tabular focus-within:border-ink">
                       <input
-                        type="number"
-                        min={0.5}
-                        max={99}
-                        step={1}
+                        type="text"
+                        inputMode="decimal"
                         aria-label="Custom slippage percent"
-                        value={slip}
+                        value={slipDraft}
                         onChange={(e) => {
-                          const v = parseFloat(e.target.value)
-                          if (Number.isFinite(v)) setSlip(Math.min(99, Math.max(0.5, v)))
+                          const raw = e.target.value.replace(/[^0-9.]/g, '')
+                          setSlipDraft(raw)
+                          const v = parseFloat(raw)
+                          if (Number.isFinite(v) && v > 0) {
+                            setSlip(Math.min(99, Math.max(0.5, v)))
+                          }
                         }}
-                        className="w-8 bg-transparent text-right font-semibold text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        onBlur={() => {
+                          const v = parseFloat(slipDraft)
+                          const clamped = Number.isFinite(v) && v > 0 ? Math.min(99, Math.max(0.5, v)) : slip
+                          setSlip(clamped)
+                          setSlipDraft(String(clamped))
+                        }}
+                        className="w-8 bg-transparent text-right font-semibold text-ink focus:outline-none"
                       />
                       <span className="ml-0.5 text-[11px] text-[var(--t-muted)]">%</span>
                     </label>

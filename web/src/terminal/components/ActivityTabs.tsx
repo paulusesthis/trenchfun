@@ -81,12 +81,14 @@ export function ActivityTabs({
   // Keep the currently viewed token's position synced to live WebSocket price ticks
   const positions: EnrichedPosition[] = rawPositions.map((p) => {
     if (p.poolAddress !== pool.poolAddress || pool.price <= 0) return p
-    const valueSol = (p.tokens * pool.price) / solPx
+    const drained = pool.reserveUsd < 500
+    const markPrice = drained ? 0 : pool.price
+    const valueSol = drained ? 0 : (p.tokens * markPrice) / solPx
     const pnlSol = valueSol - p.costSol
     const pnlPct = p.costSol > 0 ? (pnlSol / p.costSol) * 100 : 0
     return {
       ...p,
-      markPrice: pool.price,
+      markPrice,
       valueSol: Number(valueSol.toFixed(4)),
       pnlSol: Number(pnlSol.toFixed(3)),
       pnlPct: Number(pnlPct.toFixed(1)),
@@ -129,8 +131,17 @@ export function ActivityTabs({
     const actionKey = `${pos.poolAddress}:${pct}`
     setBusyKey(actionKey)
     try {
-      const sellSol = Math.max(0.01, Number(((pos.valueSol * pct) / 100).toFixed(4)))
-      const res = await executeTrade({ pool: targetPool, side: 'sell', amountSol: sellSol, slippagePct: 15 })
+      const drained = targetPool.reserveUsd < 500
+      const sellSol = drained
+        ? Math.max(0.01, pos.costSol)
+        : Math.max(0.01, Number(((pos.valueSol * (pct === 100 ? 100.5 : pct)) / 100).toFixed(4)))
+      const res = await executeTrade({
+        pool: targetPool,
+        side: 'sell',
+        amountSol: sellSol,
+        slippagePct: drained ? 100 : 15,
+        forceExit: true,
+      })
       if (res.ok) {
         onPositionClosed?.('fill', res.message || (pct === 100 ? `Closed ${pos.symbol}.` : `Sold 50% of ${pos.symbol}.`))
         if (res.closedTrade) {

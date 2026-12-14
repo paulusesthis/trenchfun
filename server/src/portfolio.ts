@@ -647,8 +647,8 @@ export function executePaperTrade(params: {
   const sellRatio = forceExit && isDrainedPool ? 1 : Math.min(1, amountSol / Math.max(0.0001, currentValSol))
   const tokensToSell = pos.tokens * sellRatio
   const costSold = pos.costSol * sellRatio
-  const execPrice = pool.reserveUsd <= 0 ? 0 : pool.price * (1 - Math.min(0.995, impactPct / 100))
-  const solOut = pool.reserveUsd <= 0 ? 0 : ((tokensToSell * execPrice) / solPriceUsd) * (1 - feeRate)
+  const execPrice = isDrainedPool ? 0 : pool.price * (1 - Math.min(0.995, impactPct / 100))
+  const solOut = isDrainedPool ? 0 : ((tokensToSell * execPrice) / solPriceUsd) * (1 - feeRate)
   const pnlSol = solOut - costSold
   const pnlPct = costSold > 0 ? (pnlSol / costSold) * 100 : 0
   const holdSeconds = Math.max(1, Math.round((Date.now() - Date.parse(pos.openedAt || new Date().toISOString())) / 1000))
