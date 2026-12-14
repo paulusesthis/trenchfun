@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { LayoutGroup, motion } from 'framer-motion'
 import { Loader2, Lock, Share2 } from 'lucide-react'
 
@@ -100,6 +100,30 @@ export function ActivityTabs({
 
   const [tab, setTab] = useState<Tab>('transactions')
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const savedScrollYRef = useRef<number | null>(null)
+
+  const selectTab = (next: Tab) => {
+    if (next === tab) return
+    if (typeof window !== 'undefined') {
+      savedScrollYRef.current = window.scrollY
+    }
+    setTab(next)
+  }
+
+  useLayoutEffect(() => {
+    if (savedScrollYRef.current === null || typeof window === 'undefined') return
+    const targetY = savedScrollYRef.current
+    savedScrollYRef.current = null
+    if (Math.abs(window.scrollY - targetY) > 1) {
+      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior })
+    }
+    const raf = window.requestAnimationFrame(() => {
+      if (Math.abs(window.scrollY - targetY) > 1) {
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior })
+      }
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [tab])
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'transactions', label: 'Transactions' },
@@ -169,7 +193,7 @@ export function ActivityTabs({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
+                  onClick={() => selectTab(t.id)}
                   className={`relative flex items-center gap-1.5 px-4 py-3 text-[13.5px] tracking-[-0.015em] whitespace-nowrap transition-colors duration-150 ${
                     active ? 'font-bold text-ink' : 'font-medium text-mute hover:text-ink'
                   }`}
@@ -212,7 +236,7 @@ export function ActivityTabs({
         </div>
       </LayoutGroup>
 
-      <div key={tab} className="animate-wallet-fade min-h-[360px] sm:min-h-0">
+      <div key={tab} className="animate-wallet-fade min-h-[470px] [overflow-anchor:none] sm:min-h-0">
       {tab === 'transactions' ? (
         <MarketTradesPanel pool={pool} hideHeader />
       ) : tab === 'positions' ? (
