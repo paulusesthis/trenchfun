@@ -212,7 +212,7 @@ export function ActivityTabs({
         </div>
       </LayoutGroup>
 
-      <div key={tab} className="animate-wallet-fade">
+      <div key={tab} className="animate-wallet-fade min-h-[360px] sm:min-h-0">
       {tab === 'transactions' ? (
         <MarketTradesPanel pool={pool} hideHeader />
       ) : tab === 'positions' ? (
