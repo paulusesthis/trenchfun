@@ -243,11 +243,13 @@ function getPoolDangerState(
   position?: CoachChatInput['position'],
 ) {
   const isDrained = pool.reserveUsd < 500 || Boolean(tokenHealth?.rugged)
+  const hasActiveSells = pool.sellsH1 >= 3
   const isHoneypot =
-    pool.risk === 'trap' ||
-    tokenHealth?.risk === 'trap' ||
-    Boolean(position?.locked) ||
-    (pool.buysH1 >= 10 && pool.sellsH1 === 0)
+    !hasActiveSells &&
+    (pool.risk === 'trap' ||
+      tokenHealth?.risk === 'trap' ||
+      Boolean(position?.locked) ||
+      (pool.buysH1 >= 25 && pool.sellsH1 === 0))
   const isTrap = isDrained || isHoneypot
   return { isDrained, isHoneypot, isTrap }
 }
@@ -606,7 +608,18 @@ function buildCoachChatMessages(input: CoachChatInput): Array<{ role: 'system' |
     botContext: input.botContext,
   })
 
+  const now = new Date()
+  const currentDateStr = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+  const currentTimeUtc = now.toISOString().slice(11, 16) + ' UTC'
+
   const systemPrompt = `You are Pip, a sharp, candid Solana trading co-pilot built into TrenchFun (a zero-risk live Solana paper-trading terminal).
+Current date and time: ${currentDateStr}, ${currentTimeUtc}. Always use this live date/time when asked about today's date, time, or how recent a token or event is. Never guess dates from memory.
 
 HOW TO THINK AND TALK:
 1. SOUND LIKE A SMART HUMAN TRADER, NEVER A TEMPLATE. Vary how you open and phrase replies naturally. Answer the user's exact question directly with real reasoning instead of parroting a fixed formula.
@@ -1024,16 +1037,23 @@ export async function reactWithNvidiaCoach(input: {
     return { text: fallbackText, tone, provider: 'fallback', model: 'coingecko-rules', action }
   }
 
+  const nowDate = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
   const result = await callNvidiaChat({
     apiKey,
     tier: 'fast',
-    temperature: 0.5,
+    temperature: 0.55,
     maxTokens: 70,
     timeoutMs: 6_500,
     messages: [
       {
         role: 'system',
-        content: `You are Pip, a direct Solana trading co-pilot. Write ONE crisp speech-bubble sentence (under 20 words) highlighting the single most actionable point right now. Cite at most 1 key number. No em dashes or en dashes, no quotes, no markdown, no filler.\n\nLIVE TELEMETRY:\n${briefing}`,
+        content: `You are Pip, a sharp, natural-sounding Solana trading co-pilot. Today is ${nowDate} (UTC). Write ONE crisp, human speech-bubble sentence (under 20 words) highlighting the single most useful takeaway right now. Avoid robotic jargon like "clean risk signals" or "reserves". Cite at most 1 key number. No em dashes or en dashes, no quotes, no markdown, no filler.\n\nLIVE TELEMETRY:\n${briefing}`,
       },
       { role: 'user', content: eventPrompt },
     ],

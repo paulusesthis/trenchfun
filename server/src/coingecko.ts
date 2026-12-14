@@ -208,13 +208,10 @@ function classifyPoolRisk(
   sellsH1: number,
   gtScore: number | null,
 ): RiskLevel {
-  // Real heuristic grounded in CoinGecko telemetry:
-  // Flag as trap if liquidity is drained/rugged (< $500), GT score is very low,
-  // or one-sided buy-only honeypot signature is present.
+  // Flag as trap ONLY when liquidity is drained/rugged (< $500) OR there is verified
+  // one-sided buy-only sell-lock activity (never from GT score alone).
   if (reserveUsd < 500) return 'trap'
-  if (gtScore !== null && gtScore < 40) return 'trap'
-  if (buysH1 >= 25 && sellsH1 <= 1) return 'trap'
-  if (buysH1 >= 12 && sellsH1 === 0 && reserveUsd < 5_000) return 'trap'
+  if ((buysH1 >= 25 && sellsH1 === 0) || (buysH1 >= 40 && sellsH1 <= 1)) return 'trap'
   if (
     reserveUsd < 10_000 ||
     (gtScore !== null && gtScore < 65) ||
@@ -546,14 +543,11 @@ export async function getRugCheckSummary(tokenAddress: string): Promise<RugCheck
         if (lower.includes('mint authority')) mintAuthority = true
         if (
           lower.includes('honeypot') ||
-          lower.includes('transfer fee') ||
-          lower.includes('permanent delegate') ||
           lower.includes('non-transferable') ||
-          lower.includes('freeze')
+          lower.includes('permanent delegate') ||
+          (lower.includes('transfer fee') && (lvl === 'danger' || lvl === 'critical'))
         ) {
-          if (lvl === 'danger' || lvl === 'critical' || lower.includes('honeypot') || lower.includes('permanent delegate')) {
-            transferTrap = true
-          }
+          transferTrap = true
         }
         if (name) {
           if (lvl === 'danger' || lvl === 'critical') dangerFlags.push(name)
@@ -562,7 +556,8 @@ export async function getRugCheckSummary(tokenAddress: string): Promise<RugCheck
       }
 
       const rugged = Boolean(data.rugged)
-      const isHoneypot = rugged || freezeAuthority || transferTrap
+      // Freeze/Mint authority alone is NOT a honeypot (legitimate RWAs, xStocks, and stablecoins enable it).
+      const isHoneypot = transferTrap
       const scoreNormalised =
         typeof data.score_normalised === 'number' && Number.isFinite(data.score_normalised)
           ? Math.round(data.score_normalised)
@@ -622,16 +617,14 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
     const d = attrs?.gt_score_details
     let risk: RiskLevel =
       gtScore !== null
-        ? gtScore < 40
-          ? 'trap'
-          : gtScore < 68 || (top10Pct !== null && top10Pct > 50)
-            ? 'caution'
-            : 'clean'
+        ? gtScore < 68 || (top10Pct !== null && top10Pct > 50)
+          ? 'caution'
+          : 'clean'
         : fallbackRisk
 
     if (fallbackRisk === 'trap' || rug?.rugged || rug?.isHoneypot) {
       risk = 'trap'
-    } else if (rug && (rug.dangerFlags.length > 0 || rug.mintAuthority) && risk === 'clean') {
+    } else if (rug && (rug.dangerFlags.length > 0 || rug.freezeAuthority || rug.mintAuthority) && risk === 'clean') {
       risk = 'caution'
     }
 

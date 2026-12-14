@@ -505,6 +505,8 @@ export function executePaperTrade(params: {
   }
 
   const isDrainedPool = pool.reserveUsd < 500
+  const hasActiveSells = pool.sellsH1 >= 3
+  const isVerifiedHoneypot = !isDrainedPool && !hasActiveSells && (pool.risk === 'trap' || onChainTrap)
   // Constant-product reserve impact: ΔP / P = ΔSOL / (reserveSOL + ΔSOL)
   const reserveSol = pool.reserveUsd > 0 ? Math.max(0.05, pool.reserveUsd / 2 / solPriceUsd) : 0
   const impactPct = reserveSol > 0 ? (amountSol / (reserveSol + amountSol)) * 100 : 100
@@ -535,7 +537,7 @@ export function executePaperTrade(params: {
     state.balanceSol = Number((state.balanceSol - amountSol).toFixed(4))
 
     const existing = state.positions.find((p) => p.poolAddress === pool.poolAddress)
-    const isTrap = pool.risk === 'trap' || onChainTrap
+    const isTrap = isVerifiedHoneypot
     if (existing) {
       const totalTokens = existing.tokens + tokensBought
       const totalCost = existing.costSol + amountSol
@@ -617,9 +619,14 @@ export function executePaperTrade(params: {
   }
   const pos = state.positions[idx]
 
-  // Honeypot trap physics runs BEFORE slippage rejection so real traps show the honeypot warning
-  // instead of silently failing on slippage. Users can still pass forceExit to write off a rugged/trapped position.
-  const isContractHoneypot = (pos.locked || pool.risk === 'trap' || onChainTrap) && !isDrainedPool
+  // If real sells are actively clearing on-chain, clear any stale lock flag and allow selling.
+  if (hasActiveSells && pos.locked) {
+    pos.locked = false
+  }
+
+  // Honeypot trap physics runs BEFORE slippage rejection ONLY for verified honeypots
+  // (never when real sells are clearing on-chain).
+  const isContractHoneypot = !isDrainedPool && !hasActiveSells && (pos.locked || isVerifiedHoneypot)
   if (isContractHoneypot && !forceExit) {
     pos.locked = true
     saveState(sid, state)

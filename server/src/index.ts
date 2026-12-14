@@ -941,7 +941,7 @@ app.post('/api/trade', tradeRateLimit, async (req, res) => {
       solPriceUsd: sol.usd,
       sessionId,
       forceExit: Boolean(forceExit),
-      onChainTrap: Boolean(rug?.rugged || rug?.isHoneypot),
+      onChainTrap: Boolean(rug?.isHoneypot),
     })
 
     if (result.ok && 'autopsy' in result && result.autopsy && result.closedTrade) {
