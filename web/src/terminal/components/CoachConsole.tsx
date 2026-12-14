@@ -44,9 +44,23 @@ function safeSolForImpact(reserveUsd: number, solPx: number, targetPct: number):
   return Math.max(0.05, Number(Math.min(25, raw).toFixed(2)))
 }
 
-const QUICK_PROMPTS = [
+const DEFAULT_QUICK_PROMPTS = [
   { id: 'enter', label: 'Should I buy?' },
   { id: 'size', label: 'Safe size?' },
+  { id: 'rug', label: 'Rug check' },
+  { id: 'bots', label: 'Bots view' },
+] as const
+
+const POSITION_QUICK_PROMPTS = [
+  { id: 'tp', label: 'Take profit?' },
+  { id: 'hold', label: 'Should I hold?' },
+  { id: 'rug', label: 'Rug check' },
+  { id: 'bots', label: 'Bots view' },
+] as const
+
+const RISKY_QUICK_PROMPTS = [
+  { id: 'why-risky', label: 'Why is it risky?' },
+  { id: 'better-pool', label: 'Better pool?' },
   { id: 'rug', label: 'Rug check' },
   { id: 'bots', label: 'Bots view' },
 ] as const
@@ -1165,9 +1179,14 @@ export function CoachConsole({
               )}
             </div>
 
-            {/* Quick ask chips */}
+            {/* Context-aware quick ask chips */}
             <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--t-border)] bg-[var(--t-elevated)] px-3.5 py-2">
-              {QUICK_PROMPTS.map((p) => (
+              {(pool.reserveUsd < 500 || pool.risk === 'trap'
+                ? RISKY_QUICK_PROMPTS
+                : position && !position.locked
+                  ? POSITION_QUICK_PROMPTS
+                  : DEFAULT_QUICK_PROMPTS
+              ).map((p) => (
                 <button
                   key={p.id}
                   type="button"

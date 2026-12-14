@@ -728,6 +728,19 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     pnlPct: t.pnlPct,
   }))
 
+  const recentOnThisPool = portfolio.history
+    .filter((h) => h.poolAddress.toLowerCase() === cacheKey)
+    .slice(0, 4)
+    .map((h) => ({
+      side: h.side,
+      sizeSol: h.sizeSol,
+      pnlSol: h.pnlSol,
+      pnlPct: h.pnlPct,
+      agoMins: Math.max(0, Math.round((now - (Date.parse(h.closedAt) || now)) / 60_000)),
+    }))
+
+  const realizedPnlSol = Number(closedSells.reduce((sum, h) => sum + (h.pnlSol || 0), 0).toFixed(3))
+
   const walletSummary = {
     balanceSol: portfolio.balanceSol,
     openPositionsCount: portfolio.positions.length,
@@ -737,6 +750,8 @@ async function gatherCoachLiveContext(pool: LivePool, sessionId?: string) {
     avgImpactPct: coachSummary.avgImpactPct,
     dnaTitle: coachSummary.dnaTitle,
     recentClosed,
+    recentOnThisPool,
+    realizedPnlSol,
   }
 
   return {

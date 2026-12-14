@@ -189,6 +189,8 @@ export type CoachWalletSummary = {
   avgImpactPct: number
   dnaTitle: string
   recentClosed?: Array<{ symbol: string; pnlSol: number; pnlPct: number }>
+  recentOnThisPool?: Array<{ side: 'buy' | 'sell'; sizeSol: number; pnlSol: number; pnlPct: number; agoMins: number }>
+  realizedPnlSol?: number
 }
 
 export type ArenaAlternative = {
@@ -475,8 +477,26 @@ function buildPreDigestedBriefing(params: {
     }
     if (walletSummary.closedTradesCount > 0) {
       parts.push(`${walletSummary.winRatePct}% WR`)
+      if (typeof walletSummary.realizedPnlSol === 'number') {
+        parts.push(
+          `session realized ${walletSummary.realizedPnlSol >= 0 ? '+' : ''}${walletSummary.realizedPnlSol.toFixed(2)} SOL`,
+        )
+      }
     }
     lines.push(`Wallet: ${parts.join('; ')}.`)
+
+    if (walletSummary.recentOnThisPool && walletSummary.recentOnThisPool.length > 0) {
+      const historyStr = walletSummary.recentOnThisPool
+        .slice(0, 3)
+        .map((h) => {
+          const when = h.agoMins < 60 ? `${h.agoMins}m ago` : `${Math.round(h.agoMins / 60)}h ago`
+          return h.side === 'sell'
+            ? `sold ${h.sizeSol.toFixed(2)} SOL (${h.pnlPct >= 0 ? '+' : ''}${h.pnlPct.toFixed(1)}%, ${when})`
+            : `bought ${h.sizeSol.toFixed(2)} SOL (${when})`
+        })
+        .join('; ')
+      lines.push(`User's recent trades on ${pool.symbol}: ${historyStr}.`)
+    }
   }
 
   if (arenaAlternatives && arenaAlternatives.length > 0) {
@@ -627,9 +647,11 @@ HOW TO THINK AND TALK:
    - The safe size is ALWAYS **0 SOL**. Never suggest 0.1 SOL or any non-zero buy size on a dead or rugged pool.
    - Say plainly that the pool is drained/rugged and why (e.g., no liquidity left, freeze authority, or zero sells). If they already hold it, tell them to close the rugged position to clear it out.
 3. PLAIN ENGLISH OVER JARGON. Never use the word "reserves" (say "liquidity" or "pool depth"). Don't dump raw metric labels like "5m RSI 52", "1h flow 59%B", "Vol/Liq 4.2x", or "GT score" unless the user asks for them. Explain what the data actually means for their trade.
-4. CONCISE AND SHARP. Usually 2 to 3 punchy sentences (around 25 to 55 words). Go deeper only when the user asks you to explain or break something down.
-5. NO FILLER OR CONTRADICTIONS. Never say "Always DYOR", "Not financial advice", or "Let me know if you need anything else." Never mention two conflicting SOL sizes in the same reply.
-6. GROUNDED IN LIVE DATA. Base all claims about ${input.pool.symbol} strictly on LIVE TELEMETRY below. Use **bold** sparingly for the key takeaway. Never use em dashes or en dashes.
+4. PROACTIVE ALTERNATIVES: Whenever you tell the user to skip ${input.pool.symbol} (because it's rugged, drained, dead, or a trap) and "Cleaner active pools" are listed in telemetry, briefly suggest 1 specific cleaner pool by symbol with a quick reason (or if they ask "better pool?", recommend 1 or 2 from that list).
+5. REMEMBER USER HISTORY: If "User's recent trades on ${input.pool.symbol}" shows they just sold at a loss or already traded it minutes ago, factor that in naturally (e.g. warn against revenge-trading or chasing back in).
+6. GENERAL & "WHY" QUESTIONS: For conceptual questions ("what is freeze authority?", "how does slippage work?", "why is impact 40%?"), answer clearly and conversationally in plain English without forcing a buy/sell verdict.
+7. CONCISE AND SHARP: Usually 2 to 3 punchy sentences (around 25 to 55 words). Go deeper only when the user asks you to explain or break something down. Never say "Always DYOR", "Not financial advice", or "Let me know if you need anything else." Never mention two conflicting SOL sizes in the same reply.
+8. GROUNDED IN LIVE DATA: Base all claims about ${input.pool.symbol} strictly on LIVE TELEMETRY below. Use **bold** sparingly for the key takeaway. Never use em dashes or en dashes.
 
 Optional trailing tags (ONLY at the very end on a new line, NEVER mention them in prose):
 - [[TONE:good|warn|danger|neutral]]
@@ -970,6 +992,29 @@ export async function reactWithNvidiaCoach(input: {
       : ''
 
   if (event.kind === 'pool_open') {
+    const biggestRecent = (recentTrades ?? [])
+      .slice(0, 12)
+      .reduce<PoolTrade | null>((best, t) => (!best || t.sol > best.sol ? t : best), null)
+    const whaleFocus =
+      biggestRecent && biggestRecent.sol >= 3
+        ? `A ${biggestRecent.sol.toFixed(1)} SOL whale ${biggestRecent.side} just hit the tape.`
+        : null
+    const concFocus =
+      top10Pct != null && top10Pct >= 50
+        ? `Top 10 wallets hold ${top10Pct}% of supply.`
+        : null
+    const freshFocus =
+      pool.age.endsWith('m') || pool.age === '1h'
+        ? `Brand-new pool (${fmtAgeLong(pool.age)} old).`
+        : null
+    const standoutAngle =
+      whaleFocus ||
+      concFocus ||
+      freshFocus ||
+      (pool.reserveUsd < 15_000
+        ? `Thin liquidity (${pool.liq}), so orders over ${safe1} SOL will suffer heavy slippage.`
+        : `${pool.liq} liquidity with ${buyPct}% buyers in the last hour.`)
+
     if (position?.locked) {
       tone = 'danger'
       fallbackText = `Your ${pool.symbol} position is locked in a honeypot (${pool.buysH1} buys, ${pool.sellsH1} sells). Don't add more.`
@@ -985,7 +1030,11 @@ export async function reactWithNvidiaCoach(input: {
       fallbackText = `Thin liquidity on ${pool.symbol} (${pool.liq}). Keep size near ${safe1} SOL to avoid heavy slippage.`
     } else {
       tone = 'good'
-      fallbackText = `Watching ${pool.symbol} with you: ${pool.liq} liquidity, ${buyPct}% buyers in the last hour.`
+      fallbackText = whaleFocus
+        ? `${pool.symbol}: ${whaleFocus}`
+        : concFocus
+          ? `Heads up on ${pool.symbol}: ${concFocus}`
+          : `Watching ${pool.symbol} with you: ${pool.liq} liquidity, ${buyPct}% buyers in the last hour.`
     }
     eventPrompt = position?.locked
       ? `The trader is viewing ${pool.symbol} where their position is LOCKED in a honeypot (${pool.buysH1} buys, ${pool.sellsH1} sells${flagsNote}). Give 1 short, sharp warning (under 18 words). NEVER mention any buy size or SOL amount.`
@@ -993,7 +1042,7 @@ export async function reactWithNvidiaCoach(input: {
         ? `The trader just opened ${pool.symbol}, which is RUGGED / DRAINED (${pool.liq} liquidity left${flagsNote}). Warn them bluntly in 1 short sentence (under 18 words) to stay out. NEVER suggest any SOL buy size.`
         : isHoneypot
           ? `The trader just opened ${pool.symbol}, which is a HONEYPOT / HIGH-RISK TRAP (${pool.buysH1} buys, ${pool.sellsH1} sells${flagsNote}). Warn them bluntly in 1 short sentence (under 18 words) that buys fill while sells lock. NEVER mention any SOL buy size or safe size.`
-          : `The trader just opened ${pool.symbol} (${pool.dex}, ${pool.liq} liquidity, ${buyPct}% buyers in 1h, 24h ${pool.change}%, risk=${pool.risk}). Safe <1% size is ${safe1} SOL. Give one natural, sharp observation (under 20 words). Never use the word "reserves".`
+          : `The trader just opened ${pool.symbol} on ${pool.dex}. Standout signal to focus on: ${standoutAngle} (safe <1% size is ${safe1} SOL). Give 1 natural, human 1-sentence take focusing on that standout signal (under 18 words). Don't repeat a generic 24h%+buy% template.`
   } else if (event.kind === 'trade_fill') {
     if (event.side === 'buy') {
       tone = pool.risk === 'trap' ? 'danger' : event.impactPct >= 4 ? 'warn' : 'good'
