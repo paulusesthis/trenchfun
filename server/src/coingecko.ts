@@ -648,7 +648,7 @@ export async function getTokenHealth(tokenAddress: string, fallbackRisk: RiskLev
               : 'Verified'
       : fallbackRisk === 'trap'
         ? 'High risk'
-        : 'Scanning'
+        : 'Clean'
 
     const checks = [
       {

@@ -169,7 +169,10 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   }, [isDesktop])
   const [resizingChart, setResizingChart] = useState(false)
   const [tf, setTf] = useState('5m')
-  const [view, setView] = useState<'chart' | 'info' | 'depth'>('chart')
+  const [view, setView] = useState<'chart' | 'info' | 'depth' | 'health'>('chart')
+  useEffect(() => {
+    if (isDesktop && view === 'health') setView('chart')
+  }, [isDesktop, view])
   const [mobileTradeSheet, setMobileTradeSheet] = useState<'buy' | 'sell' | null>(null)
   const desktopTradeAsideRef = useRef<HTMLElement>(null)
 
@@ -654,11 +657,19 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
     setTimeout(() => setCopiedCa(false), 1600)
   }
 
-  const leftTabs = [
-    { id: 'chart', label: 'Chart' },
-    { id: 'info', label: 'Info' },
-    { id: 'depth', label: 'Depth' },
-  ] as const
+  const leftTabs: ReadonlyArray<{ id: 'chart' | 'info' | 'depth' | 'health'; label: string }> = isDesktop
+    ? [
+        { id: 'chart', label: 'Chart' },
+        { id: 'info', label: 'Info' },
+        { id: 'depth', label: 'Depth' },
+      ]
+    : [
+        { id: 'chart', label: 'Chart' },
+        { id: 'info', label: 'Info' },
+        { id: 'depth', label: 'Depth' },
+        { id: 'health', label: 'Health' },
+      ]
+  const poolFlagged = activePool.risk === 'trap' || activePool.reserveUsd < 500
 
   const minChartH = isDesktop ? 260 : 240
   const maxChartH = isDesktop ? 780 : 560
@@ -907,7 +918,12 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                         active ? 'font-bold text-ink' : 'font-medium text-[var(--t-muted)] hover:text-ink'
                       }`}
                     >
-                      {tabItem.label}
+                      <span className="inline-flex items-center gap-1.5">
+                        {tabItem.label}
+                        {tabItem.id === 'health' && poolFlagged && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-down" aria-label="High risk" />
+                        )}
+                      </span>
                       {active && (
                         <motion.span
                           layoutId="terminal-view-tab-line"
@@ -1082,6 +1098,8 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                   buysH1={buysH1}
                   sellsH1={sellsH1}
                 />
+              ) : view === 'health' ? (
+                <PoolHealth pool={activePool} onTop10Change={setTop10Pct} embedded />
               ) : (
                 <div className="flex-1 p-3">
                   <DepthChart pool={activePool} solPriceUsd={solPriceUsd} height={activeChartHeight + 66} dark={dark} />
@@ -1168,9 +1186,11 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
               </aside>
             )}
 
-            <div className="min-w-0">
-              <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
-            </div>
+            {isDesktop && (
+              <div className="min-w-0">
+                <PoolHealth pool={activePool} onTop10Change={setTop10Pct} />
+              </div>
+            )}
           </div>
         </div>
       </main>

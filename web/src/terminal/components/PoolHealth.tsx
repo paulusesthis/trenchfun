@@ -60,9 +60,11 @@ function splitMetricValue(label: string, note?: string, ok?: boolean): { main: s
 export function PoolHealth({
   pool,
   onTop10Change,
+  embedded = false,
 }: {
   pool: LivePool
   onTop10Change?: (pct: number | null) => void
+  embedded?: boolean
 }) {
   const [health, setHealth] = useState<TokenHealth | null>(null)
   const [healthLoading, setHealthLoading] = useState(false)
@@ -176,7 +178,13 @@ export function PoolHealth({
   const onChainFlags = (health?.onChainFlags ?? []).filter(Boolean).slice(0, 3)
 
   return (
-    <div className="relative overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper text-ink">
+    <div
+      className={
+        embedded
+          ? 'relative overflow-hidden bg-paper text-ink'
+          : 'relative overflow-hidden rounded-[6px] border border-[var(--t-border-soft)] bg-paper text-ink'
+      }
+    >
       {/* Crisp solid monochrome scan progress bar (no gradients) */}
       {healthLoading && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] overflow-hidden bg-[var(--t-well-alt)]">
@@ -190,22 +198,22 @@ export function PoolHealth({
       )}
 
       {/* Minimal Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3.5">
-        <span className="text-[14.5px] font-bold tracking-[-0.02em] text-ink">Pool health</span>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <span className="text-[13px] font-semibold tracking-[-0.01em] text-ink">Pool health</span>
 
         {healthLoading ? (
-          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-mute">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-normal text-mute">
             <Loader2 className="h-3 w-3 animate-spin text-ink" />
             Scanning
           </span>
         ) : (
-          <span className={`inline-flex items-center gap-1.5 text-[12px] font-semibold tabular ${summaryText}`}>
+          <span className={`inline-flex items-center gap-1.5 text-[11.5px] tabular ${summaryText}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${summaryDot}`} />
             {effectiveRisk === 'trap' ? (
-              <span>{summaryLabel}</span>
+              <span className="font-semibold">{summaryLabel}</span>
             ) : (
               <span>
-                <span className="font-bold text-ink">{passed}</span>
+                <span className="font-semibold text-ink">{passed}</span>
                 <span className="font-normal text-mute">/{checks.length} passed</span>
               </span>
             )}
@@ -272,30 +280,34 @@ export function PoolHealth({
             {rugCheck && (
               <div className="border-b border-line px-4 py-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-semibold tracking-[0.08em] text-mute uppercase">
+                  <span className="text-[10px] font-medium tracking-[0.09em] text-mute/80 uppercase">
                     On-chain rug check
                   </span>
                   {rugSafe ? (
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-mute" />
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-mute/80" />
                   ) : (
                     <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-down" />
                   )}
                 </div>
 
-                <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${rugSafe ? 'bg-up' : 'bg-down'}`} />
-                    <span
-                      className={`text-[18px] leading-none font-bold tracking-[-0.025em] ${
-                        rugSafe ? 'text-ink' : 'text-down'
-                      }`}
-                    >
-                      {isDrained ? 'Drained' : rugCheck.note || (rugSafe ? 'Verified' : 'Flagged')}
-                    </span>
-                  </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${rugSafe ? 'bg-up' : 'bg-down'}`} />
+                  <span
+                    className={`text-[20px] leading-none font-bold tracking-[-0.03em] ${
+                      rugSafe ? 'text-ink' : 'text-down'
+                    }`}
+                  >
+                    {isDrained
+                      ? 'Drained'
+                      : rugCheck.note && rugCheck.note.toLowerCase() !== 'scanning'
+                        ? rugCheck.note
+                        : rugSafe
+                          ? 'Verified'
+                          : 'Flagged'}
+                  </span>
                 </div>
 
-                <p className="mt-1 text-[11.5px] leading-snug text-mute">
+                <p className="mt-1.5 text-[12px] leading-snug font-normal text-mute">
                   {isDrained
                     ? 'Pool liquidity is drained; sells exit near 0 SOL.'
                     : rugSafe
@@ -325,19 +337,19 @@ export function PoolHealth({
                 const label = shortMetricLabel(c.label)
                 const { main, suffix } = splitMetricValue(c.label, c.note, c.ok)
                 return (
-                  <div key={c.label} className="bg-paper px-4 py-3.5">
+                  <div key={c.label} className="bg-paper px-4 py-3">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[11px] font-medium text-mute">{label}</span>
+                      <span className="truncate text-[11px] font-normal text-mute">{label}</span>
                       <span
                         aria-label={c.ok ? 'Passed' : 'Flagged'}
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.ok ? 'bg-up' : 'bg-down'}`}
                       />
                     </div>
-                    <div className="mt-1.5 flex items-baseline gap-0.5 tabular">
-                      <span className="truncate text-[17px] leading-none font-bold tracking-[-0.025em] text-ink">
+                    <div className="mt-1 flex items-baseline gap-0.5 tabular">
+                      <span className="truncate text-[15px] leading-none font-semibold tracking-[-0.02em] text-ink">
                         {main}
                       </span>
-                      {suffix && <span className="text-[11.5px] font-medium text-mute">{suffix}</span>}
+                      {suffix && <span className="text-[11px] font-normal text-mute/75">{suffix}</span>}
                     </div>
                   </div>
                 )
@@ -354,17 +366,17 @@ export function PoolHealth({
             type="button"
             onClick={() => setHoldersOpen((v) => !v)}
             aria-expanded={holdersOpen}
-            className="w-full px-4 py-3.5 text-left transition-colors duration-150 hover:bg-wash/50"
+            className="w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-wash/50"
           >
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold tracking-[-0.01em] text-ink">
-                <Users className="h-3.5 w-3.5 self-center text-mute" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink/85">
+                <Users className="h-3.5 w-3.5 text-mute" />
                 <span>Top 10 holders</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 self-center text-mute transition-transform duration-150 ${holdersOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 text-mute transition-transform duration-150 ${holdersOpen ? 'rotate-180' : ''}`}
                 />
               </span>
-              <span className="text-[16px] leading-none font-bold tracking-[-0.02em] text-ink tabular">
+              <span className="text-[14px] leading-none font-semibold tracking-[-0.015em] text-ink tabular">
                 {top10 !== null && top10 !== undefined ? `${top10}%` : 'View'}
               </span>
             </div>
