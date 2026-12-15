@@ -58,10 +58,12 @@ export function ReasoningFeed({
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-paper text-ink shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
-      <header className="space-y-2.5 border-b border-line px-5 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-sm font-semibold">Live reasoning feed</h2>
+      <header className="space-y-2.5 border-b border-line px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[13.5px] font-bold tracking-[-0.015em] whitespace-nowrap sm:text-sm">
+              Live reasoning feed
+            </h2>
             <span className="flex items-center gap-1.5 font-mono text-[11px] text-up">
               <span className="animate-blink h-1.5 w-1.5 rounded-full bg-up" />
               Live
@@ -69,7 +71,7 @@ export function ReasoningFeed({
           </div>
 
           {/* Agent filter */}
-          <div className="flex rounded-lg bg-wash p-0.5 text-xs">
+          <div className="flex max-w-full overflow-x-auto rounded-lg bg-wash p-0.5 text-[11.5px] [scrollbar-width:none] sm:text-xs [&::-webkit-scrollbar]:hidden">
             {(['all', 'quant', 'degen', 'whale'] as const).map((f) => (
               <button
                 key={f}

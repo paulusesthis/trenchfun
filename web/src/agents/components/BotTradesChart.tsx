@@ -337,9 +337,6 @@ export function BotTradesChart({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-[10.5px] text-mute">
-            {markers.length} {markers.length === 1 ? 'marker' : 'markers'} on chart · {activePool.liq} liq
-          </span>
           <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
         </div>
       </div>

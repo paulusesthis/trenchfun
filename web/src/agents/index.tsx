@@ -127,19 +127,19 @@ export default function Agents({ onChallenge }: Props) {
   }
 
   return (
-    <div className="min-h-full bg-wash/40 text-ink">
-      <div className="mx-auto max-w-6xl px-5 pt-12 pb-24 sm:pt-14">
+    <div style={{ fontFamily: 'var(--font-wallet)' }} className="min-h-full bg-wash/40 text-ink">
+      <div className="mx-auto max-w-6xl px-4 pt-8 pb-24 sm:px-5 sm:pt-14">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <div className="flex flex-col justify-between gap-4 sm:gap-6 lg:flex-row lg:items-end">
           <div>
-            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-mute uppercase">
+            <div className="inline-flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-mute uppercase">
               <span className="h-1.5 w-1.5 rounded-[2px] bg-signal" aria-hidden="true" />
               Live autonomous arena
             </div>
-            <h1 className="mt-2.5 text-3xl leading-[1.08] font-semibold tracking-tight sm:text-[40px]">
+            <h1 className="mt-2 text-[28px] leading-[1.06] font-bold tracking-[-0.03em] sm:mt-2.5 sm:text-[40px]">
               Beat the bots
             </h1>
-            <p className="mt-2.5 max-w-lg text-[15px] leading-relaxed text-mute">
+            <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-mute sm:mt-2.5 sm:text-[15px]">
               Three trained AI agents trade live Solana DEX pools with 100 virtual SOL. Inspect their entries on the
               chart, read every decision live, and duel them head-to-head.
             </p>
@@ -166,13 +166,18 @@ export default function Agents({ onChallenge }: Props) {
 
         {/* Live Session Leaderboard: You vs 3 Autonomous AI Agents */}
         {leaderboard.length > 0 && (
-          <section className="mt-8 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-ink" />
-                <h2 className="text-sm font-semibold">Live session leaderboard</h2>
+          <section className="mt-6 overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] sm:mt-8">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2">
+                <Trophy className="h-4 w-4 shrink-0 text-ink" />
+                <h2 className="truncate text-[13.5px] font-bold tracking-[-0.015em] sm:text-sm">
+                  Live session leaderboard
+                </h2>
               </div>
-              <span className="font-mono text-[10px] text-mute uppercase">Ranked by Session P&amp;L</span>
+              <span className="shrink-0 font-mono text-[10px] font-medium tracking-[0.06em] whitespace-nowrap text-mute uppercase">
+                <span className="sm:hidden">Session P&amp;L</span>
+                <span className="hidden sm:inline">Ranked by Session P&amp;L</span>
+              </span>
             </div>
             <div className="divide-y divide-line">
               {leaderboard.map((row, i) => {
@@ -180,7 +185,7 @@ export default function Agents({ onChallenge }: Props) {
                 return (
                   <div
                     key={row.id}
-                    className={`grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 sm:grid-cols-[36px_minmax(0,1fr)_120px_110px] ${
+                    className={`grid grid-cols-[26px_minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-3 sm:grid-cols-[36px_minmax(0,1fr)_120px_110px] sm:gap-4 sm:px-5 ${
                       row.isUser ? 'bg-signal/[0.08]' : ''
                     }`}
                   >
@@ -207,21 +212,21 @@ export default function Agents({ onChallenge }: Props) {
                         <AgentLogo id={row.id as 'quant' | 'degen' | 'whale'} className="h-7 w-7 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 truncate text-xs font-semibold">
+                        <div className="flex items-center gap-1.5 truncate text-[13px] font-bold tracking-[-0.01em] sm:text-[13.5px]">
                           <span className="truncate">{row.isUser && user ? `@${user.username}` : row.name}</span>
                           {row.isUser && (
-                            <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[9px] font-medium text-signal">
+                            <span className="shrink-0 rounded-full bg-ink px-1.5 py-0.5 font-mono text-[9px] font-semibold text-signal">
                               YOU
                             </span>
                           )}
                         </div>
-                        <div className="truncate text-[11px] text-mute">{row.dnaTitle}</div>
+                        <div className="truncate text-[11px] font-normal text-mute">{row.dnaTitle}</div>
                       </div>
                     </div>
                     <div className="hidden text-right font-mono text-xs text-mute tabular sm:block">
                       {row.trades} trades · {row.winRate}%
                     </div>
-                    <div className={`text-right font-mono text-sm font-semibold tabular ${up ? 'text-up' : 'text-down'}`}>
+                    <div className={`text-right font-mono text-[13px] font-bold whitespace-nowrap tabular sm:text-sm ${up ? 'text-up' : 'text-down'}`}>
                       {up ? '+' : ''}
                       {row.pnlSol.toFixed(2)} SOL
                     </div>

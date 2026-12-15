@@ -25,9 +25,9 @@ export function ContestedPools({
 }) {
   return (
     <section className="flex flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
-      <header className="border-b border-line px-5 py-3.5">
-        <h2 className="text-sm font-semibold">Live pools the bots hold</h2>
-        <p className="mt-0.5 text-xs text-mute">Inspect bot markers on the chart or jump straight in.</p>
+      <header className="border-b border-line px-4 py-3 sm:px-5 sm:py-3.5">
+        <h2 className="text-[13.5px] font-bold tracking-[-0.015em] sm:text-sm">Live pools the bots hold</h2>
+        <p className="mt-0.5 text-[11.5px] text-mute sm:text-xs">Inspect bot markers on the chart or jump straight in.</p>
       </header>
 
       {pools.length === 0 ? (
@@ -45,7 +45,7 @@ export function ContestedPools({
                 key={p.poolAddress}
                 className={`border-b border-line last:border-b-0 ${selected ? 'bg-wash/60' : ''}`}
               >
-                <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-wash/70">
+                <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-3 transition-colors duration-150 hover:bg-wash/70 sm:gap-3 sm:px-5 sm:py-3.5">
                   <button
                     type="button"
                     onClick={() => (onInspectPool ? onInspectPool(p.poolAddress) : onChallenge?.(p.poolAddress))}

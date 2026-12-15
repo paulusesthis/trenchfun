@@ -117,13 +117,13 @@ export function EquityRaceChart({
   return (
     <section className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
       {/* Multi-bot live PnL race chart */}
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-line bg-paper p-5 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-line bg-paper p-4 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold">Live P&amp;L race</h2>
+            <h2 className="text-[13.5px] font-bold tracking-[-0.015em] sm:text-sm">Live P&amp;L race</h2>
             <p className="text-[11px] text-mute">Live session P&amp;L vs. autonomous bots</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11px]">
             {orderedIds.map((id) => {
               const a = byId[id]
               const c = BOT_COLORS[id]
@@ -246,7 +246,7 @@ export function EquityRaceChart({
       </div>
 
       {/* Server-Backed 5-Minute 1v1 Rival Duel with SOL Bounties */}
-      <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-paper p-5 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)]">
+      <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-paper p-4 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] sm:p-5">
         {duelBusy && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper/85 backdrop-blur-[2px]">
             <TrenchLoader size="sm" label={duel ? 'Updating duel…' : 'Starting duel…'} />
@@ -297,7 +297,7 @@ export function EquityRaceChart({
                   )}
                   <span className="truncate">{userName ? `${userName} Δ` : 'Your 5m Δ'}</span>
                 </div>
-                <div className={`mt-1 font-mono text-lg font-semibold tabular ${userDuelDelta >= 0 ? 'text-up' : 'text-down'}`}>
+                <div className={`mt-1 font-mono text-[15px] font-bold whitespace-nowrap tabular sm:text-lg ${userDuelDelta >= 0 ? 'text-up' : 'text-down'}`}>
                   {userDuelDelta >= 0 ? '+' : ''}
                   {userDuelDelta.toFixed(3)} SOL
                 </div>
@@ -307,7 +307,7 @@ export function EquityRaceChart({
                   <AgentLogo id={rivalAgent.id} className="h-3.5 w-3.5 rounded" />
                   <span>{BOT_COLORS[rivalAgent.id].label} 5m Δ</span>
                 </div>
-                <div className={`mt-1 font-mono text-lg font-semibold tabular ${rivalDuelDelta >= 0 ? 'text-up' : 'text-down'}`}>
+                <div className={`mt-1 font-mono text-[15px] font-bold whitespace-nowrap tabular sm:text-lg ${rivalDuelDelta >= 0 ? 'text-up' : 'text-down'}`}>
                   {rivalDuelDelta >= 0 ? '+' : ''}
                   {rivalDuelDelta.toFixed(3)} SOL
                 </div>
@@ -315,7 +315,7 @@ export function EquityRaceChart({
             </div>
 
             {/* Qualifying trade status bar */}
-            <div className="mt-2.5 flex items-center justify-between rounded-lg border border-line bg-wash/45 px-3 py-1.5 text-[11px]">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-line bg-wash/45 px-3 py-1.5 text-[11px]">
               <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                 <CheckCircle2 className={`h-3.5 w-3.5 ${qualified ? 'text-up' : 'text-mute/50'}`} />
                 {qualified

@@ -50,7 +50,7 @@ export function AgentCard({
 
   return (
     <article
-      className={`flex flex-col rounded-2xl border bg-paper p-6 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] transition-colors duration-150 ${
+      className={`flex flex-col rounded-2xl border bg-paper p-4 shadow-[0_2px_12px_-6px_rgba(0,0,0,0.06)] transition-colors duration-150 sm:p-6 ${
         isRival ? 'border-ink ring-1 ring-ink/10' : 'border-line hover:border-ink/35'
       }`}
     >
@@ -105,10 +105,10 @@ export function AgentCard({
       <div className="mt-4 flex items-end justify-between gap-4">
         <div>
           <div className="font-mono text-[10px] text-mute uppercase">Live Session P&amp;L</div>
-          <div className={`mt-0.5 font-mono text-3xl font-semibold tracking-tight tabular ${up ? 'text-up' : 'text-down'}`}>
+          <div className={`mt-0.5 font-mono text-2xl font-bold tracking-[-0.03em] whitespace-nowrap tabular sm:text-3xl ${up ? 'text-up' : 'text-down'}`}>
             {up ? '+' : ''}
             {agent.pnlSol.toFixed(2)}
-            <span className="ml-1 text-sm font-medium">SOL</span>
+            <span className="ml-1 text-xs font-semibold sm:text-sm">SOL</span>
           </div>
         </div>
         <EquityCurve values={curve} stroke={accent.color} />
