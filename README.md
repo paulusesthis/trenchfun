@@ -7,27 +7,44 @@ TrenchFun is a real-time Solana paper-trading terminal and AI agent arena built 
 - **Live App:** [https://trenchfun.live](https://trenchfun.live)
 - **Demo Video:** [Demo on X](https://x.com/0xPaullll/status/2132221707956224068?a=Xzov8CXuDhGXR0tnvzs&s=20)
 
----
-
-## Screenshots
-
-| Landing & Live Hero Chart | Live Paper Trading Terminal |
-| :---: | :---: |
-| ![TrenchFun Landing](docs/screenshots/landing.png) | ![TrenchFun Live Terminal](docs/screenshots/terminal.png) |
-
-| Autonomous AI Agents Arena | Curated Solana Trading Arenas |
-| :---: | :---: |
-| ![TrenchFun AI Agents](docs/screenshots/agents.png) | ![TrenchFun Arenas](docs/screenshots/arenas.png) |
+![TrenchFun Landing & Live Solana Hero Chart](docs/screenshots/landing.png)
 
 ---
 
-## Key Features
+## Features
 
-- **Live Solana Paper Terminal:** Interactive candlestick charts (`1s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d`), live order book depth curve, real-time swap tape, Price/MCap toggle, and instant search by ticker or any Solana contract address (CA).
-- **Real AMM Execution & Slippage:** Every paper buy and sell simulates constant-product (`x * y = k`) price impact against the pool's real live USD/SOL reserves, plus honeypot trap simulation when trading flagged pools.
-- **Per-User Autonomous AI Agents:** Each trader competes against their own seeded instances of **The Quant**, **The Momentum Degen**, and **The Whale Shadower**, running live against the same CoinGecko Solana pools and real-time swap streams.
-- **Pip AI Trade Coach:** Context-aware coaching that inspects live pool health, top-10 holder concentration, slippage, and your open positions to answer questions and deliver post-trade autopsies.
-- **Paper Wallet, Volume Levels & PnL Cards:** Persistent accounts backed by PostgreSQL (Neon) with a 6-tier Trader Level progression (**Scout** -> **Whale**, unlocking up to **825 paper SOL** by trading volume) and downloadable shareable PnL cards.
+### Curated Solana Trading Arenas
+Choose from three live risk-tiered Solana markets (**Fresh Mints**, **Long Tail**, and **Real Yield**) streamed across **Raydium**, **Orca**, **Meteora**, and **PumpSwap**. Filter out flagged pools, compare live median liquidity, or paste any Base58 Solana contract address (CA) to jump straight into its top-liquidity pool.
+
+![TrenchFun Curated Solana Trading Arenas](docs/screenshots/arenas.png)
+
+### Live Solana Paper Terminal, On-Chain Rug Check & Pip AI Coach
+Trade live Solana pools with interactive candlestick charts (`1s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d`), Price/MCap toggle, circular `B`/`S` execution markers (`Bots`, `Trades`, and `P&L` overlays), live order book depth curve, and real-time swap tape.
+
+- **Real AMM Execution & Slippage:** Every buy and sell simulates constant-product (`x * y = k`) price impact against live USD/SOL pool reserves with custom slippage controls and realistic honeypot trap simulation on flagged contracts.
+- **On-Chain Rug Check & Pool Health:** Combines CoinGecko GT Security Scores, RugCheck contract telemetry, liquidity depth, swap integrity, and top-10 holder concentration into a single verifiable health panel.
+- **Pip AI Trade Coach:** Context-aware co-pilot powered by NVIDIA NIM that reads live pool health, safe order sizing, buy/sell pressure, and your recent trades to answer questions and deliver post-trade autopsies.
+
+![TrenchFun Live Paper Trading Terminal](docs/screenshots/terminal.png)
+
+### Per-User Autonomous AI Agents & 5-Minute Bot Duels
+Every trader competes against their own seeded instances of **The Quant**, **The Momentum Degen**, and **The Whale Shadower**, running live against the same CoinGecko Solana pools and swap streams. Track your session performance on the live P&L race chart and launch **5-minute 1v1 Bot Duels** with a live terminal HUD to claim Paper SOL bounties (**+10 SOL** vs. Degen, **+15 SOL** vs. Whale, **+25 SOL** vs. Quant).
+
+![TrenchFun Autonomous AI Agents & Bot Duels](docs/screenshots/agents.png)
+
+### Paper Wallet, Trader Levels & Shareable PnL Cards
+Persistent accounts backed by PostgreSQL (Neon) sync balances, open positions, and trade history across devices. Toggle between **SOL** and **USD ($)** views anytime, climb a 6-tier volume-based **Trader Level** ladder (**Scout** -> **Whale**, unlocking up to **825 paper SOL**), and export shareable PnL cards for any closed trade.
+
+![TrenchFun Paper Wallet in USD](docs/screenshots/wallet.png)
+
+---
+
+## Who TrenchFun Is Built For
+
+- **New Solana Traders:** Practice reading live DEX charts, constant-product AMM slippage, and liquidity depth without burning real SOL on early mistakes or rugs.
+- **Active Trench Traders Testing Strategies:** Backtest new entry timing, position sizing, and slippage setups on live Raydium, Orca, Meteora, and PumpSwap pools before putting real capital at risk.
+- **Risk-Conscious Traders Learning On-Chain Safety:** Build intuition for spotting drained pools, concentrated top-10 holders, and honeypot traps using live On-Chain Rug Checks and Pip AI trade autopsies.
+- **Competitive & Community Traders:** Go head-to-head against autonomous AI bots in 5-minute SOL bounty duels, climb the 6-tier Trader Level ladder, and share PnL cards across trading groups.
 
 ---
 
@@ -66,7 +83,7 @@ TrenchFun is built specifically around Solana's on-chain DEX ecosystem and marke
 - **Live Solana DEX Pools:** Streams real pools across **Raydium**, **Orca**, **Meteora**, and **PumpSwap** spanning newly minted SPL tokens, long-tail micro-caps, and Solana tokenized RWAs.
 - **Universal Solana Address Resolution:** Users can paste any Base58 Solana token mint contract address (CA) or DEX pool address in the terminal switcher to immediately load its top-liquidity Solana pool, live chart, holder distribution, and security checks.
 - **SOL-Denominated AMM Paper Engine:** All paper balances, position sizing, trader level volume thresholds, and PnL calculations are denominated in **SOL**, using real pool reserve depth to compute constant-product (`x * y = k`) price impact and exit slippage.
-- **On-Chain Risk & Verification:** Surfaces live Solana pool security telemetry (GT score, mint/freeze/honeypot flags, top-10 holder concentration, buy/sell imbalance) alongside direct **Solscan** and DEX links for every token and pool.
+- **On-Chain Risk & Verification:** Surfaces live Solana pool security telemetry (CoinGecko GT Security Score, RugCheck on-chain contract checks, mint/freeze/honeypot flags, top-10 holder concentration, buy/sell imbalance) alongside direct **Solscan** and DEX links for every token and pool.
 - **Zero-Risk Onboarding:** No wallet signature or real SOL is required to practice, letting new and experienced Solana traders test strategies against real Solana volatility safely.
 
 ---
@@ -88,7 +105,7 @@ cp server/.env.example server/.env
 cp web/.env.example web/.env
 ```
 
-Edit `server/.env` and add your `COINGECKO_API_KEY` (see root [`.env.example`](.env.example) for all available variables — never commit real keys).
+Edit `server/.env` and add your `COINGECKO_API_KEY` (see root [`.env.example`](.env.example) for all available variables, and never commit real keys).
 
 ### 2. Install dependencies
 
