@@ -666,8 +666,22 @@ async function computeLiveUserPnl(sessionId: string | undefined, forceRefresh = 
     withSoftTimeout(getArenas(), 1000, null),
   ])
   const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
+  const missingAddrs = portfolio.positions
+    .map((p) => p.poolAddress)
+    .filter((addr) => !allPools.some((ap) => ap.poolAddress === addr))
+  const customMap = new Map<string, LivePool>()
+  if (missingAddrs.length > 0) {
+    const fetched = await Promise.all(
+      Array.from(new Set(missingAddrs)).map((addr) =>
+        withSoftTimeout(getPoolByAddress(addr).catch(() => null), 1200, null),
+      ),
+    )
+    for (const p of fetched) {
+      if (p) customMap.set(p.poolAddress, p)
+    }
+  }
   const inPositionsSol = portfolio.positions.reduce((sum, pos) => {
-    const live = allPools.find((p) => p.poolAddress === pos.poolAddress)
+    const live = allPools.find((p) => p.poolAddress === pos.poolAddress) ?? customMap.get(pos.poolAddress)
     if (live && live.reserveUsd < 500) return sum
     const mark = live?.price ?? pos.entryPrice
     return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)

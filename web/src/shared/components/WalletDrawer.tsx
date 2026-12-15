@@ -743,13 +743,13 @@ export function WalletDrawer({
                                     className={`flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${s.rowHover}`}
                                   >
                                     <div className="flex min-w-0 items-center gap-3">
-                                      <SolanaOfficialIcon size="md" idSuffix={`claim-${c.level}`} />
+                                      <SolanaOfficialIcon size="md" idSuffix={`claim-${c.id}`} />
                                       <div className="min-w-0">
                                         <div className={`truncate text-[13.5px] font-bold tracking-[-0.015em] ${s.text}`}>
                                           Received SOL
                                         </div>
                                         <div className={`mt-0.5 truncate text-[11.5px] font-medium ${s.sub}`}>
-                                          Level {c.level} · {c.title}
+                                          {c.level === 0 ? `Bot Duel · ${c.title}` : `Level ${c.level} · ${c.title}`}
                                         </div>
                                       </div>
                                     </div>

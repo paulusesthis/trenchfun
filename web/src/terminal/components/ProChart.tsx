@@ -178,6 +178,13 @@ export const ProChart = React.memo(function ProChart({
   const [markerOverlays, setMarkerOverlays] = useState<RenderedMarker[]>([])
   const [activeMarkerId, setActiveMarkerId] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (!activeMarkerId) return
+    const dismiss = () => setActiveMarkerId(null)
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [activeMarkerId])
+
   // Keep latest callbacks/flags in refs for chart event listeners
   const loadMoreRef = useRef(onLoadMoreHistory)
   const loadingMoreRef = useRef(loadingMore)
@@ -900,6 +907,7 @@ export const ProChart = React.memo(function ProChart({
                 <button
                   type="button"
                   style={bgStyle}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onMouseEnter={() => setActiveMarkerId(m.id)}
                   onMouseLeave={() => setActiveMarkerId((cur) => (cur === m.id ? null : cur))}
                   onClick={(e) => {

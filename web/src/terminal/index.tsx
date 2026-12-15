@@ -222,6 +222,31 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   const [pendingSignupPrompt, setPendingSignupPrompt] = useState(false)
   const [showSignupPrompt, setShowSignupPrompt] = useState(false)
   const [toast, setToast] = useState<null | { kind: 'fill' | 'trap'; text: string }>(null)
+  const [duelNowMs, setDuelNowMs] = useState(() => Date.now())
+  const [claimingDuel, setClaimingDuel] = useState(false)
+  const activeDuel = portfolio?.activeDuel ?? null
+
+  useEffect(() => {
+    if (!activeDuel) return
+    setDuelNowMs(Date.now())
+    let syncedAtEnd = Date.now() >= activeDuel.endsAt
+    const tickId = window.setInterval(() => {
+      if (document.hidden) return
+      const now = Date.now()
+      setDuelNowMs(now)
+      if (!syncedAtEnd && now >= activeDuel.endsAt) {
+        syncedAtEnd = true
+        void refresh()
+      }
+    }, 1000)
+    const pollId = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 8000)
+    return () => {
+      window.clearInterval(tickId)
+      window.clearInterval(pollId)
+    }
+  }, [activeDuel?.id, activeDuel?.endsAt, refresh])
   const oldestTsRef = useRef<number>(0)
   const loadingMoreRef = useRef(false)
   const restReadyRef = useRef(false)
@@ -754,19 +779,6 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
       }
     }
   }
-
-  const activeDuel = portfolio?.activeDuel ?? null
-  const [duelNowMs, setDuelNowMs] = useState(() => Date.now())
-  const [claimingDuel, setClaimingDuel] = useState(false)
-
-  useEffect(() => {
-    if (!activeDuel) return
-    setDuelNowMs(Date.now())
-    const id = window.setInterval(() => {
-      if (!document.hidden) setDuelNowMs(Date.now())
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [activeDuel?.id])
 
   const handleClaimTerminalDuel = async () => {
     if (claimingDuel) return
