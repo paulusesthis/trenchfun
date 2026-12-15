@@ -387,7 +387,7 @@ export default function Landing(props: Props) {
             </div>
           )}
 
-          <div className="mt-3 flex flex-col items-center justify-between gap-2.5 px-1 pb-4 lg:flex-row">
+          <div className="mt-3 flex flex-col items-center justify-between gap-2.5 rounded-xl border border-line bg-wash/45 px-4 py-2.5 lg:flex-row">
             <PoweredBy />
             <CoinGeckoAttribution variant="logo" prefix="On-chain data provided by" />
           </div>

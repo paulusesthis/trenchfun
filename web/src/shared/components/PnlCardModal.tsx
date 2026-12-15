@@ -32,16 +32,26 @@ function getTrenchFunLink(): string {
   return 'trenchfun.live'
 }
 
+function isTradeProfitable(trade: Pick<ClosedTrade, 'pnlSol' | 'pnlPct'>): boolean {
+  if (trade.pnlPct !== 0) return trade.pnlPct > 0
+  return trade.pnlSol >= 0
+}
+
 function fmtSignedPct(n: number): string {
-  const sign = n >= 0 ? '+' : ''
+  const sign = n > 0 ? '+' : ''
   const abs = Math.abs(n)
   if (abs >= 1000) return `${sign}${n.toFixed(0)}%`
   return `${sign}${n.toFixed(1)}%`
 }
 
-function fmtSignedSol(n: number): string {
-  const sign = n >= 0 ? '+' : '-'
+function fmtSignedSol(n: number, pnlPct = 0): string {
   const abs = Math.abs(n)
+  if (abs < 0.0005) {
+    if (pnlPct < 0) return '-<0.001 SOL'
+    if (pnlPct > 0) return '+<0.001 SOL'
+    return '0.000 SOL'
+  }
+  const sign = n > 0 ? '+' : '-'
   const digits = abs >= 10 ? 2 : 3
   return `${sign}${abs.toFixed(digits)} SOL`
 }
@@ -80,7 +90,7 @@ async function renderPnlCardCanvas(
   canvas.height = H
   const ctx = canvas.getContext('2d')!
 
-  const up = trade.pnlSol >= 0
+  const up = isTradeProfitable(trade)
   const pnlColor = up ? '#14f195' : '#f24957'
   const linkHost = getTrenchFunLink()
 
@@ -227,7 +237,7 @@ async function renderPnlCardCanvas(
 
   ctx.fillStyle = 'rgba(255,255,255,0.92)'
   ctx.font = '600 34px Inter, system-ui, sans-serif'
-  ctx.fillText(fmtSignedSol(trade.pnlSol), padX, 450)
+  ctx.fillText(fmtSignedSol(trade.pnlSol, trade.pnlPct), padX, 450)
 
   // 7. Clean break -> Entry / Exit / Size aligned rows
   const rowStartY = 564
@@ -352,7 +362,7 @@ export function PnlCardModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [trade, onClose])
 
-  const up = (trade?.pnlSol ?? 0) >= 0
+  const up = trade ? isTradeProfitable(trade) : true
   const art = useMemo(
     () => (trade ? pickArtForTrade(trade.id, up) : WIN_ARTS[0]),
     [trade?.id, up],
@@ -564,7 +574,7 @@ export function PnlCardModal({
                     {fmtSignedPct(trade.pnlPct)}
                   </div>
                   <div className="mt-1.5 text-[13px] leading-none font-semibold tracking-[-0.01em] text-white/90 tabular sm:text-[13.5px]">
-                    {fmtSignedSol(trade.pnlSol)}
+                    {fmtSignedSol(trade.pnlSol, trade.pnlPct)}
                   </div>
 
                   {/* Clean break -> Grid-aligned Entry / Exit / Size */}

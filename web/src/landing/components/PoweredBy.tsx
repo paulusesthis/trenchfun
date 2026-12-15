@@ -45,7 +45,7 @@ function VenueLogo({ venue }: { venue: Venue }) {
 
   if (failed) {
     return (
-      <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-ink font-mono text-[8px] font-semibold text-paper">
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink font-mono text-[8px] font-semibold text-paper ring-2 ring-paper">
         {venue.name.slice(0, 2).toUpperCase()}
       </span>
     )
@@ -54,31 +54,37 @@ function VenueLogo({ venue }: { venue: Venue }) {
   return (
     <img
       src={venue.logoUrl}
-      alt=""
+      alt={venue.name}
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-black/[0.08]"
+      className="h-5 w-5 shrink-0 rounded-full bg-paper object-cover ring-2 ring-paper"
     />
   )
 }
 
 export function PoweredBy() {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 lg:justify-start">
-      <span className="text-[11px] font-medium text-mute">Live pools across</span>
-      {VENUES.map((v) => (
-        <a
-          key={v.id}
-          href={v.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold tracking-[-0.015em] text-ink/80 transition-colors hover:text-ink"
-        >
-          <VenueLogo venue={v} />
-          <span>{v.name}</span>
-        </a>
-      ))}
+    <div className="inline-flex flex-wrap items-center justify-center gap-2.5 lg:justify-start">
+      <div className="flex items-center -space-x-1.5">
+        {VENUES.map((v) => (
+          <a
+            key={v.id}
+            href={v.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={v.name}
+            aria-label={v.name}
+            className="relative transition-transform duration-150 hover:z-10 hover:-translate-y-0.5 hover:scale-110"
+          >
+            <VenueLogo venue={v} />
+          </a>
+        ))}
+      </div>
+      <div className="flex items-center gap-1.5 text-[11.5px] leading-none">
+        <span className="font-semibold text-ink">Live Solana DEXs</span>
+        <span className="hidden text-mute sm:inline">· Raydium, Orca, Meteora &amp; Pump</span>
+      </div>
     </div>
   )
 }
