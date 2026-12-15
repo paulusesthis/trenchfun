@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { ArrowUpRight, Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, Swords, Trophy, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -195,6 +195,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
   }, [isDesktop])
   const [metric, setMetric] = useState<ChartMetric>('price')
   const [showPnlOverlay, setShowPnlOverlay] = useState(true)
+  const [showTradeMarkers, setShowTradeMarkers] = useState(true)
   const [showBotMarkers, setShowBotMarkers] = useState(false)
   const [botFills, setBotFills] = useState<AgentTradeFill[]>([])
   const [candles, setCandles] = useState<OhlcvCandle[]>([])
@@ -536,14 +537,16 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
       degen: '#f59e0b',
       whale: '#a855f7',
     }
-    const userList: ProChartMarker[] = (portfolio?.fills ?? [])
-      .filter((f) => f.poolAddress?.toLowerCase() === poolAddrLower)
-      .map((f) => ({
-        id: f.id,
-        time: f.timestamp,
-        side: f.side,
-        label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
-      }))
+    const userList: ProChartMarker[] = showTradeMarkers
+      ? (portfolio?.fills ?? [])
+          .filter((f) => f.poolAddress?.toLowerCase() === poolAddrLower)
+          .map((f) => ({
+            id: f.id,
+            time: f.timestamp,
+            side: f.side,
+            label: `${f.side === 'buy' ? 'B' : 'S'} ${f.sol} SOL`,
+          }))
+      : []
     if (!showBotMarkers || poolBotFills.length === 0) return userList
     const botList: ProChartMarker[] = poolBotFills.map((f) => ({
       id: f.id,
@@ -556,7 +559,7 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
           : `${botGlyph[f.agent]} Exit${f.pnlPct != null ? ` ${f.pnlPct >= 0 ? '+' : ''}${f.pnlPct.toFixed(0)}%` : ''}`,
     }))
     return [...userList, ...botList]
-  }, [portfolio?.fills, poolAddrLower, showBotMarkers, poolBotFills])
+  }, [portfolio?.fills, poolAddrLower, showTradeMarkers, showBotMarkers, poolBotFills])
 
   if ((loading || resolving) && !pool) {
     return (
@@ -752,12 +755,108 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
     }
   }
 
+  const activeDuel = portfolio?.activeDuel ?? null
+  const [duelNowMs, setDuelNowMs] = useState(() => Date.now())
+  const [claimingDuel, setClaimingDuel] = useState(false)
+
+  useEffect(() => {
+    if (!activeDuel) return
+    setDuelNowMs(Date.now())
+    const id = window.setInterval(() => {
+      if (!document.hidden) setDuelNowMs(Date.now())
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [activeDuel?.id])
+
+  const handleClaimTerminalDuel = async () => {
+    if (claimingDuel) return
+    setClaimingDuel(true)
+    try {
+      const res = await trenchApi.claimDuel()
+      setToast({
+        kind: 'fill',
+        text:
+          res.rewardSol > 0
+            ? `Duel won! +${res.rewardSol} SOL credited to your wallet.`
+            : `Duel victory recorded against ${res.rivalName}!`,
+      })
+      await refresh()
+    } catch (err) {
+      setToast({ kind: 'trap', text: err instanceof Error ? err.message : 'Could not claim duel reward.' })
+    } finally {
+      setClaimingDuel(false)
+    }
+  }
+
   return (
     <div
       style={{ fontFamily: 'var(--font-wallet)' }}
       className={`${dark ? 'terminal-dark ' : ''}min-h-full bg-[var(--t-gutter)] text-ink transition-colors duration-200`}
     >
       <main className="mx-auto max-w-[1640px] space-y-[5px] p-[5px] pb-24 lg:pb-14">
+        {/* Live Compact Bot Duel HUD (only shown while a 5m duel is active) */}
+        {activeDuel && (() => {
+          const remMs = Math.max(0, activeDuel.endsAt - duelNowMs)
+          const ended = remMs <= 0
+          const totalSec = Math.ceil(remMs / 1000)
+          const countdown = `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`
+          const ahead = activeDuel.userDelta > activeDuel.rivalDelta
+          const qualified = activeDuel.qualifyingTrades >= 1
+          const canClaim = ended && ahead && qualified && !activeDuel.claimed
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--t-border-soft)] bg-paper px-3.5 py-2 text-[12px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+                  <Swords className="h-3.5 w-3.5 text-up" />
+                  <span>Duel vs {activeDuel.rivalName}</span>
+                </span>
+                <span className="font-mono text-[11.5px] font-semibold tabular">
+                  <span className={activeDuel.userDelta >= 0 ? 'text-up' : 'text-down'}>
+                    {activeDuel.userDelta >= 0 ? '+' : ''}
+                    {activeDuel.userDelta.toFixed(2)}
+                  </span>
+                  <span className="mx-1 text-[var(--t-muted)]">vs</span>
+                  <span className={activeDuel.rivalDelta >= 0 ? 'text-up' : 'text-down'}>
+                    {activeDuel.rivalDelta >= 0 ? '+' : ''}
+                    {activeDuel.rivalDelta.toFixed(2)} SOL
+                  </span>
+                </span>
+                <span className={`text-[11px] font-medium ${qualified ? 'text-up' : 'text-[var(--t-muted)]'}`}>
+                  {qualified ? 'Qualified' : `Need 1 trade >= ${activeDuel.minTradeSol} SOL`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {!ended && (
+                  <span className="rounded-full bg-[var(--t-well)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink tabular">
+                    {countdown}
+                  </span>
+                )}
+                {canClaim ? (
+                  <button
+                    type="button"
+                    disabled={claimingDuel}
+                    onClick={() => void handleClaimTerminalDuel()}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#2fe3a0] px-3 py-1 text-[11.5px] font-bold text-[#0a0a0a] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    <Trophy className="h-3 w-3" />
+                    <span>{activeDuel.rewardSol > 0 ? `Claim +${activeDuel.rewardSol} SOL` : 'Record Win'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('agents')}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--t-muted)] transition-colors hover:text-ink"
+                  >
+                    <span>{ended ? 'View result' : 'Arena'}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        })()}
+
         {/* Top Pair Header Panel (MEXC mobile split + desktop left-aligned flow) */}
         <div className="rounded-[6px] border border-[var(--t-border-soft)] bg-paper">
           <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-5 lg:py-2.5">
@@ -1021,6 +1120,22 @@ export default function Terminal({ poolQuery, dark = false, onNavigate, onSelect
                           {poolBotFills.length}
                         </span>
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowTradeMarkers((v) => !v)}
+                      aria-pressed={showTradeMarkers}
+                      aria-label={showTradeMarkers ? 'Hide buy and sell markers on chart' : 'Show buy and sell markers on chart'}
+                      title={showTradeMarkers ? 'Hide buy/sell markers' : 'Show buy/sell markers'}
+                      className={`inline-flex h-6 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-medium transition-colors duration-150 ${
+                        showTradeMarkers
+                          ? 'border-[var(--t-border-strong)] bg-paper text-ink hover:border-ink/40'
+                          : 'border-transparent bg-[var(--t-well-alt)] text-[var(--t-muted)] hover:text-ink'
+                      }`}
+                    >
+                      {showTradeMarkers ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                      <span>Trades</span>
                     </button>
 
                     <button

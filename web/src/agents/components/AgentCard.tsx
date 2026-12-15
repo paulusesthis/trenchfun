@@ -16,6 +16,8 @@ export function AgentCard({
   rank,
   loading,
   isRival = false,
+  hasActiveDuel = false,
+  duelBusy = false,
   onStartDuel,
   onInspectPool,
   onChallenge,
@@ -24,6 +26,8 @@ export function AgentCard({
   rank: number
   loading?: boolean
   isRival?: boolean
+  hasActiveDuel?: boolean
+  duelBusy?: boolean
   onStartDuel?: (rivalId: LiveAgentId) => void
   onInspectPool?: (poolAddress: string) => void
   onChallenge?: (poolAddress: string) => void
@@ -156,9 +160,18 @@ export function AgentCard({
         {onStartDuel && (
           <button
             type="button"
-            onClick={() => onStartDuel(agent.id)}
-            title={`Start a 5-minute 1v1 duel against ${agent.name}`}
-            className={`inline-flex h-10 items-center gap-1 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
+            disabled={duelBusy || (hasActiveDuel && !isRival)}
+            onClick={() => {
+              if (!isRival) onStartDuel(agent.id)
+            }}
+            title={
+              isRival
+                ? `Currently dueling ${agent.name}`
+                : hasActiveDuel
+                  ? 'Finish or cancel your active duel first'
+                  : `Start a 5-minute 1v1 duel against ${agent.name}`
+            }
+            className={`inline-flex h-10 items-center gap-1 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${
               isRival
                 ? 'bg-signal text-[#0a0a0a]'
                 : 'bg-ink text-paper hover:opacity-90'

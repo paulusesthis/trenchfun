@@ -82,6 +82,29 @@ export type LevelClaimRecord = {
   claimedAt: string
 }
 
+export type DuelBotId = 'quant' | 'degen' | 'whale'
+
+export const DUEL_DURATION_MS = 5 * 60_000
+export const DUEL_MIN_TRADE_SOL = 0.5
+export const DUEL_REWARD_COOLDOWN_MS = 24 * 60 * 60_000
+export const DUEL_BOUNTIES: Record<DuelBotId, { name: string; rewardSol: number; difficulty: 'Easy' | 'Medium' | 'Hard' }> = {
+  degen: { name: 'The Degen', rewardSol: 10, difficulty: 'Easy' },
+  whale: { name: 'The Whale', rewardSol: 15, difficulty: 'Medium' },
+  quant: { name: 'The Quant', rewardSol: 25, difficulty: 'Hard' },
+}
+
+export type StoredBotDuel = {
+  id: string
+  rivalId: DuelBotId
+  startedAt: number
+  endsAt: number
+  userStartPnl: number
+  rivalStartPnl: number
+  qualifyingTrades: number
+  rewardSol: number
+  claimed: boolean
+}
+
 type PortfolioState = {
   balanceSol: number
   totalFundedSol: number
@@ -91,6 +114,9 @@ type PortfolioState = {
   positions: PaperPosition[]
   history: ClosedTrade[]
   fills: TradeFillRecord[]
+  activeDuel?: StoredBotDuel | null
+  duelWins?: number
+  duelCooldowns?: Partial<Record<DuelBotId, number>>
 }
 
 const DEFAULT_STATE: PortfolioState = {
@@ -102,6 +128,9 @@ const DEFAULT_STATE: PortfolioState = {
   positions: [],
   history: [],
   fills: [],
+  activeDuel: null,
+  duelWins: 0,
+  duelCooldowns: {},
 }
 
 function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
@@ -181,7 +210,7 @@ function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
         )
       : []
     const claimedSet = new Set(claimedLevels)
-    const filteredClaims = existingClaims.filter((c) => claimedSet.has(c.level))
+    const filteredClaims = existingClaims.filter((c) => c.level === 0 || claimedSet.has(c.level))
     const recordedLevels = new Set(filteredClaims.map((c) => c.level))
     const earliestTradeTs = mergedHistory.reduce((minTs, h) => {
       const ts = Date.parse(h.closedAt)
@@ -220,6 +249,9 @@ function hydrateState(parsed: Partial<PortfolioState>): PortfolioState {
       positions,
       history: mergedHistory,
       fills,
+      activeDuel: parsed.activeDuel ?? null,
+      duelWins: typeof parsed.duelWins === 'number' && Number.isFinite(parsed.duelWins) ? parsed.duelWins : 0,
+      duelCooldowns: parsed.duelCooldowns && typeof parsed.duelCooldowns === 'object' ? parsed.duelCooldowns : {},
     }
   }
   return structuredClone(DEFAULT_STATE)
@@ -453,6 +485,130 @@ export function claimLevelReward(rawLevel: number, sessionId?: string) {
   }
 }
 
+export function startBotDuel(params: {
+  rivalId: DuelBotId
+  userCurrentPnl: number
+  rivalCurrentPnl: number
+  sessionId?: string
+}) {
+  const { rivalId, userCurrentPnl, rivalCurrentPnl, sessionId } = params
+  const meta = DUEL_BOUNTIES[rivalId]
+  if (!meta) {
+    return { ok: false as const, status: 400, error: 'Invalid bot opponent.' }
+  }
+  const { sid, state } = ensureSessionState(sessionId)
+  const now = Date.now()
+  if (state.activeDuel && !state.activeDuel.claimed && now < state.activeDuel.endsAt) {
+    const activeName = DUEL_BOUNTIES[state.activeDuel.rivalId]?.name ?? state.activeDuel.rivalId
+    return {
+      ok: false as const,
+      status: 409,
+      error: `Finish or cancel your active duel vs ${activeName} first.`,
+    }
+  }
+  const lastClaim = state.duelCooldowns?.[rivalId] ?? 0
+  const onCooldown = lastClaim > 0 && now - lastClaim < DUEL_REWARD_COOLDOWN_MS
+
+  const duel: StoredBotDuel = {
+    id: `duel-${rivalId}-${now}`,
+    rivalId,
+    startedAt: now,
+    endsAt: now + DUEL_DURATION_MS,
+    userStartPnl: Number(userCurrentPnl.toFixed(4)),
+    rivalStartPnl: Number(rivalCurrentPnl.toFixed(4)),
+    qualifyingTrades: 0,
+    rewardSol: onCooldown ? 0 : meta.rewardSol,
+    claimed: false,
+  }
+  state.activeDuel = duel
+  saveState(sid, state)
+  return {
+    ok: true as const,
+    duel,
+    duelWins: state.duelWins ?? 0,
+    duelCooldowns: state.duelCooldowns ?? {},
+  }
+}
+
+export function clearBotDuel(sessionId?: string) {
+  const { sid, state } = ensureSessionState(sessionId)
+  state.activeDuel = null
+  saveState(sid, state)
+  return { ok: true as const }
+}
+
+export function claimBotDuelReward(params: {
+  userCurrentPnl: number
+  rivalCurrentPnl: number
+  sessionId?: string
+}) {
+  const { userCurrentPnl, rivalCurrentPnl, sessionId } = params
+  const { sid, state } = ensureSessionState(sessionId)
+  const duel = state.activeDuel
+  if (!duel) {
+    return { ok: false as const, status: 400, error: 'No active duel to claim.' }
+  }
+  if (duel.claimed) {
+    return { ok: false as const, status: 409, error: 'Duel reward already claimed.' }
+  }
+  const now = Date.now()
+  if (now < duel.endsAt) {
+    return { ok: false as const, status: 400, error: 'Wait for the 5-minute duel timer to finish.' }
+  }
+  if (duel.qualifyingTrades < 1) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: `Place at least 1 trade (>= ${DUEL_MIN_TRADE_SOL} SOL) during the duel to qualify.`,
+    }
+  }
+  const userDelta = Number((userCurrentPnl - duel.userStartPnl).toFixed(4))
+  const rivalDelta = Number((rivalCurrentPnl - duel.rivalStartPnl).toFixed(4))
+  if (userDelta <= rivalDelta) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: `You finished behind ${DUEL_BOUNTIES[duel.rivalId].name} (${userDelta >= 0 ? '+' : ''}${userDelta.toFixed(2)} vs ${rivalDelta >= 0 ? '+' : ''}${rivalDelta.toFixed(2)} SOL).`,
+    }
+  }
+
+  const meta = DUEL_BOUNTIES[duel.rivalId]
+  const lastClaim = state.duelCooldowns?.[duel.rivalId] ?? 0
+  const onCooldown = lastClaim > 0 && now - lastClaim < DUEL_REWARD_COOLDOWN_MS
+  const payout = onCooldown ? 0 : duel.rewardSol
+
+  duel.claimed = true
+  state.duelWins = (state.duelWins ?? 0) + 1
+  if (payout > 0) {
+    state.balanceSol = Number((state.balanceSol + payout).toFixed(4))
+    state.totalFundedSol = Number((state.totalFundedSol + payout).toFixed(4))
+    state.duelCooldowns = { ...(state.duelCooldowns ?? {}), [duel.rivalId]: now }
+    state.levelClaims = [
+      {
+        id: `duel-win-${duel.rivalId}-${now}`,
+        level: 0,
+        title: `Beat ${meta.name}`,
+        rewardSol: payout,
+        claimedAt: new Date(now).toISOString(),
+      },
+      ...(state.levelClaims ?? []),
+    ]
+  }
+  state.activeDuel = null
+  saveState(sid, state)
+
+  return {
+    ok: true as const,
+    rivalId: duel.rivalId,
+    rivalName: meta.name,
+    rewardSol: payout,
+    balanceSol: state.balanceSol,
+    duelWins: state.duelWins,
+    userDelta,
+    rivalDelta,
+  }
+}
+
 /** Copies a non-empty guest portfolio into a newly registered user account session and clears the guest slot. */
 export async function migratePortfolioSession(
   fromSessionId: string | undefined,
@@ -599,6 +755,14 @@ export function executePaperTrade(params: {
     state.fills = state.fills.slice(-200)
 
     state.totalVolumeSol = Number((state.totalVolumeSol + amountSol).toFixed(4))
+    if (
+      state.activeDuel &&
+      !state.activeDuel.claimed &&
+      Date.now() <= state.activeDuel.endsAt &&
+      amountSol >= DUEL_MIN_TRADE_SOL
+    ) {
+      state.activeDuel.qualifyingTrades += 1
+    }
 
     saveState(sid, state)
     return {
@@ -715,6 +879,14 @@ export function executePaperTrade(params: {
   state.fills = state.fills.slice(-200)
 
   state.totalVolumeSol = Number((state.totalVolumeSol + solOut).toFixed(4))
+  if (
+    state.activeDuel &&
+    !state.activeDuel.claimed &&
+    Date.now() <= state.activeDuel.endsAt &&
+    costSold >= DUEL_MIN_TRADE_SOL
+  ) {
+    state.activeDuel.qualifyingTrades += 1
+  }
 
   saveState(sid, state)
   return {

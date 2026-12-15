@@ -188,6 +188,30 @@ export type LevelClaimRecord = {
   claimedAt: string
 }
 
+export type BotDuelSnapshot = {
+  id: string
+  rivalId: LiveAgentId
+  rivalName: string
+  startedAt: number
+  endsAt: number
+  userStartPnl: number
+  rivalStartPnl: number
+  userCurrentPnl: number
+  rivalCurrentPnl: number
+  userDelta: number
+  rivalDelta: number
+  qualifyingTrades: number
+  minTradeSol: number
+  rewardSol: number
+  claimed: boolean
+}
+
+export type DuelBountyInfo = {
+  name: string
+  rewardSol: number
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+}
+
 export type PortfolioResponse = {
   balanceSol: number
   totalFundedSol?: number
@@ -201,6 +225,8 @@ export type PortfolioResponse = {
   fills?: TradeFillRecord[]
   coachSummary?: SessionCoachSummary
   level?: TraderLevelSnapshot
+  activeDuel?: BotDuelSnapshot | null
+  duelWins?: number
 }
 
 export type TradeResult = {
@@ -320,6 +346,10 @@ export type AgentsResponse = {
   contestedPools: ContestedPool[]
   leaderboard: LeaderboardRow[]
   userPnlSol: number
+  activeDuel?: BotDuelSnapshot | null
+  duelWins?: number
+  duelCooldowns?: Partial<Record<LiveAgentId, number>>
+  duelBounties?: Record<LiveAgentId, DuelBountyInfo>
   updatedAt: number
 }
 
@@ -661,6 +691,38 @@ export const trenchApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ level }),
+    }),
+  startDuel: (rivalId: LiveAgentId) =>
+    apiJson<{
+      ok: true
+      duel: BotDuelSnapshot
+      duelWins: number
+      duelCooldowns: Partial<Record<LiveAgentId, number>>
+    }>('/api/duel/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rivalId }),
+    }),
+  claimDuel: () =>
+    apiJson<{
+      ok: true
+      rivalId: LiveAgentId
+      rivalName: string
+      rewardSol: number
+      balanceSol: number
+      duelWins: number
+      userDelta: number
+      rivalDelta: number
+    }>('/api/duel/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+  clearDuel: () =>
+    apiJson<{ ok: true }>('/api/duel/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
     }),
   signup: async (username: string, password: string, avatar?: string): Promise<AuthResponse> => {
     const res = await fetchWithTimeout(

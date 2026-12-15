@@ -1,22 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Swords, Trophy } from 'lucide-react'
+import { Trophy } from 'lucide-react'
 
 import type { Page } from '../shared/components/TopNav'
 import { AgentLogo } from '../shared/components/Logos'
 import { useAuth } from '../shared/context/AuthContext'
+import { useMarket } from '../shared/context/MarketContext'
 import { TraderAvatar } from '../shared/data/avatars'
 import { AgentCard } from './components/AgentCard'
 import { ReasoningFeed } from './components/ReasoningFeed'
 import { ContestedPools } from './components/ContestedPools'
 import { BotTradesChart } from './components/BotTradesChart'
-import {
-  DUEL_DURATION_MS,
-  EquityRaceChart,
-  readActiveDuel,
-  saveActiveDuel,
-  type ActiveBotDuel,
-} from './components/EquityRaceChart'
-import { trenchApi, type AgentsResponse, type LiveAgentId } from '../shared/api/trenchApi'
+import { EquityRaceChart } from './components/EquityRaceChart'
+import { trenchApi, type AgentsResponse, type BotDuelSnapshot, type LiveAgentId } from '../shared/api/trenchApi'
 
 type Props = {
   onNavigate?: (page: Page) => void
@@ -25,10 +20,13 @@ type Props = {
 
 export default function Agents({ onChallenge }: Props) {
   const { user } = useAuth()
+  const { refresh: refreshMarket } = useMarket()
   const [data, setData] = useState<AgentsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedPoolAddr, setSelectedPoolAddr] = useState<string | null>(null)
-  const [duel, setDuel] = useState<ActiveBotDuel | null>(() => readActiveDuel())
+  const [duel, setDuel] = useState<BotDuelSnapshot | null>(null)
+  const [duelBusy, setDuelBusy] = useState(false)
+  const [duelFeedback, setDuelFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const chartSectionRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -39,6 +37,7 @@ export default function Agents({ onChallenge }: Props) {
         .then((res) => {
           if (active) {
             setData(res)
+            setDuel(res.activeDuel ?? null)
             setLoading(false)
           }
         })
@@ -61,26 +60,65 @@ export default function Agents({ onChallenge }: Props) {
   const fills = data?.fills ?? []
   const yourPnl = data?.userPnlSol ?? 0
   const youUp = yourPnl >= 0
-  const bestBotPnl = agents.length ? Math.max(...agents.map((a) => a.pnlSol)) : 0
-  const leadPoolAddr = data?.contestedPools[0]?.poolAddress ?? agents[0]?.positions[0]?.poolAddress
 
-  const handleStartDuel = (rivalId: LiveAgentId) => {
-    const rival = agents.find((a) => a.id === rivalId)
-    const now = Date.now()
-    const nextDuel: ActiveBotDuel = {
-      rivalId,
-      startedAt: now,
-      endsAt: now + DUEL_DURATION_MS,
-      userStartPnl: yourPnl,
-      rivalStartPnl: rival?.pnlSol ?? 0,
+  const handleStartDuel = async (rivalId: LiveAgentId) => {
+    if (duelBusy) return
+    setDuelBusy(true)
+    setDuelFeedback(null)
+    try {
+      const res = await trenchApi.startDuel(rivalId)
+      setDuel(res.duel)
+      setData((prev) =>
+        prev
+          ? { ...prev, activeDuel: res.duel, duelWins: res.duelWins, duelCooldowns: res.duelCooldowns }
+          : prev,
+      )
+      void refreshMarket()
+    } catch (err) {
+      setDuelFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Could not start duel.' })
+    } finally {
+      setDuelBusy(false)
     }
-    setDuel(nextDuel)
-    saveActiveDuel(nextDuel)
   }
 
-  const handleClearDuel = () => {
-    setDuel(null)
-    saveActiveDuel(null)
+  const handleClaimDuel = async () => {
+    if (duelBusy) return
+    setDuelBusy(true)
+    setDuelFeedback(null)
+    try {
+      const res = await trenchApi.claimDuel()
+      setDuel(null)
+      setDuelFeedback({
+        kind: 'ok',
+        text:
+          res.rewardSol > 0
+            ? `Victory! +${res.rewardSol} SOL credited to your wallet.`
+            : `Victory recorded against ${res.rivalName}!`,
+      })
+      const fresh = await trenchApi.getAgents().catch(() => null)
+      if (fresh) setData(fresh)
+      void refreshMarket()
+    } catch (err) {
+      setDuelFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Could not claim duel reward.' })
+    } finally {
+      setDuelBusy(false)
+    }
+  }
+
+  const handleClearDuel = async () => {
+    if (duelBusy) return
+    setDuelBusy(true)
+    setDuelFeedback(null)
+    try {
+      await trenchApi.clearDuel()
+      setDuel(null)
+      setData((prev) => (prev ? { ...prev, activeDuel: null } : prev))
+      void refreshMarket()
+    } catch {
+      setDuel(null)
+    } finally {
+      setDuelBusy(false)
+    }
   }
 
   const handleInspectPool = (poolAddress: string) => {
@@ -107,41 +145,22 @@ export default function Agents({ onChallenge }: Props) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full border border-line bg-paper py-1.5 pr-4 pl-2 text-xs shadow-[0_2px_8px_-6px_rgba(0,0,0,0.08)]">
-              {user ? (
-                <>
-                  <TraderAvatar
-                    avatarId={user.avatar}
-                    className="h-5 w-5 shrink-0 rounded-full ring-1 ring-inset ring-black/10"
-                  />
-                  <span className="max-w-[110px] truncate font-medium text-ink">@{user.username}</span>
-                </>
-              ) : (
-                <span className="pl-2 text-mute">You</span>
-              )}
-              <span className={`font-mono font-semibold tabular ${youUp ? 'text-up' : 'text-down'}`}>
-                {youUp ? '+' : ''}
-                {yourPnl.toFixed(2)} SOL
-              </span>
-              <span className="hidden text-mute sm:inline">
-                · {yourPnl >= bestBotPnl ? 'leading all bots' : `${(bestBotPnl - yourPnl).toFixed(2)} SOL behind #1`}
-              </span>
-            </div>
-
-            {leadPoolAddr && (
-              <button
-                type="button"
-                onClick={() => onChallenge?.(leadPoolAddr)}
-                className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pr-2 pl-4 text-sm font-medium whitespace-nowrap text-paper transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0"
-              >
-                <Swords className="h-4 w-4" />
-                Challenge bots
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-signal text-ink">
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </button>
+          <div className="flex items-center gap-2 self-start rounded-full border border-line bg-paper py-1.5 pr-3.5 pl-2 text-xs shadow-[0_2px_8px_-6px_rgba(0,0,0,0.08)] lg:self-auto">
+            {user ? (
+              <>
+                <TraderAvatar
+                  avatarId={user.avatar}
+                  className="h-5 w-5 shrink-0 rounded-full ring-1 ring-inset ring-black/10"
+                />
+                <span className="max-w-[120px] truncate font-medium text-ink">@{user.username}</span>
+              </>
+            ) : (
+              <span className="pl-1.5 text-mute">You</span>
             )}
+            <span className={`font-mono font-semibold tabular ${youUp ? 'text-up' : 'text-down'}`}>
+              {youUp ? '+' : ''}
+              {yourPnl.toFixed(2)} SOL
+            </span>
           </div>
         </div>
 
@@ -213,7 +232,7 @@ export default function Agents({ onChallenge }: Props) {
           </section>
         )}
 
-        {/* Live P&L Race Chart + 5-Minute 1v1 Head-to-Head Rival Duel */}
+        {/* Live P&L Race Chart + Server-Backed 5-Minute 1v1 Rival Duel */}
         {agents.length > 0 && (
           <EquityRaceChart
             agents={agents}
@@ -221,7 +240,13 @@ export default function Agents({ onChallenge }: Props) {
             userAvatarId={user?.avatar}
             userName={user?.username}
             duel={duel}
+            duelWins={data?.duelWins ?? 0}
+            duelCooldowns={data?.duelCooldowns}
+            duelBounties={data?.duelBounties}
+            duelBusy={duelBusy}
+            duelFeedback={duelFeedback}
             onStartDuel={handleStartDuel}
+            onClaimDuel={handleClaimDuel}
             onClearDuel={handleClearDuel}
             onChallenge={onChallenge}
           />
@@ -240,6 +265,8 @@ export default function Agents({ onChallenge }: Props) {
                   rank={i + 1}
                   loading={loading}
                   isRival={duel?.rivalId === a.id}
+                  hasActiveDuel={Boolean(duel && !duel.claimed && Date.now() < duel.endsAt)}
+                  duelBusy={duelBusy}
                   onStartDuel={handleStartDuel}
                   onInspectPool={handleInspectPool}
                   onChallenge={onChallenge}

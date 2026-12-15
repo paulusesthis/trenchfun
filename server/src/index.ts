@@ -16,12 +16,18 @@ import {
   type LivePool,
 } from './coingecko.js'
 import {
+  DUEL_BOUNTIES,
+  DUEL_MIN_TRADE_SOL,
+  claimBotDuelReward,
   claimLevelReward,
+  clearBotDuel,
   ensurePortfolioLoaded,
   executePaperTrade,
   flushPortfolioWrite,
   getLevelSnapshotForPortfolio,
   migratePortfolioSession,
+  startBotDuel,
+  type DuelBotId,
 } from './portfolio.js'
 import {
   initAuth,
@@ -516,12 +522,31 @@ async function buildEnrichedPortfolio(sessionId?: string) {
   const inPositionsSol = enrichedPositions.reduce((s, p) => s + p.valueSol, 0)
   const totalEquitySol = Number((portfolio.balanceSol + inPositionsSol).toFixed(4))
   const totalFundedSol = portfolio.totalFundedSol ?? 100
+  const totalPnlSol = Number((totalEquitySol - totalFundedSol).toFixed(3))
   const coachSummary = buildSessionCoachSummary({
     history: portfolio.history.filter((h) => h.side === 'sell'),
     lockedPositions: enrichedPositions.filter((p) => p.locked),
-    totalPnlSol: Number((totalEquitySol - totalFundedSol).toFixed(3)),
+    totalPnlSol,
   })
   const level = getLevelSnapshotForPortfolio(portfolio)
+
+  const snapForDuel = portfolio.activeDuel ? agentsEngine.getSnapshot(sessionId) : null
+  const activeDuel = portfolio.activeDuel
+    ? (() => {
+        const d = portfolio.activeDuel!
+        const rival = snapForDuel?.agents.find((a) => a.id === d.rivalId)
+        const rivalCurrentPnl = rival?.pnlSol ?? d.rivalStartPnl
+        return {
+          ...d,
+          rivalName: DUEL_BOUNTIES[d.rivalId]?.name ?? d.rivalId,
+          userCurrentPnl: totalPnlSol,
+          rivalCurrentPnl,
+          userDelta: Number((totalPnlSol - d.userStartPnl).toFixed(3)),
+          rivalDelta: Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3)),
+          minTradeSol: DUEL_MIN_TRADE_SOL,
+        }
+      })()
+    : null
 
   return {
     balanceSol: portfolio.balanceSol,
@@ -536,6 +561,8 @@ async function buildEnrichedPortfolio(sessionId?: string) {
     fills: portfolio.fills,
     coachSummary,
     level,
+    activeDuel,
+    duelWins: portfolio.duelWins ?? 0,
   }
 }
 
@@ -600,14 +627,133 @@ app.get('/api/agents', async (req, res) => {
       })),
     ].sort((x, y) => y.pnlSol - x.pnlSol)
 
+    const activeDuel = portfolio.activeDuel
+      ? (() => {
+          const d = portfolio.activeDuel!
+          const rival = snap.agents.find((a) => a.id === d.rivalId)
+          const rivalCurrentPnl = rival?.pnlSol ?? d.rivalStartPnl
+          return {
+            ...d,
+            rivalName: DUEL_BOUNTIES[d.rivalId]?.name ?? d.rivalId,
+            userCurrentPnl: userPnlSol,
+            rivalCurrentPnl,
+            userDelta: Number((userPnlSol - d.userStartPnl).toFixed(3)),
+            rivalDelta: Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3)),
+            minTradeSol: DUEL_MIN_TRADE_SOL,
+          }
+        })()
+      : null
+
     res.setHeader('Cache-Control', 'no-store')
     res.json({
       ...snap,
       leaderboard,
       userPnlSol,
+      activeDuel,
+      duelWins: portfolio.duelWins ?? 0,
+      duelCooldowns: portfolio.duelCooldowns ?? {},
+      duelBounties: DUEL_BOUNTIES,
     })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to load live agents' })
+  }
+})
+
+async function computeLiveUserPnl(sessionId: string | undefined, forceRefresh = false): Promise<number> {
+  const portfolio = await ensurePortfolioLoaded(sessionId, forceRefresh)
+  const [sol, arenas] = await Promise.all([
+    withSoftTimeout(getSolPrice(), 1000, { usd: 80, change24h: 0 }),
+    withSoftTimeout(getArenas(), 1000, null),
+  ])
+  const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
+  const inPositionsSol = portfolio.positions.reduce((sum, pos) => {
+    const live = allPools.find((p) => p.poolAddress === pos.poolAddress)
+    if (live && live.reserveUsd < 500) return sum
+    const mark = live?.price ?? pos.entryPrice
+    return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)
+  }, 0)
+  const userEquity = Number((portfolio.balanceSol + inPositionsSol).toFixed(3))
+  const userFunded = portfolio.totalFundedSol ?? 100
+  return Number((userEquity - userFunded).toFixed(3))
+}
+
+app.post('/api/duel/start', tradeRateLimit, async (req, res) => {
+  try {
+    const rivalId = String(req.body?.rivalId || '') as DuelBotId
+    if (!['quant', 'degen', 'whale'].includes(rivalId)) {
+      res.status(400).json({ ok: false, error: 'Choose Quant, Degen, or Whale to duel.' })
+      return
+    }
+    const sessionId = getSessionId(req)
+    const userPnl = await computeLiveUserPnl(sessionId, false)
+    const snap = agentsEngine.getSnapshot(sessionId)
+    const rival = snap.agents.find((a) => a.id === rivalId)
+    const rivalPnl = rival?.pnlSol ?? 0
+    const result = startBotDuel({
+      rivalId,
+      userCurrentPnl: userPnl,
+      rivalCurrentPnl: rivalPnl,
+      sessionId,
+    })
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      duel: {
+        ...result.duel,
+        rivalName: DUEL_BOUNTIES[rivalId].name,
+        userCurrentPnl: userPnl,
+        rivalCurrentPnl: rivalPnl,
+        userDelta: 0,
+        rivalDelta: 0,
+        minTradeSol: DUEL_MIN_TRADE_SOL,
+      },
+      duelWins: result.duelWins,
+      duelCooldowns: result.duelCooldowns,
+    })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to start duel' })
+  }
+})
+
+app.post('/api/duel/claim', tradeRateLimit, async (req, res) => {
+  try {
+    const sessionId = getSessionId(req)
+    const userPnl = await computeLiveUserPnl(sessionId, true)
+    const portfolio = await ensurePortfolioLoaded(sessionId)
+    const rivalId = portfolio.activeDuel?.rivalId
+    const snap = agentsEngine.getSnapshot(sessionId)
+    const rivalPnl = rivalId ? (snap.agents.find((a) => a.id === rivalId)?.pnlSol ?? 0) : 0
+    const result = claimBotDuelReward({
+      userCurrentPnl: userPnl,
+      rivalCurrentPnl: rivalPnl,
+      sessionId,
+    })
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    await flushPortfolioWrite(sessionId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(result)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to claim duel reward' })
+  }
+})
+
+app.post('/api/duel/clear', tradeRateLimit, async (req, res) => {
+  try {
+    const sessionId = getSessionId(req)
+    await ensurePortfolioLoaded(sessionId, true)
+    clearBotDuel(sessionId)
+    await flushPortfolioWrite(sessionId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to clear duel' })
   }
 })
 

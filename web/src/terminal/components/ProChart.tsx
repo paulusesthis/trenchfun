@@ -152,6 +152,31 @@ export const ProChart = React.memo(function ProChart({
     clamped: 'none' | 'top' | 'bottom'
     rightPx: number
   } | null>(null)
+  type SnappedMarker = {
+    id: string
+    time: UTCTimestamp
+    low: number
+    high: number
+    side: 'buy' | 'sell'
+    label: string
+    color?: string
+    badge: string
+    isBot: boolean
+    stackIdx: number
+  }
+  type RenderedMarker = {
+    id: string
+    x: number
+    y: number
+    side: 'buy' | 'sell'
+    label: string
+    color?: string
+    badge: string
+    isBot: boolean
+  }
+  const snappedMarkersRef = useRef<SnappedMarker[]>([])
+  const [markerOverlays, setMarkerOverlays] = useState<RenderedMarker[]>([])
+  const [activeMarkerId, setActiveMarkerId] = useState<string | null>(null)
 
   // Keep latest callbacks/flags in refs for chart event listeners
   const loadMoreRef = useRef(onLoadMoreHistory)
@@ -186,26 +211,10 @@ export const ProChart = React.memo(function ProChart({
   const syncEntryOverlay = () => {
     const chart = chartRef.current
     const series = candleSeriesRef.current
-    const targetPrice = scaledEntryRef.current
-    if (!chart || !series || !targetPrice || targetPrice <= 0) {
+    if (!chart || !series) {
       setEntryOverlay(null)
+      setMarkerOverlays([])
       return
-    }
-    const coord = series.priceToCoordinate(targetPrice)
-    if (coord === null || !Number.isFinite(coord)) {
-      setEntryOverlay(null)
-      return
-    }
-    const minY = 38
-    const maxY = Math.max(minY + 10, heightRef.current - 42)
-    let clamped: 'none' | 'top' | 'bottom' = 'none'
-    let y: number = Number(coord)
-    if (y < minY) {
-      y = minY
-      clamped = 'top'
-    } else if (y > maxY) {
-      y = maxY
-      clamped = 'bottom'
     }
     let axisW = 68
     try {
@@ -214,12 +223,81 @@ export const ProChart = React.memo(function ProChart({
     } catch {
       // Fallback axis width
     }
-    const rightPx = Math.round(axisW) + 8
-    setEntryOverlay((prev) =>
-      prev && Math.abs(prev.y - y) < 0.5 && prev.clamped === clamped && prev.rightPx === rightPx
-        ? prev
-        : { y, clamped, rightPx },
-    )
+
+    // 1. Sync floating entry P&L overlay
+    const targetPrice = scaledEntryRef.current
+    if (!targetPrice || targetPrice <= 0) {
+      setEntryOverlay(null)
+    } else {
+      const coord = series.priceToCoordinate(targetPrice)
+      if (coord === null || !Number.isFinite(coord)) {
+        setEntryOverlay(null)
+      } else {
+        const minY = 38
+        const maxY = Math.max(minY + 10, heightRef.current - 42)
+        let clamped: 'none' | 'top' | 'bottom' = 'none'
+        let y: number = Number(coord)
+        if (y < minY) {
+          y = minY
+          clamped = 'top'
+        } else if (y > maxY) {
+          y = maxY
+          clamped = 'bottom'
+        }
+        const rightPx = Math.round(axisW) + 8
+        setEntryOverlay((prev) =>
+          prev && Math.abs(prev.y - y) < 0.5 && prev.clamped === clamped && prev.rightPx === rightPx
+            ? prev
+            : { y, clamped, rightPx },
+        )
+      }
+    }
+
+    // 2. Sync crisp circular B / S trade badge overlays to exact candle coordinates
+    const snapped = snappedMarkersRef.current
+    if (snapped.length === 0) {
+      setMarkerOverlays((prev) => (prev.length === 0 ? prev : []))
+      return
+    }
+    const containerW = containerRef.current?.clientWidth ?? 0
+    const maxPlotX = Math.max(40, containerW - axisW - 8)
+    const minPlotY = 18
+    const maxPlotY = Math.max(minPlotY + 20, heightRef.current - 30)
+    const nextMarkers: RenderedMarker[] = []
+    for (const m of snapped) {
+      const xRaw = chart.timeScale().timeToCoordinate(m.time)
+      const anchorPrice = m.side === 'buy' ? m.low : m.high
+      const yRaw = series.priceToCoordinate(anchorPrice)
+      if (xRaw === null || yRaw === null || !Number.isFinite(xRaw) || !Number.isFinite(yRaw)) continue
+      const x = Math.round(Number(xRaw))
+      if (x < 10 || x > maxPlotX) continue
+      const offset = (m.side === 'buy' ? 16 : -16) + m.stackIdx * (m.side === 'buy' ? 22 : -22)
+      const y = Math.min(maxPlotY, Math.max(minPlotY, Math.round(Number(yRaw) + offset)))
+      nextMarkers.push({
+        id: m.id,
+        x,
+        y,
+        side: m.side,
+        label: m.label,
+        color: m.color,
+        badge: m.badge,
+        isBot: m.isBot,
+      })
+    }
+    setMarkerOverlays((prev) => {
+      if (
+        prev.length === nextMarkers.length &&
+        prev.every(
+          (p, i) =>
+            p.id === nextMarkers[i].id &&
+            Math.abs(p.x - nextMarkers[i].x) < 1 &&
+            Math.abs(p.y - nextMarkers[i].y) < 1,
+        )
+      ) {
+        return prev
+      }
+      return nextMarkers
+    })
   }
   const syncEntryOverlayRef = useRef(syncEntryOverlay)
   syncEntryOverlayRef.current = syncEntryOverlay
@@ -646,25 +724,29 @@ export const ProChart = React.memo(function ProChart({
     requestAnimationFrame(() => syncEntryOverlayRef.current())
   }, [scaledEntryPrice, Boolean(position), isGain, isLocked, showPnlOverlay, seriesKey])
 
-  // Sync Buy / Sell trade markers pinned onto candle timestamps
+  // Snap Buy / Sell trade markers onto candle timestamps for crisp custom circular B/S badges
   useEffect(() => {
     const plugin = markersPluginRef.current
-    if (!plugin) return
+    if (plugin) plugin.setMarkers([])
     if (markers.length === 0 || scaled.candleData.length === 0) {
-      plugin.setMarkers([])
+      snappedMarkersRef.current = []
+      setMarkerOverlays([])
       return
     }
     const times = scaled.candleData.map((c) => Number(c.time))
+    const byTime = new Map(scaled.candleData.map((c) => [Number(c.time), c]))
     const firstTime = times[0]
     const barStep = times.length >= 2 ? Math.max(1, times[times.length - 1] - times[times.length - 2]) : 300
-    const mapped: SeriesMarker<Time>[] = markers
+    const stackCounts = new Map<string, number>()
+
+    const snapped: SnappedMarker[] = markers
       .map((m) => ({
         ...m,
         sec: m.time > 1e12 ? Math.floor(m.time / 1000) : Math.floor(m.time),
       }))
       .filter((m) => m.sec >= firstTime - barStep)
+      .sort((a, b) => a.sec - b.sec)
       .map((m) => {
-        // Snap marker to the candle open time covering m.sec (largest t <= m.sec), else nearest candle
         let targetTime = times[0]
         if (m.sec >= times[times.length - 1]) {
           targetTime = times[times.length - 1]
@@ -678,18 +760,28 @@ export const ProChart = React.memo(function ProChart({
             }
           }
         }
-        const isBuy = m.side === 'buy'
+        const bar = byTime.get(targetTime) ?? scaled.candleData[scaled.candleData.length - 1]
+        const stackKey = `${targetTime}:${m.side}`
+        const stackIdx = stackCounts.get(stackKey) ?? 0
+        stackCounts.set(stackKey, stackIdx + 1)
+        const isBot = Boolean(m.color)
+        const badge = m.side === 'buy' ? 'B' : 'S'
         return {
+          id: m.id,
           time: targetTime as UTCTimestamp,
-          position: (isBuy ? 'belowBar' : 'aboveBar') as 'belowBar' | 'aboveBar',
-          shape: (isBuy ? 'arrowUp' : 'arrowDown') as 'arrowUp' | 'arrowDown',
-          color: m.color ?? (isBuy ? '#0a9a58' : '#e5383b'),
-          text: m.label,
+          low: bar.low,
+          high: bar.high,
+          side: m.side,
+          label: m.label,
+          color: m.color,
+          badge,
+          isBot,
+          stackIdx,
         }
       })
-      .sort((a, b) => Number(a.time) - Number(b.time))
 
-    plugin.setMarkers(mapped)
+    snappedMarkersRef.current = snapped
+    requestAnimationFrame(() => syncEntryOverlayRef.current())
   }, [markers, scaled.candleData])
 
   const latestCandle = scaled.candleData.length
@@ -791,6 +883,61 @@ export const ProChart = React.memo(function ProChart({
         ref={containerRef}
         className="pro-chart-surface h-full w-full cursor-crosshair touch-none overscroll-contain"
       />
+
+      {/* Modern circular B / S trade badge overlay (Axiom/TradingView Pro style) */}
+      {markerOverlays.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          {markerOverlays.map((m) => {
+            const isBuy = m.side === 'buy'
+            const active = activeMarkerId === m.id
+            const bgStyle = m.color ? { backgroundColor: m.color } : undefined
+            return (
+              <div
+                key={m.id}
+                style={{ left: m.x, top: m.y }}
+                className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
+              >
+                <button
+                  type="button"
+                  style={bgStyle}
+                  onMouseEnter={() => setActiveMarkerId(m.id)}
+                  onMouseLeave={() => setActiveMarkerId((cur) => (cur === m.id ? null : cur))}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setActiveMarkerId((cur) => (cur === m.id ? null : m.id))
+                  }}
+                  aria-label={m.label}
+                  className={`grid place-items-center rounded-full font-sans font-extrabold leading-none ring-2 transition-transform duration-150 hover:scale-115 ${
+                    dark ? 'ring-[#0b0e14]' : 'ring-white'
+                  } ${
+                    m.isBot
+                      ? 'h-[17px] w-[17px] text-[9px] text-white shadow-xs'
+                      : isBuy
+                        ? 'h-[20px] w-[20px] bg-[#0ecb81] text-[10px] text-[#041b11] shadow-[0_2px_8px_rgba(14,203,129,0.45)]'
+                        : 'h-[20px] w-[20px] bg-[#f24957] text-[10px] text-white shadow-[0_2px_8px_rgba(242,73,87,0.45)]'
+                  }`}
+                >
+                  {m.badge}
+                </button>
+
+                {active && (
+                  <div
+                    className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 rounded-md border px-2 py-1 font-mono text-[10.5px] font-semibold whitespace-nowrap shadow-md ${
+                      isBuy ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                    } ${
+                      dark
+                        ? 'border-white/15 bg-[#12161f] text-white'
+                        : 'border-black/10 bg-[#0a0a0a] text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* TradingView-style live floating Position P&L tag pinned to the entry line */}
       {position && entryOverlay && showPnlOverlay && (
