@@ -93,6 +93,14 @@ export const DUEL_BOUNTIES: Record<DuelBotId, { name: string; rewardSol: number;
   quant: { name: 'The Quant', rewardSol: 25, difficulty: 'Hard' },
 }
 
+export type DuelOpenLot = {
+  poolAddress: string
+  symbol: string
+  tokens: number
+  costSol: number
+  entryPrice: number
+}
+
 export type StoredBotDuel = {
   id: string
   rivalId: DuelBotId
@@ -103,6 +111,59 @@ export type StoredBotDuel = {
   qualifyingTrades: number
   rewardSol: number
   claimed: boolean
+  realizedPnlSol?: number
+  openLots?: DuelOpenLot[]
+  finalUserDelta?: number
+  finalRivalDelta?: number
+}
+
+export function resolveDuelDeltas(
+  sessionId: string | undefined,
+  duel: StoredBotDuel,
+  liveUserDelta: number,
+  liveRivalDelta: number,
+): { userDelta: number; rivalDelta: number } {
+  if (Date.now() < duel.endsAt) {
+    return {
+      userDelta: Number(liveUserDelta.toFixed(3)),
+      rivalDelta: Number(liveRivalDelta.toFixed(3)),
+    }
+  }
+  if (typeof duel.finalUserDelta === 'number' && typeof duel.finalRivalDelta === 'number') {
+    return {
+      userDelta: Number(duel.finalUserDelta.toFixed(3)),
+      rivalDelta: Number(duel.finalRivalDelta.toFixed(3)),
+    }
+  }
+  const { sid, state } = ensureSessionState(sessionId)
+  const frozenUser = Number(liveUserDelta.toFixed(3))
+  const frozenRival = Number(liveRivalDelta.toFixed(3))
+  if (state.activeDuel && state.activeDuel.id === duel.id) {
+    state.activeDuel.finalUserDelta = frozenUser
+    state.activeDuel.finalRivalDelta = frozenRival
+    saveState(sid, state)
+  }
+  return { userDelta: frozenUser, rivalDelta: frozenRival }
+}
+
+export function computeDuelUserDelta(
+  duel: StoredBotDuel,
+  getLivePool: (addr: string) => { price: number; reserveUsd: number } | undefined,
+  solUsd: number,
+): number {
+  const realized = duel.realizedPnlSol ?? 0
+  const lots = duel.openLots ?? []
+  const unrealized = lots.reduce((sum, lot) => {
+    if (!Number.isFinite(lot.tokens) || lot.tokens <= 0) return sum
+    const live = getLivePool(lot.poolAddress)
+    if (live && live.reserveUsd < 500) {
+      return sum - lot.costSol
+    }
+    const mark = live?.price ?? lot.entryPrice
+    const markSol = solUsd > 0 ? (lot.tokens * mark) / solUsd : lot.costSol
+    return sum + (markSol - lot.costSol)
+  }, 0)
+  return Number((realized + unrealized).toFixed(3))
 }
 
 type PortfolioState = {
@@ -506,19 +567,18 @@ export function startBotDuel(params: {
       error: `Finish or cancel your active duel vs ${activeName} first.`,
     }
   }
-  const lastClaim = state.duelCooldowns?.[rivalId] ?? 0
-  const onCooldown = lastClaim > 0 && now - lastClaim < DUEL_REWARD_COOLDOWN_MS
-
   const duel: StoredBotDuel = {
     id: `duel-${rivalId}-${now}`,
     rivalId,
     startedAt: now,
     endsAt: now + DUEL_DURATION_MS,
-    userStartPnl: Number(userCurrentPnl.toFixed(4)),
+    userStartPnl: 0,
     rivalStartPnl: Number(rivalCurrentPnl.toFixed(4)),
     qualifyingTrades: 0,
-    rewardSol: onCooldown ? 0 : meta.rewardSol,
+    rewardSol: meta.rewardSol,
     claimed: false,
+    realizedPnlSol: 0,
+    openLots: [],
   }
   state.activeDuel = duel
   saveState(sid, state)
@@ -538,11 +598,11 @@ export function clearBotDuel(sessionId?: string) {
 }
 
 export function claimBotDuelReward(params: {
-  userCurrentPnl: number
+  userDuelDelta: number
   rivalCurrentPnl: number
   sessionId?: string
 }) {
-  const { userCurrentPnl, rivalCurrentPnl, sessionId } = params
+  const { userDuelDelta, rivalCurrentPnl, sessionId } = params
   const { sid, state } = ensureSessionState(sessionId)
   const duel = state.activeDuel
   if (!duel) {
@@ -562,8 +622,12 @@ export function claimBotDuelReward(params: {
       error: `Place at least 1 trade (>= ${DUEL_MIN_TRADE_SOL} SOL) during the duel to qualify.`,
     }
   }
-  const userDelta = Number((userCurrentPnl - duel.userStartPnl).toFixed(4))
-  const rivalDelta = Number((rivalCurrentPnl - duel.rivalStartPnl).toFixed(4))
+  const userDelta = Number(
+    (typeof duel.finalUserDelta === 'number' ? duel.finalUserDelta : userDuelDelta).toFixed(4),
+  )
+  const rivalDelta = Number(
+    (typeof duel.finalRivalDelta === 'number' ? duel.finalRivalDelta : rivalCurrentPnl - duel.rivalStartPnl).toFixed(4),
+  )
   if (userDelta <= rivalDelta) {
     return {
       ok: false as const,
@@ -573,9 +637,7 @@ export function claimBotDuelReward(params: {
   }
 
   const meta = DUEL_BOUNTIES[duel.rivalId]
-  const lastClaim = state.duelCooldowns?.[duel.rivalId] ?? 0
-  const onCooldown = lastClaim > 0 && now - lastClaim < DUEL_REWARD_COOLDOWN_MS
-  const payout = onCooldown ? 0 : duel.rewardSol
+  const payout = duel.rewardSol > 0 ? duel.rewardSol : meta.rewardSol
 
   duel.claimed = true
   state.duelWins = (state.duelWins ?? 0) + 1
@@ -758,10 +820,31 @@ export function executePaperTrade(params: {
     if (
       state.activeDuel &&
       !state.activeDuel.claimed &&
-      Date.now() <= state.activeDuel.endsAt &&
-      amountSol >= DUEL_MIN_TRADE_SOL
+      Date.now() <= state.activeDuel.endsAt
     ) {
-      state.activeDuel.qualifyingTrades += 1
+      const lots = state.activeDuel.openLots ?? (state.activeDuel.openLots = [])
+      const existingLot = lots.find((l) => l.poolAddress === pool.poolAddress)
+      if (existingLot) {
+        const nextTokens = existingLot.tokens + tokensBought
+        const nextCost = existingLot.costSol + amountSol
+        existingLot.entryPrice =
+          nextTokens > 0
+            ? (existingLot.entryPrice * existingLot.tokens + execPrice * tokensBought) / nextTokens
+            : execPrice
+        existingLot.tokens = nextTokens
+        existingLot.costSol = Number(nextCost.toFixed(4))
+      } else {
+        lots.push({
+          poolAddress: pool.poolAddress,
+          symbol: pool.symbol,
+          tokens: tokensBought,
+          costSol: Number(amountSol.toFixed(4)),
+          entryPrice: execPrice,
+        })
+      }
+      if (amountSol >= DUEL_MIN_TRADE_SOL) {
+        state.activeDuel.qualifyingTrades += 1
+      }
     }
 
     saveState(sid, state)
@@ -882,10 +965,29 @@ export function executePaperTrade(params: {
   if (
     state.activeDuel &&
     !state.activeDuel.claimed &&
-    Date.now() <= state.activeDuel.endsAt &&
-    costSold >= DUEL_MIN_TRADE_SOL
+    Date.now() <= state.activeDuel.endsAt
   ) {
-    state.activeDuel.qualifyingTrades += 1
+    const lots = state.activeDuel.openLots ?? []
+    const lotIdx = lots.findIndex((l) => l.poolAddress === pool.poolAddress && l.tokens > 0)
+    if (lotIdx >= 0 && tokensToSell > 0) {
+      const lot = lots[lotIdx]
+      const matchedTokens = Math.min(lot.tokens, tokensToSell)
+      const lotFrac = matchedTokens / lot.tokens
+      const sellFrac = matchedTokens / tokensToSell
+      const matchedCostSol = lot.costSol * lotFrac
+      const matchedSolOut = solOut * sellFrac
+      state.activeDuel.realizedPnlSol = Number(
+        ((state.activeDuel.realizedPnlSol ?? 0) + (matchedSolOut - matchedCostSol)).toFixed(4),
+      )
+      lot.tokens -= matchedTokens
+      lot.costSol = Number(Math.max(0, lot.costSol - matchedCostSol).toFixed(4))
+      if (lot.tokens <= 1e-9 || lot.costSol <= 0.0001) {
+        lots.splice(lotIdx, 1)
+      }
+      if (matchedCostSol >= DUEL_MIN_TRADE_SOL) {
+        state.activeDuel.qualifyingTrades += 1
+      }
+    }
   }
 
   saveState(sid, state)
@@ -908,4 +1010,228 @@ function fmtQty(n: number) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
   if (n >= 1_000) return Math.round(n).toLocaleString('en-US')
   return n.toFixed(n >= 1 ? 2 : 4)
+}
+
+export type AdminPortfolioEntry = {
+  state: PortfolioState
+  updatedAt: string | null
+}
+
+/** Loads all user_* portfolios from Neon Postgres (or local disk in dev) for the Admin Console. */
+export async function listAllPortfoliosForAdmin(): Promise<Map<string, AdminPortfolioEntry>> {
+  const map = new Map<string, AdminPortfolioEntry>()
+
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (ready && pool) {
+      try {
+        const res = await pool.query<{
+          session_id: string
+          state: Partial<PortfolioState>
+          updated_at: Date | string | null
+        }>(`SELECT session_id, state, updated_at FROM portfolios WHERE session_id LIKE 'user_%'`)
+        for (const row of res.rows) {
+          const hydrated = hydrateState(row.state ?? {})
+          const updatedAt =
+            row.updated_at instanceof Date
+              ? row.updated_at.toISOString()
+              : row.updated_at
+                ? String(row.updated_at)
+                : null
+          map.set(row.session_id, { state: hydrated, updatedAt })
+        }
+      } catch (err) {
+        console.error('[Portfolio] Admin list Postgres error:', err instanceof Error ? err.message : err)
+      }
+    }
+    return map
+  }
+
+  try {
+    if (fs.existsSync(SESSIONS_DIR)) {
+      for (const file of fs.readdirSync(SESSIONS_DIR)) {
+        if (!file.startsWith('user_') || !file.endsWith('.json')) continue
+        const sid = file.slice(0, -5)
+        const fullPath = path.join(SESSIONS_DIR, file)
+        const stat = fs.statSync(fullPath)
+        const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as Partial<PortfolioState>
+        map.set(sid, { state: hydrateState(parsed), updatedAt: stat.mtime.toISOString() })
+      }
+    }
+  } catch {
+    // Ignore local read issues
+  }
+
+  for (const [sid, state] of sessionStates.entries()) {
+    if (isUserAccountSession(sid) && !map.has(sid)) {
+      map.set(sid, { state, updatedAt: null })
+    }
+  }
+  return map
+}
+
+/** Admin action: gifts or deducts Paper SOL on a user's account without distorting trading P&L. */
+export async function adminAdjustUserBalance(params: {
+  sessionId: string
+  deltaSol: number
+  reason?: string
+}): Promise<{ ok: true; balanceSol: number; totalFundedSol: number } | { ok: false; status: number; error: string }> {
+  const { sessionId, deltaSol, reason } = params
+  if (!Number.isFinite(deltaSol) || deltaSol === 0) {
+    return { ok: false, status: 400, error: 'Enter a non-zero SOL amount (positive to credit, negative to deduct).' }
+  }
+  if (Math.abs(deltaSol) > 100_000) {
+    return { ok: false, status: 400, error: 'Single adjustment cannot exceed 100,000 SOL.' }
+  }
+
+  const sid = normalizeSessionId(sessionId)
+  const state = await ensurePortfolioLoaded(sid, true)
+  const prevBalance = state.balanceSol
+  const nextBalance = Math.max(0, Number((prevBalance + deltaSol).toFixed(4)))
+  const appliedDelta = Number((nextBalance - prevBalance).toFixed(4))
+
+  state.balanceSol = nextBalance
+  state.totalFundedSol = Math.max(
+    STARTING_FUNDED_SOL,
+    Number(((state.totalFundedSol ?? STARTING_FUNDED_SOL) + appliedDelta).toFixed(4)),
+  )
+
+  if (appliedDelta > 0) {
+    const cleanReason = (reason || '').trim().slice(0, 48) || 'Admin Grant'
+    state.levelClaims = [
+      {
+        id: `admin-grant-${Date.now()}`,
+        level: 0,
+        title: cleanReason,
+        rewardSol: appliedDelta,
+        claimedAt: new Date().toISOString(),
+      },
+      ...(state.levelClaims ?? []),
+    ]
+  }
+
+  saveState(sid, state)
+  await flushPortfolioWrite(sid)
+  return { ok: true, balanceSol: state.balanceSol, totalFundedSol: state.totalFundedSol }
+}
+
+/** Admin action: distributes (or deducts) Paper SOL across many user accounts in bounded batches. */
+export async function adminBulkAdjustBalance(params: {
+  sessionIds: string[]
+  deltaSol: number
+  reason?: string
+}): Promise<
+  | { ok: true; updatedCount: number; failedCount: number; deltaSol: number; totalSolDistributed: number }
+  | { ok: false; status: number; error: string }
+> {
+  const { sessionIds, deltaSol, reason } = params
+  if (!Number.isFinite(deltaSol) || deltaSol === 0) {
+    return { ok: false, status: 400, error: 'Enter a non-zero SOL amount.' }
+  }
+  if (Math.abs(deltaSol) > 100_000) {
+    return { ok: false, status: 400, error: 'Per-user adjustment cannot exceed 100,000 SOL.' }
+  }
+  if (sessionIds.length === 0) {
+    return { ok: false, status: 400, error: 'No matching users selected for this airdrop.' }
+  }
+
+  let updatedCount = 0
+  let failedCount = 0
+  const CONCURRENCY = 6
+
+  for (let i = 0; i < sessionIds.length; i += CONCURRENCY) {
+    const batch = sessionIds.slice(i, i + CONCURRENCY)
+    const results = await Promise.all(
+      batch.map(async (sid) => {
+        try {
+          const r = await adminAdjustUserBalance({ sessionId: sid, deltaSol, reason })
+          return r.ok
+        } catch {
+          return false
+        }
+      }),
+    )
+    for (const ok of results) {
+      if (ok) updatedCount += 1
+      else failedCount += 1
+    }
+  }
+
+  return {
+    ok: true,
+    updatedCount,
+    failedCount,
+    deltaSol,
+    totalSolDistributed: Number((updatedCount * deltaSol).toFixed(2)),
+  }
+}
+
+/** Admin action: resets a user's portfolio cleanly back to 100 Paper SOL. */
+export async function adminResetUserPortfolio(sessionId: string): Promise<PortfolioState> {
+  const sid = normalizeSessionId(sessionId)
+  await ensurePortfolioLoaded(sid, true)
+  const fresh = structuredClone(DEFAULT_STATE)
+  cacheSessionState(sid, fresh)
+  saveState(sid, fresh)
+  await flushPortfolioWrite(sid)
+  return fresh
+}
+
+/** Admin action: resets all specified user portfolios back to 100 Paper SOL for a fresh season. */
+export async function adminResetAllPortfolios(sessionIds: string[]): Promise<{
+  resetCount: number
+  failedCount: number
+}> {
+  let resetCount = 0
+  let failedCount = 0
+  const CONCURRENCY = 6
+  for (let i = 0; i < sessionIds.length; i += CONCURRENCY) {
+    const batch = sessionIds.slice(i, i + CONCURRENCY)
+    const results = await Promise.all(
+      batch.map(async (sid) => {
+        try {
+          await adminResetUserPortfolio(sid)
+          return true
+        } catch {
+          return false
+        }
+      }),
+    )
+    for (const ok of results) {
+      if (ok) resetCount += 1
+      else failedCount += 1
+    }
+  }
+  return { resetCount, failedCount }
+}
+
+/** Admin action: clears any stuck or active Bot Duel on a user's account. */
+export async function adminClearUserDuel(sessionId: string): Promise<void> {
+  const sid = normalizeSessionId(sessionId)
+  const state = await ensurePortfolioLoaded(sid, true)
+  state.activeDuel = null
+  saveState(sid, state)
+  await flushPortfolioWrite(sid)
+}
+
+/** Admin action: deletes a user's persisted portfolio when deleting their account. */
+export async function adminDeleteUserPortfolio(sessionId: string): Promise<void> {
+  const sid = normalizeSessionId(sessionId)
+  sessionStates.delete(sid)
+  dbLoadedAt.delete(sid)
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (ready && pool) {
+      await pool.query('DELETE FROM portfolios WHERE session_id = $1', [sid]).catch(() => {})
+    }
+    return
+  }
+  const filePath = stateFileFor(sid)
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+  } catch {
+    // Ignore file delete errors
+  }
 }

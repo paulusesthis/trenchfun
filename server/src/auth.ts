@@ -57,11 +57,41 @@ function normalizeRecoveryInput(raw: unknown): string {
   return cleaned.startsWith('TF') && cleaned.length === 14 ? cleaned.slice(2) : cleaned
 }
 
+const DEFAULT_ADMIN_USERNAMES = ['tunmitests', 'paulusesthis', 'ddking']
+
+function buildAdminSet(): Set<string> {
+  const set = new Set<string>(DEFAULT_ADMIN_USERNAMES.map((u) => u.toLowerCase()))
+  const fromEnv = (process.env.ADMIN_USERNAMES || '').trim()
+  if (fromEnv) {
+    for (const part of fromEnv.split(',')) {
+      const clean = part.trim().toLowerCase().replace(/^@/, '')
+      if (clean) set.add(clean)
+    }
+  }
+  return set
+}
+
+export function isAdminUsername(username?: string | null): boolean {
+  if (!username) return false
+  const clean = username.trim().toLowerCase().replace(/^@/, '')
+  return buildAdminSet().has(clean)
+}
+
 export type PublicUser = {
   id: string
   username: string
   avatar: string
   createdAt: string
+  isAdmin?: boolean
+}
+
+export type AdminUserRecord = {
+  id: string
+  username: string
+  avatar: string
+  createdAt: string
+  banned: boolean
+  isAdmin: boolean
 }
 
 type StoredUser = {
@@ -74,6 +104,7 @@ type StoredUser = {
   recoverySalt: string | null
   recoveryHash: string | null
   tokenVersion: number
+  banned: boolean
   createdAt: string
 }
 
@@ -87,6 +118,7 @@ type DbUserRow = {
   recovery_salt: string | null
   recovery_hash: string | null
   token_version: number | null
+  banned?: boolean | null
   created_at: Date | string
 }
 
@@ -154,6 +186,7 @@ function rowToStoredUser(row: DbUserRow): StoredUser {
     recoverySalt: row.recovery_salt ?? null,
     recoveryHash: row.recovery_hash ?? null,
     tokenVersion: typeof row.token_version === 'number' && row.token_version >= 1 ? row.token_version : 1,
+    banned: row.banned === true,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
   }
 }
@@ -176,6 +209,7 @@ function loadUsersFromDisk() {
           recoverySalt: typeof u.recoverySalt === 'string' ? u.recoverySalt : null,
           recoveryHash: typeof u.recoveryHash === 'string' ? u.recoveryHash : null,
           tokenVersion: typeof u.tokenVersion === 'number' && u.tokenVersion >= 1 ? u.tokenVersion : 1,
+          banned: u.banned === true,
           createdAt: typeof u.createdAt === 'string' ? u.createdAt : '',
         })
       }
@@ -210,7 +244,7 @@ export async function initAuth(): Promise<void> {
 
   try {
     const res = await pool.query<DbUserRow>(
-      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, created_at FROM users',
+      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at FROM users',
     )
     for (const row of res.rows) {
       cacheUser(rowToStoredUser(row))
@@ -227,6 +261,7 @@ function toPublicUser(u: StoredUser): PublicUser {
     username: u.username,
     avatar: normalizeAvatar(u.avatar),
     createdAt: u.createdAt,
+    isAdmin: isAdminUsername(u.username),
   }
 }
 
@@ -301,11 +336,17 @@ export function verifyAuthToken(token?: string | null): PublicUser | null {
   if (!payload) return null
   const cached = usersById.get(payload.sub)
   if (cached) {
-    if (payload.v !== cached.tokenVersion) return null
+    if (cached.banned || payload.v !== cached.tokenVersion) return null
     return toPublicUser(cached)
   }
   if (isDbConfigured()) {
-    return { id: payload.sub, username: payload.u, avatar: DEFAULT_AVATAR, createdAt: '' }
+    return {
+      id: payload.sub,
+      username: payload.u,
+      avatar: DEFAULT_AVATAR,
+      createdAt: '',
+      isAdmin: isAdminUsername(payload.u),
+    }
   }
   return null
 }
@@ -325,7 +366,7 @@ export async function verifyAuthTokenStrict(token?: string | null): Promise<Stri
   if (!payload) return { status: 'unauthorized' }
   const cached = usersById.get(payload.sub)
   if (cached) {
-    if (payload.v !== cached.tokenVersion) return { status: 'unauthorized' }
+    if (cached.banned || payload.v !== cached.tokenVersion) return { status: 'unauthorized' }
     return { status: 'ok', user: toPublicUser(cached) }
   }
 
@@ -336,14 +377,14 @@ export async function verifyAuthTokenStrict(token?: string | null): Promise<Stri
 
   try {
     const res = await pool.query<DbUserRow>(
-      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, created_at FROM users WHERE id = $1 LIMIT 1',
+      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at FROM users WHERE id = $1 LIMIT 1',
       [payload.sub],
     )
     const row = res.rows[0]
     if (!row) return { status: 'unauthorized' }
     const hydrated = rowToStoredUser(row)
     cacheUser(hydrated)
-    if (payload.v !== hydrated.tokenVersion) return { status: 'unauthorized' }
+    if (hydrated.banned || payload.v !== hydrated.tokenVersion) return { status: 'unauthorized' }
     return { status: 'ok', user: toPublicUser(hydrated) }
   } catch (err) {
     console.error('[Auth] Strict verify Postgres error:', err instanceof Error ? err.message : err)
@@ -366,7 +407,7 @@ async function findStoredUserByLower(lower: string): Promise<{ user: StoredUser 
 
   try {
     const res = await pool.query<DbUserRow>(
-      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, created_at FROM users WHERE username_lower = $1 LIMIT 1',
+      'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at FROM users WHERE username_lower = $1 LIMIT 1',
       [lower],
     )
     const row = res.rows[0]
@@ -429,6 +470,7 @@ export async function signupUser(rawUsername: unknown, rawPassword: unknown, raw
     recoverySalt,
     recoveryHash,
     tokenVersion: 1,
+    banned: false,
     createdAt: new Date().toISOString(),
   }
 
@@ -539,6 +581,13 @@ export async function loginUser(rawUsername: unknown, rawPassword: unknown): Pro
       error: 'Invalid username or password.',
     }
   }
+  if (user.banned) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'This account has been suspended.',
+    }
+  }
 
   return {
     ok: true,
@@ -604,6 +653,13 @@ export async function resetPasswordWithRecoveryCode(
       ok: false,
       status: 401,
       error: 'Invalid username or recovery code.',
+    }
+  }
+  if (user.banned) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'This account has been suspended.',
     }
   }
 
@@ -751,4 +807,226 @@ export async function updateUserAvatar(userId: string, rawAvatar: unknown): Prom
   cacheUser(cached)
   persistUsersToDisk()
   return { ok: true, user: toPublicUser(cached) }
+}
+
+/** Returns all registered user accounts (refreshing from Postgres when configured) for the Admin Console. */
+export async function listAllUsersForAdmin(): Promise<AdminUserRecord[]> {
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (ready && pool) {
+      const res = await pool.query<DbUserRow>(
+        'SELECT id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at FROM users ORDER BY created_at DESC',
+      )
+      const freshIds = new Set<string>()
+      for (const row of res.rows) {
+        const stored = rowToStoredUser(row)
+        freshIds.add(stored.id)
+        cacheUser(stored)
+      }
+      for (const [id, existing] of Array.from(usersById.entries())) {
+        if (!freshIds.has(id)) {
+          usersById.delete(id)
+          usersByLower.delete(existing.usernameLower)
+        }
+      }
+    }
+  }
+
+  return Array.from(usersById.values())
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+    .map((u) => ({
+      id: u.id,
+      username: u.username,
+      avatar: normalizeAvatar(u.avatar),
+      createdAt: u.createdAt,
+      banned: u.banned === true,
+      isAdmin: isAdminUsername(u.username),
+    }))
+}
+
+/** Suspends or unsuspends an account and revokes active tokens immediately. */
+export async function setUserBannedByAdmin(
+  targetUserId: string,
+  banned: boolean,
+): Promise<{ ok: true; user: AdminUserRecord } | { ok: false; status: number; error: string }> {
+  const target = usersById.get(targetUserId)
+  if (target && isAdminUsername(target.username)) {
+    return { ok: false, status: 400, error: 'Admin accounts cannot be suspended.' }
+  }
+
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (!ready || !pool) return { ok: false, status: 503, error: 'Database is temporarily unavailable.' }
+    try {
+      const check = await pool.query<{ username: string }>('SELECT username FROM users WHERE id = $1 LIMIT 1', [
+        targetUserId,
+      ])
+      if (!check.rows[0]) return { ok: false, status: 404, error: 'User not found.' }
+      if (isAdminUsername(check.rows[0].username)) {
+        return { ok: false, status: 400, error: 'Admin accounts cannot be suspended.' }
+      }
+      const res = await pool.query<DbUserRow>(
+        `UPDATE users
+         SET banned = $1,
+             token_version = COALESCE(token_version, 1) + 1
+         WHERE id = $2
+         RETURNING id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at`,
+        [banned, targetUserId],
+      )
+      const row = res.rows[0]
+      if (!row) return { ok: false, status: 404, error: 'User not found.' }
+      const updated = rowToStoredUser(row)
+      cacheUser(updated)
+      return {
+        ok: true,
+        user: {
+          id: updated.id,
+          username: updated.username,
+          avatar: updated.avatar,
+          createdAt: updated.createdAt,
+          banned: updated.banned,
+          isAdmin: isAdminUsername(updated.username),
+        },
+      }
+    } catch (err) {
+      console.error('[Auth] Admin ban Postgres error:', err instanceof Error ? err.message : err)
+      return { ok: false, status: 500, error: 'Could not update account status.' }
+    }
+  }
+
+  if (!target) return { ok: false, status: 404, error: 'User not found.' }
+  target.banned = banned
+  target.tokenVersion += 1
+  cacheUser(target)
+  persistUsersToDisk()
+  return {
+    ok: true,
+    user: {
+      id: target.id,
+      username: target.username,
+      avatar: target.avatar,
+      createdAt: target.createdAt,
+      banned: target.banned,
+      isAdmin: isAdminUsername(target.username),
+    },
+  }
+}
+
+/** Permanently deletes a non-admin user account. */
+export async function deleteUserByAdmin(
+  targetUserId: string,
+): Promise<{ ok: true; username: string } | { ok: false; status: number; error: string }> {
+  const cached = usersById.get(targetUserId)
+  if (cached && isAdminUsername(cached.username)) {
+    return { ok: false, status: 400, error: 'Admin accounts cannot be deleted.' }
+  }
+
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (!ready || !pool) return { ok: false, status: 503, error: 'Database is temporarily unavailable.' }
+    try {
+      const check = await pool.query<{ username: string; username_lower: string }>(
+        'SELECT username, username_lower FROM users WHERE id = $1 LIMIT 1',
+        [targetUserId],
+      )
+      const row = check.rows[0]
+      if (!row) return { ok: false, status: 404, error: 'User not found.' }
+      if (isAdminUsername(row.username)) {
+        return { ok: false, status: 400, error: 'Admin accounts cannot be deleted.' }
+      }
+      await pool.query('DELETE FROM users WHERE id = $1', [targetUserId])
+      usersById.delete(targetUserId)
+      usersByLower.delete(row.username_lower)
+      return { ok: true, username: row.username }
+    } catch (err) {
+      console.error('[Auth] Admin delete Postgres error:', err instanceof Error ? err.message : err)
+      return { ok: false, status: 500, error: 'Could not delete user account.' }
+    }
+  }
+
+  if (!cached) return { ok: false, status: 404, error: 'User not found.' }
+  usersById.delete(targetUserId)
+  usersByLower.delete(cached.usernameLower)
+  persistUsersToDisk()
+  return { ok: true, username: cached.username }
+}
+
+/**
+ * Admin support recovery: generates a fresh recovery code for a locked-out user,
+ * and optionally sets a new password while invalidating previous login sessions.
+ */
+export async function adminResetUserAccess(
+  targetUserId: string,
+  rawNewPassword?: unknown,
+): Promise<
+  | { ok: true; username: string; recoveryCode: string; passwordUpdated: boolean }
+  | { ok: false; status: number; error: string }
+> {
+  const newPassword = typeof rawNewPassword === 'string' ? rawNewPassword : ''
+  if (newPassword.length > 0 && newPassword.length < 6) {
+    return { ok: false, status: 400, error: 'New password must be at least 6 characters (or leave blank).' }
+  }
+  if (newPassword.length > 128) {
+    return { ok: false, status: 400, error: 'New password must be 128 characters or fewer.' }
+  }
+
+  const recoveryCode = generateRecoveryCode()
+  const recoverySalt = crypto.randomBytes(16).toString('hex')
+  const recoveryHash = await hashSecret(normalizeRecoveryInput(recoveryCode), recoverySalt)
+  const passwordUpdated = newPassword.length >= 6
+  const nextSalt = passwordUpdated ? crypto.randomBytes(16).toString('hex') : null
+  const nextPasswordHash = passwordUpdated && nextSalt ? await hashSecret(newPassword, nextSalt) : null
+
+  if (isDbConfigured()) {
+    const ready = await initDb()
+    const pool = getDbPool()
+    if (!ready || !pool) return { ok: false, status: 503, error: 'Database is temporarily unavailable.' }
+    try {
+      const res =
+        passwordUpdated && nextSalt && nextPasswordHash
+          ? await pool.query<DbUserRow>(
+              `UPDATE users
+               SET salt = $1,
+                   password_hash = $2,
+                   recovery_salt = $3,
+                   recovery_hash = $4,
+                   token_version = COALESCE(token_version, 1) + 1
+               WHERE id = $5
+               RETURNING id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at`,
+              [nextSalt, nextPasswordHash, recoverySalt, recoveryHash, targetUserId],
+            )
+          : await pool.query<DbUserRow>(
+              `UPDATE users
+               SET recovery_salt = $1,
+                   recovery_hash = $2
+               WHERE id = $3
+               RETURNING id, username, username_lower, salt, password_hash, avatar, recovery_salt, recovery_hash, token_version, banned, created_at`,
+              [recoverySalt, recoveryHash, targetUserId],
+            )
+      const row = res.rows[0]
+      if (!row) return { ok: false, status: 404, error: 'User not found.' }
+      const updated = rowToStoredUser(row)
+      cacheUser(updated)
+      return { ok: true, username: updated.username, recoveryCode, passwordUpdated }
+    } catch (err) {
+      console.error('[Auth] Admin reset access Postgres error:', err instanceof Error ? err.message : err)
+      return { ok: false, status: 500, error: 'Could not reset user credentials.' }
+    }
+  }
+
+  const cached = usersById.get(targetUserId)
+  if (!cached) return { ok: false, status: 404, error: 'User not found.' }
+  cached.recoverySalt = recoverySalt
+  cached.recoveryHash = recoveryHash
+  if (passwordUpdated && nextSalt && nextPasswordHash) {
+    cached.salt = nextSalt
+    cached.passwordHash = nextPasswordHash
+    cached.tokenVersion += 1
+  }
+  cacheUser(cached)
+  persistUsersToDisk()
+  return { ok: true, username: cached.username, recoveryCode, passwordUpdated }
 }
