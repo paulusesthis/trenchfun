@@ -52,6 +52,16 @@ export type AgentReasoningEntry = {
   ruleTag?: string
 }
 
+export type AgentTopTrade = {
+  poolAddress: string
+  symbol: string
+  imageUrl?: string | null
+  pnlSol: number
+  pnlPct: number
+  sizeSol: number
+  closedAt: number
+}
+
 export type LiveAgentSnapshot = {
   id: AgentId
   name: string
@@ -67,6 +77,7 @@ export type LiveAgentSnapshot = {
   trades: number
   avgImpactPct: number
   positions: AgentPosition[]
+  topTrades: AgentTopTrade[]
   curve: number[]
 }
 
@@ -83,6 +94,7 @@ type InternalAgent = {
   impactSum: number
   impactCount: number
   positions: AgentPosition[]
+  topTrades: AgentTopTrade[]
   curve: number[]
   cooldownUntil: Map<string, number>
 }
@@ -221,6 +233,7 @@ export class AutonomousAgentsEngine {
         impactSum: 0,
         impactCount: 0,
         positions: [],
+        topTrades: [],
         curve: [0, 0, 0],
         cooldownUntil: new Map(),
       },
@@ -237,6 +250,7 @@ export class AutonomousAgentsEngine {
         impactSum: 0,
         impactCount: 0,
         positions: [],
+        topTrades: [],
         curve: [0, 0, 0],
         cooldownUntil: new Map(),
       },
@@ -253,6 +267,7 @@ export class AutonomousAgentsEngine {
         impactSum: 0,
         impactCount: 0,
         positions: [],
+        topTrades: [],
         curve: [0, 0, 0],
         cooldownUntil: new Map(),
       },
@@ -369,6 +384,7 @@ export class AutonomousAgentsEngine {
           pnlPct: Number(p.pnlPct.toFixed(1)),
           peakPct: Number(p.peakPct.toFixed(1)),
         })),
+        topTrades: a.topTrades.slice(0, 10),
         curve: a.curve.slice(-28),
       }
     })
@@ -795,6 +811,19 @@ export class AutonomousAgentsEngine {
     a.balanceSol = Number((a.balanceSol + solOut).toFixed(4))
     a.closedTrades += 1
     if (pnlSol >= 0) a.wins += 1
+    if (pnlSol > 0 && (pnlPct >= 5 || pnlSol >= 0.25)) {
+      a.topTrades.push({
+        poolAddress: pos.poolAddress,
+        symbol: pos.symbol,
+        imageUrl: live?.imageUrl ?? null,
+        pnlSol: Number(pnlSol.toFixed(3)),
+        pnlPct: Number(pnlPct.toFixed(1)),
+        sizeSol: Number(pos.sizeSol.toFixed(2)),
+        closedAt: now,
+      })
+      a.topTrades.sort((x, y) => y.pnlSol - x.pnlSol)
+      a.topTrades = a.topTrades.slice(0, 10)
+    }
     a.positions.splice(idx, 1)
     a.cooldownUntil.set(pos.poolAddress, now + 90_000)
     a.status = a.positions.length > 0 ? 'In position' : 'Scanning'

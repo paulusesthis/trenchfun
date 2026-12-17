@@ -401,4 +401,19 @@ export class CoinGeckoWsHub {
       ws.send(raw)
     }
   }
+
+  public getStats() {
+    let activeWatchers = 0
+    for (const [ws, watch] of this.clients.entries()) {
+      if (ws.readyState === WebSocket.OPEN && watch) activeWatchers += 1
+    }
+    return {
+      connectedClients: this.clients.size,
+      activeWatchers,
+      upstreamConnected: this.upstreamReady,
+      subscribedPools: this.poolCounts.size,
+      confirmedChannels: this.confirmedChannels.size,
+      latestSolPrice: this.latestSolPrice,
+    }
+  }
 }

@@ -18,22 +18,36 @@ import {
 import {
   DUEL_BOUNTIES,
   DUEL_MIN_TRADE_SOL,
+  adminAdjustUserBalance,
+  adminBulkAdjustBalance,
+  adminClearUserDuel,
+  adminDeleteUserPortfolio,
+  adminResetAllPortfolios,
+  adminResetUserPortfolio,
   claimBotDuelReward,
   claimLevelReward,
   clearBotDuel,
+  computeDuelUserDelta,
   ensurePortfolioLoaded,
   executePaperTrade,
   flushPortfolioWrite,
   getLevelSnapshotForPortfolio,
+  listAllPortfoliosForAdmin,
   migratePortfolioSession,
+  resolveDuelDeltas,
   startBotDuel,
   type DuelBotId,
 } from './portfolio.js'
 import {
+  adminResetUserAccess,
+  deleteUserByAdmin,
   initAuth,
+  isAdminUsername,
+  listAllUsersForAdmin,
   loginUser,
   regenerateRecoveryCode,
   resetPasswordWithRecoveryCode,
+  setUserBannedByAdmin,
   signupUser,
   updateUserAvatar,
   userSessionId,
@@ -55,6 +69,16 @@ import {
   type CoachChatInput,
 } from './nvidiaCoach.js'
 import { CoinGeckoWsHub } from './wsHub.js'
+import {
+  getPlatformConfig,
+  getPlatformConfigSync,
+  initPlatformConfig,
+  listAdminAuditLogs,
+  recordAdminAudit,
+  setAnnouncement,
+  setMaintenanceMode,
+  type AnnouncementTone,
+} from './platformConfig.js'
 
 const app = express()
 const httpServer = http.createServer(app)
@@ -65,6 +89,7 @@ const wsHub = new CoinGeckoWsHub(httpServer, 0, (poolAddress, trade) => {
 })
 agentsEngine.start()
 void initAuth()
+void initPlatformConfig()
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
@@ -536,13 +561,20 @@ async function buildEnrichedPortfolio(sessionId?: string) {
         const d = portfolio.activeDuel!
         const rival = snapForDuel?.agents.find((a) => a.id === d.rivalId)
         const rivalCurrentPnl = rival?.pnlSol ?? d.rivalStartPnl
+        const liveUserDelta = computeDuelUserDelta(
+          d,
+          (addr) => allPools.find((p) => p.poolAddress === addr) ?? customPoolMap.get(addr),
+          sol.usd,
+        )
+        const liveRivalDelta = Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3))
+        const { userDelta, rivalDelta } = resolveDuelDeltas(sessionId, d, liveUserDelta, liveRivalDelta)
         return {
           ...d,
           rivalName: DUEL_BOUNTIES[d.rivalId]?.name ?? d.rivalId,
-          userCurrentPnl: totalPnlSol,
+          userCurrentPnl: userDelta,
           rivalCurrentPnl,
-          userDelta: Number((totalPnlSol - d.userStartPnl).toFixed(3)),
-          rivalDelta: Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3)),
+          userDelta,
+          rivalDelta,
           minTradeSol: DUEL_MIN_TRADE_SOL,
         }
       })()
@@ -627,18 +659,40 @@ app.get('/api/agents', async (req, res) => {
       })),
     ].sort((x, y) => y.pnlSol - x.pnlSol)
 
+    const duelLotAddrs = (portfolio.activeDuel?.openLots ?? [])
+      .map((l) => l.poolAddress)
+      .filter((addr) => !allPools.some((ap) => ap.poolAddress === addr))
+    const duelCustomPools = new Map<string, LivePool>()
+    if (duelLotAddrs.length > 0) {
+      const fetched = await Promise.all(
+        Array.from(new Set(duelLotAddrs)).map((addr) =>
+          withSoftTimeout(getPoolByAddress(addr).catch(() => null), 1200, null),
+        ),
+      )
+      for (const p of fetched) {
+        if (p) duelCustomPools.set(p.poolAddress, p)
+      }
+    }
+
     const activeDuel = portfolio.activeDuel
       ? (() => {
           const d = portfolio.activeDuel!
           const rival = snap.agents.find((a) => a.id === d.rivalId)
           const rivalCurrentPnl = rival?.pnlSol ?? d.rivalStartPnl
+          const liveUserDelta = computeDuelUserDelta(
+            d,
+            (addr) => allPools.find((p) => p.poolAddress === addr) ?? duelCustomPools.get(addr),
+            sol.usd,
+          )
+          const liveRivalDelta = Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3))
+          const { userDelta, rivalDelta } = resolveDuelDeltas(sessionId, d, liveUserDelta, liveRivalDelta)
           return {
             ...d,
             rivalName: DUEL_BOUNTIES[d.rivalId]?.name ?? d.rivalId,
-            userCurrentPnl: userPnlSol,
+            userCurrentPnl: userDelta,
             rivalCurrentPnl,
-            userDelta: Number((userPnlSol - d.userStartPnl).toFixed(3)),
-            rivalDelta: Number((rivalCurrentPnl - d.rivalStartPnl).toFixed(3)),
+            userDelta,
+            rivalDelta,
             minTradeSol: DUEL_MIN_TRADE_SOL,
           }
         })()
@@ -659,15 +713,19 @@ app.get('/api/agents', async (req, res) => {
   }
 })
 
-async function computeLiveUserPnl(sessionId: string | undefined, forceRefresh = false): Promise<number> {
+async function computeLiveDuelUserDelta(sessionId: string | undefined, forceRefresh = false): Promise<number> {
   const portfolio = await ensurePortfolioLoaded(sessionId, forceRefresh)
+  const duel = portfolio.activeDuel
+  if (!duel) return 0
+  const lots = duel.openLots ?? []
+  if (lots.length === 0) return Number((duel.realizedPnlSol ?? 0).toFixed(3))
   const [sol, arenas] = await Promise.all([
     withSoftTimeout(getSolPrice(), 1000, { usd: 80, change24h: 0 }),
     withSoftTimeout(getArenas(), 1000, null),
   ])
   const allPools = arenas ? [...arenas.fresh, ...arenas.longtail, ...arenas.rwa] : []
-  const missingAddrs = portfolio.positions
-    .map((p) => p.poolAddress)
+  const missingAddrs = lots
+    .map((l) => l.poolAddress)
     .filter((addr) => !allPools.some((ap) => ap.poolAddress === addr))
   const customMap = new Map<string, LivePool>()
   if (missingAddrs.length > 0) {
@@ -680,15 +738,11 @@ async function computeLiveUserPnl(sessionId: string | undefined, forceRefresh = 
       if (p) customMap.set(p.poolAddress, p)
     }
   }
-  const inPositionsSol = portfolio.positions.reduce((sum, pos) => {
-    const live = allPools.find((p) => p.poolAddress === pos.poolAddress) ?? customMap.get(pos.poolAddress)
-    if (live && live.reserveUsd < 500) return sum
-    const mark = live?.price ?? pos.entryPrice
-    return sum + (sol.usd > 0 ? (pos.tokens * mark) / sol.usd : pos.costSol)
-  }, 0)
-  const userEquity = Number((portfolio.balanceSol + inPositionsSol).toFixed(3))
-  const userFunded = portfolio.totalFundedSol ?? 100
-  return Number((userEquity - userFunded).toFixed(3))
+  return computeDuelUserDelta(
+    duel,
+    (addr) => allPools.find((p) => p.poolAddress === addr) ?? customMap.get(addr),
+    sol.usd,
+  )
 }
 
 app.post('/api/duel/start', tradeRateLimit, async (req, res) => {
@@ -699,13 +753,13 @@ app.post('/api/duel/start', tradeRateLimit, async (req, res) => {
       return
     }
     const sessionId = getSessionId(req)
-    const userPnl = await computeLiveUserPnl(sessionId, false)
+    await ensurePortfolioLoaded(sessionId, false)
     const snap = agentsEngine.getSnapshot(sessionId)
     const rival = snap.agents.find((a) => a.id === rivalId)
     const rivalPnl = rival?.pnlSol ?? 0
     const result = startBotDuel({
       rivalId,
-      userCurrentPnl: userPnl,
+      userCurrentPnl: 0,
       rivalCurrentPnl: rivalPnl,
       sessionId,
     })
@@ -719,7 +773,7 @@ app.post('/api/duel/start', tradeRateLimit, async (req, res) => {
       duel: {
         ...result.duel,
         rivalName: DUEL_BOUNTIES[rivalId].name,
-        userCurrentPnl: userPnl,
+        userCurrentPnl: 0,
         rivalCurrentPnl: rivalPnl,
         userDelta: 0,
         rivalDelta: 0,
@@ -736,13 +790,13 @@ app.post('/api/duel/start', tradeRateLimit, async (req, res) => {
 app.post('/api/duel/claim', tradeRateLimit, async (req, res) => {
   try {
     const sessionId = getSessionId(req)
-    const userPnl = await computeLiveUserPnl(sessionId, true)
+    const userDuelDelta = await computeLiveDuelUserDelta(sessionId, true)
     const portfolio = await ensurePortfolioLoaded(sessionId)
     const rivalId = portfolio.activeDuel?.rivalId
     const snap = agentsEngine.getSnapshot(sessionId)
     const rivalPnl = rivalId ? (snap.agents.find((a) => a.id === rivalId)?.pnlSol ?? 0) : 0
     const result = claimBotDuelReward({
-      userCurrentPnl: userPnl,
+      userDuelDelta,
       rivalCurrentPnl: rivalPnl,
       sessionId,
     })
@@ -1094,8 +1148,26 @@ app.post('/api/coach/react', coachRateLimit, async (req, res) => {
   }
 })
 
+app.get('/api/platform/status', async (_req, res) => {
+  try {
+    const config = await getPlatformConfig()
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, ...config })
+  } catch {
+    res.json({ ok: true, ...getPlatformConfigSync() })
+  }
+})
+
 app.post('/api/trade', tradeRateLimit, async (req, res) => {
   try {
+    const platformCfg = getPlatformConfigSync()
+    if (platformCfg.maintenance.enabled) {
+      res.status(503).json({
+        ok: false,
+        error: platformCfg.maintenance.message || 'Trading is temporarily paused for maintenance.',
+      })
+      return
+    }
     const { poolAddress, symbol, side, amountSol, slippagePct = 5, forceExit = false } = req.body ?? {}
     const pool = await findPool(String(poolAddress || symbol || ''))
     if (!pool) {
@@ -1171,6 +1243,591 @@ app.post('/api/levels/claim', tradeRateLimit, async (req, res) => {
     })
   } catch (err) {
     res.status(503).json({ ok: false, error: err instanceof Error ? err.message : 'Could not claim level reward' })
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Protected Admin Console API (/api/admin/*)
+// ---------------------------------------------------------------------------
+
+const adminRateLimit = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 90,
+  message: 'Too many admin requests in a minute. Please wait briefly.',
+})
+
+async function requireAdmin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  const auth = req.header('authorization')
+  const token = auth && auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : null
+  if (!token) {
+    res.status(401).json({ ok: false, error: 'Log in with an admin account to access the Admin Console.' })
+    return
+  }
+  const verified = await verifyAuthTokenStrict(token)
+  if (verified.status === 'unavailable') {
+    res.status(503).json({ ok: false, error: 'Account database is temporarily unavailable. Retry in a moment.' })
+    return
+  }
+  if (verified.status !== 'ok') {
+    res.status(401).json({ ok: false, error: 'Your session expired. Log in again.' })
+    return
+  }
+  if (!isAdminUsername(verified.user.username)) {
+    res.status(403).json({ ok: false, error: 'Admin access required.' })
+    return
+  }
+  ;(req as express.Request & { adminUser?: PublicUser }).adminUser = verified.user
+  next()
+}
+
+function getAdminActor(req: express.Request): string {
+  const admin = (req as express.Request & { adminUser?: PublicUser }).adminUser
+  return admin?.username ?? 'admin'
+}
+
+function csvEscape(v: unknown): string {
+  const s = String(v ?? '')
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+app.get('/api/admin/overview', adminRateLimit, requireAdmin, async (_req, res) => {
+  try {
+    const [users, portfoliosMap, sol] = await Promise.all([
+      listAllUsersForAdmin(),
+      listAllPortfoliosForAdmin(),
+      withSoftTimeout(getSolPrice(), 1500, { usd: 80, change24h: 0 }),
+    ])
+
+    const now = Date.now()
+    const dayMs = 24 * 60 * 60 * 1000
+    const weekMs = 7 * dayMs
+
+    let newUsers24h = 0
+    let bannedUsers = 0
+    let activeTraders24h = 0
+    let activeTraders7d = 0
+    let totalTrades = 0
+    let totalVolumeSol = 0
+    let totalPaperSolHeld = 0
+    let openPositionsCount = 0
+    let activeDuelsCount = 0
+    let totalDuelWins = 0
+
+    const userRows = users.map((u) => {
+      if (u.banned) bannedUsers += 1
+      const createdMs = Date.parse(u.createdAt) || 0
+      if (createdMs > 0 && now - createdMs <= dayMs) newUsers24h += 1
+
+      const sid = userSessionId(u.id)
+      const entry = portfoliosMap.get(sid)
+      const p = entry?.state
+      const balanceSol = p ? Number(p.balanceSol.toFixed(2)) : 100
+      const fundedSol = p ? Number((p.totalFundedSol ?? 100).toFixed(2)) : 100
+      const volSol = p ? Number((p.totalVolumeSol ?? 0).toFixed(2)) : 0
+      const posCount = p ? p.positions.length : 0
+      const tradesCount = p ? p.fills.length || p.history.length : 0
+      const duelWins = p ? p.duelWins ?? 0 : 0
+      const levelSnap = p ? getLevelSnapshotForPortfolio(p) : null
+
+      const latestTradeMs = p
+        ? Math.max(
+            0,
+            ...p.history.map((h) => Date.parse(h.closedAt) || 0),
+            ...p.positions.map((pos) => Date.parse(pos.openedAt) || 0),
+          )
+        : 0
+      const updatedMs = entry?.updatedAt ? Date.parse(entry.updatedAt) || 0 : 0
+      const lastActiveMs = Math.max(latestTradeMs, updatedMs)
+
+      if (latestTradeMs > 0 && now - latestTradeMs <= dayMs) activeTraders24h += 1
+      if (latestTradeMs > 0 && now - latestTradeMs <= weekMs) activeTraders7d += 1
+
+      const duel = p?.activeDuel
+      const hasActiveDuel = Boolean(duel && !duel.claimed)
+      if (hasActiveDuel) activeDuelsCount += 1
+
+      totalTrades += tradesCount
+      totalVolumeSol += volSol
+      totalPaperSolHeld += balanceSol
+      openPositionsCount += posCount
+      totalDuelWins += duelWins
+
+      return {
+        id: u.id,
+        username: u.username,
+        avatar: u.avatar,
+        createdAt: u.createdAt,
+        banned: u.banned,
+        isAdmin: u.isAdmin,
+        balanceSol,
+        totalFundedSol: fundedSol,
+        totalVolumeSol: volSol,
+        openPositionsCount: posCount,
+        tradesCount,
+        level: levelSnap?.currentLevel ?? 1,
+        levelTitle: levelSnap?.currentTitle ?? 'Scout',
+        duelWins,
+        hasActiveDuel,
+        activeDuelRival: hasActiveDuel && duel ? DUEL_BOUNTIES[duel.rivalId]?.name ?? duel.rivalId : null,
+        lastActiveAt: lastActiveMs > 0 ? new Date(lastActiveMs).toISOString() : u.createdAt,
+      }
+    })
+
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      metrics: {
+        totalUsers: users.length,
+        bannedUsers,
+        newUsers24h,
+        activeTraders24h,
+        activeTraders7d,
+        totalTrades,
+        totalVolumeSol: Number(totalVolumeSol.toFixed(2)),
+        totalPaperSolHeld: Number(totalPaperSolHeld.toFixed(2)),
+        openPositionsCount,
+        activeDuelsCount,
+        totalDuelWins,
+      },
+      system: {
+        dbConfigured: isDbConfigured(),
+        dbReady: isDbReady(),
+        nvidiaConfigured: isNvidiaConfigured(),
+        solPriceUsd: sol.usd,
+        uptimeSec: Math.round(process.uptime()),
+        ws: wsHub.getStats(),
+      },
+      platform: await getPlatformConfig(true),
+      users: userRows,
+    })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to load admin overview' })
+  }
+})
+
+app.get('/api/admin/activity', adminRateLimit, requireAdmin, async (_req, res) => {
+  try {
+    const [users, portfoliosMap, auditLogs] = await Promise.all([
+      listAllUsersForAdmin(),
+      listAllPortfoliosForAdmin(),
+      listAdminAuditLogs(100),
+    ])
+
+    const globalTrades: {
+      id: string
+      userId: string
+      username: string
+      avatar: string
+      symbol: string
+      side: 'buy' | 'sell'
+      sizeSol: number
+      pnlSol: number
+      pnlPct: number
+      closedAt: string
+    }[] = []
+
+    for (const u of users) {
+      const entry = portfoliosMap.get(userSessionId(u.id))
+      const history = entry?.state?.history ?? []
+      for (const h of history) {
+        globalTrades.push({
+          id: `${u.id}-${h.id}`,
+          userId: u.id,
+          username: u.username,
+          avatar: u.avatar,
+          symbol: h.symbol,
+          side: h.side,
+          sizeSol: h.sizeSol,
+          pnlSol: h.pnlSol,
+          pnlPct: h.pnlPct,
+          closedAt: h.closedAt,
+        })
+      }
+    }
+
+    globalTrades.sort((a, b) => (Date.parse(b.closedAt) || 0) - (Date.parse(a.closedAt) || 0))
+
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      trades: globalTrades.slice(0, 80),
+      auditLogs,
+    })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to load admin activity' })
+  }
+})
+
+app.put('/api/admin/announcement', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminActor(req)
+    const active = Boolean(req.body?.active)
+    const text = String(req.body?.text ?? '')
+    const tone = String(req.body?.tone ?? 'info') as AnnouncementTone
+    const linkText = typeof req.body?.linkText === 'string' ? req.body.linkText : undefined
+    const linkUrl = typeof req.body?.linkUrl === 'string' ? req.body.linkUrl : undefined
+
+    const announcement = await setAnnouncement({ active, text, tone, linkText, linkUrl, actor })
+    await recordAdminAudit({
+      actor,
+      action: announcement ? 'announcement.set' : 'announcement.clear',
+      target: 'platform',
+      details: announcement ? `[${announcement.tone}] ${announcement.text}` : 'Cleared announcement banner',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, announcement })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to update announcement' })
+  }
+})
+
+app.put('/api/admin/maintenance', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminActor(req)
+    const enabled = Boolean(req.body?.enabled)
+    const message = typeof req.body?.message === 'string' ? req.body.message : undefined
+    const maintenance = await setMaintenanceMode({ enabled, message, actor })
+    await recordAdminAudit({
+      actor,
+      action: enabled ? 'maintenance.enable' : 'maintenance.disable',
+      target: 'platform',
+      details: enabled ? maintenance.message : 'Resumed live paper trading',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, maintenance })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to update maintenance mode' })
+  }
+})
+
+app.get('/api/admin/export-csv', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminActor(req)
+    const [users, portfoliosMap] = await Promise.all([
+      listAllUsersForAdmin(),
+      listAllPortfoliosForAdmin(),
+    ])
+
+    const rows = users.map((u) => {
+      const entry = portfoliosMap.get(userSessionId(u.id))
+      const p = entry?.state
+      const balanceSol = p ? Number(p.balanceSol.toFixed(4)) : 100
+      const fundedSol = p ? Number((p.totalFundedSol ?? 100).toFixed(4)) : 100
+      const inPosCostSol = p ? p.positions.reduce((s, pos) => s + pos.costSol, 0) : 0
+      const estEquitySol = Number((balanceSol + inPosCostSol).toFixed(4))
+      const estPnlSol = Number((estEquitySol - fundedSol).toFixed(4))
+      const volumeSol = p ? Number((p.totalVolumeSol ?? 0).toFixed(4)) : 0
+      const sells = p ? p.history.filter((h) => h.side === 'sell') : []
+      const wins = sells.filter((h) => h.pnlSol >= 0).length
+      const winRatePct = sells.length > 0 ? Math.round((wins / sells.length) * 100) : 0
+      const level = p ? getLevelSnapshotForPortfolio(p).currentLevel : 1
+      const duelWins = p?.duelWins ?? 0
+      return {
+        username: u.username,
+        status: u.banned ? 'suspended' : u.isAdmin ? 'admin' : 'active',
+        balanceSol,
+        fundedSol,
+        estPnlSol,
+        volumeSol,
+        trades: p ? p.fills.length || p.history.length : 0,
+        winRatePct,
+        level,
+        duelWins,
+        joinedAt: u.createdAt,
+        lastUpdatedAt: entry?.updatedAt ?? u.createdAt,
+      }
+    })
+
+    rows.sort((a, b) => b.estPnlSol - a.estPnlSol)
+
+    const header = [
+      'rank',
+      'username',
+      'status',
+      'balance_sol',
+      'funded_sol',
+      'est_pnl_sol',
+      'volume_sol',
+      'trades',
+      'win_rate_pct',
+      'level',
+      'duel_wins',
+      'joined_at',
+      'last_updated_at',
+    ].join(',')
+
+    const body = rows.map((r, i) =>
+      [
+        i + 1,
+        r.username,
+        r.status,
+        r.balanceSol,
+        r.fundedSol,
+        r.estPnlSol,
+        r.volumeSol,
+        r.trades,
+        r.winRatePct,
+        r.level,
+        r.duelWins,
+        r.joinedAt,
+        r.lastUpdatedAt,
+      ]
+        .map(csvEscape)
+        .join(','),
+    )
+
+    await recordAdminAudit({
+      actor,
+      action: 'leaderboard.export_csv',
+      target: 'platform',
+      details: `Exported ${rows.length} trader rows to CSV`,
+    })
+
+    const csv = [header, ...body].join('\n')
+    const stamp = new Date().toISOString().slice(0, 10)
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="trenchfun-traders-${stamp}.csv"`)
+    res.setHeader('Cache-Control', 'no-store')
+    res.send(csv)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to export CSV' })
+  }
+})
+
+app.post('/api/admin/season-reset', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminActor(req)
+    if (String(req.body?.confirm || '').trim() !== 'RESET SEASON') {
+      res.status(400).json({ ok: false, error: 'Type RESET SEASON to confirm a global season reset.' })
+      return
+    }
+    const users = await listAllUsersForAdmin()
+    const sessionIds = users.map((u) => userSessionId(u.id))
+    const { resetCount, failedCount } = await adminResetAllPortfolios(sessionIds)
+    await recordAdminAudit({
+      actor,
+      action: 'season.reset_all',
+      target: `${resetCount} accounts`,
+      details: `Reset all user portfolios to 100 Paper SOL (${failedCount} failed)`,
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, resetCount, failedCount })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Season reset failed' })
+  }
+})
+
+app.get('/api/admin/users/:userId', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const users = await listAllUsersForAdmin()
+    const target = users.find((u) => u.id === userId)
+    if (!target) {
+      res.status(404).json({ ok: false, error: 'User account not found.' })
+      return
+    }
+    const sid = userSessionId(target.id)
+    await ensurePortfolioLoaded(sid, true)
+    const portfolio = await buildEnrichedPortfolio(sid)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      user: target,
+      portfolio,
+    })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to load user details' })
+  }
+})
+
+app.post('/api/admin/airdrop', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const deltaSol = Number(req.body?.deltaSol)
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined
+    const target = String(req.body?.target || 'non_banned') as 'non_banned' | 'active24h' | 'all'
+
+    const users = await listAllUsersForAdmin()
+    let recipients = users
+    if (target === 'non_banned') {
+      recipients = users.filter((u) => !u.banned)
+    } else if (target === 'active24h') {
+      const portfoliosMap = await listAllPortfoliosForAdmin()
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000
+      recipients = users.filter((u) => {
+        if (u.banned) return false
+        const entry = portfoliosMap.get(userSessionId(u.id))
+        const p = entry?.state
+        if (!p) return false
+        const latestTradeMs = Math.max(
+          0,
+          ...p.history.map((h) => Date.parse(h.closedAt) || 0),
+          ...p.positions.map((pos) => Date.parse(pos.openedAt) || 0),
+        )
+        return latestTradeMs >= cutoff
+      })
+    }
+
+    const sessionIds = recipients.map((u) => userSessionId(u.id))
+    const result = await adminBulkAdjustBalance({
+      sessionIds,
+      deltaSol,
+      reason: reason || 'Community Airdrop',
+    })
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: 'sol.airdrop_bulk',
+      target: `${result.updatedCount} users (${target})`,
+      details: `${deltaSol > 0 ? `+${deltaSol}` : deltaSol} SOL each · "${reason || 'Community Airdrop'}" (${result.totalSolDistributed} SOL total)`,
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(result)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Bulk airdrop failed' })
+  }
+})
+
+app.post('/api/admin/users/:userId/balance', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const deltaSol = Number(req.body?.deltaSol)
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined
+    const sid = userSessionId(userId)
+    const result = await adminAdjustUserBalance({ sessionId: sid, deltaSol, reason })
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    const portfolio = await buildEnrichedPortfolio(sid)
+    const users = await listAllUsersForAdmin()
+    const targetName = users.find((u) => u.id === userId)?.username ?? userId
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: 'sol.adjust',
+      target: `@${targetName}`,
+      details: `${deltaSol > 0 ? `+${deltaSol}` : deltaSol} SOL${reason ? ` · "${reason}"` : ''} (balance: ${result.balanceSol.toFixed(2)} SOL)`,
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ...result, portfolio })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to adjust balance' })
+  }
+})
+
+app.post('/api/admin/users/:userId/reset-portfolio', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const sid = userSessionId(userId)
+    await adminResetUserPortfolio(sid)
+    const portfolio = await buildEnrichedPortfolio(sid)
+    const users = await listAllUsersForAdmin()
+    const targetName = users.find((u) => u.id === userId)?.username ?? userId
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: 'portfolio.reset',
+      target: `@${targetName}`,
+      details: 'Reset portfolio to 100.00 Paper SOL',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, portfolio })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to reset portfolio' })
+  }
+})
+
+app.post('/api/admin/users/:userId/clear-duel', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const sid = userSessionId(userId)
+    await adminClearUserDuel(sid)
+    const portfolio = await buildEnrichedPortfolio(sid)
+    const users = await listAllUsersForAdmin()
+    const targetName = users.find((u) => u.id === userId)?.username ?? userId
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: 'duel.clear',
+      target: `@${targetName}`,
+      details: 'Cleared active bot duel',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, portfolio })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to clear active duel' })
+  }
+})
+
+app.post('/api/admin/users/:userId/reset-access', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const newPassword = req.body?.newPassword
+    const result = await adminResetUserAccess(userId, newPassword)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: result.passwordUpdated ? 'user.reset_password' : 'user.recovery_code',
+      target: `@${result.username}`,
+      details: result.passwordUpdated
+        ? 'Updated password, revoked sessions & issued recovery code'
+        : 'Issued fresh single-use recovery code',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(result)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to reset credentials' })
+  }
+})
+
+app.post('/api/admin/users/:userId/ban', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const banned = Boolean(req.body?.banned)
+    const result = await setUserBannedByAdmin(userId, banned)
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error })
+      return
+    }
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: banned ? 'user.suspend' : 'user.unsuspend',
+      target: `@${result.user.username}`,
+      details: banned ? 'Suspended account & revoked active tokens' : 'Restored account access',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(result)
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to update ban status' })
+  }
+})
+
+app.delete('/api/admin/users/:userId', adminRateLimit, requireAdmin, async (req, res) => {
+  try {
+    const userId = String(req.params.userId || '').trim()
+    const deleted = await deleteUserByAdmin(userId)
+    if (!deleted.ok) {
+      res.status(deleted.status).json({ ok: false, error: deleted.error })
+      return
+    }
+    await adminDeleteUserPortfolio(userSessionId(userId))
+    await recordAdminAudit({
+      actor: getAdminActor(req),
+      action: 'user.delete',
+      target: `@${deleted.username}`,
+      details: 'Permanently deleted user account and portfolio',
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ ok: true, username: deleted.username })
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Failed to delete user' })
   }
 })
 

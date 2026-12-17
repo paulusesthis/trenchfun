@@ -115,10 +115,30 @@ export async function initDb(): Promise<boolean> {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
       `)
       await p.query(`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS banned BOOLEAN NOT NULL DEFAULT FALSE;
+      `)
+      await p.query(`
         CREATE TABLE IF NOT EXISTS portfolios (
           session_id TEXT PRIMARY KEY,
           state JSONB NOT NULL,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `)
+      await p.query(`
+        CREATE TABLE IF NOT EXISTS platform_settings (
+          key TEXT PRIMARY KEY,
+          value JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `)
+      await p.query(`
+        CREATE TABLE IF NOT EXISTS admin_audit_logs (
+          id TEXT PRIMARY KEY,
+          actor TEXT NOT NULL,
+          action TEXT NOT NULL,
+          target TEXT,
+          details TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `)
       dbReady = true
